@@ -1,3 +1,4 @@
+import {randomInt} from 'node:crypto';
 import {isBusinessOwner,customerScope,ticketScope,lockOwnedCustomer} from './staff-policy.mjs';
 import { acquisitionRoutes } from './business-acquisition.mjs';
 import {bankSnapshot,transferDay} from './bank-transfers.mjs';
@@ -531,7 +532,18 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
  });
 
  // ---- Discounts -------------------------------------------------------------------------------
- // A register of who may pay less than list price. Charging does not read it yet; the page says so.
+ // All customer promotion codes are eight English letters, always chosen by the system.
+ // A reserved code is never reused after expiry or revocation.
+ const CODE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+ async function reserveDirectCode(db) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+   const promo = Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(26)]).join('');
+   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['cw-code:' + promo]);
+   const taken = (await db.query(`SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1 UNION ALL SELECT 1 FROM vip_invite_codes WHERE code=$1 UNION ALL SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1`, [promo])).rowCount;
+   if (!taken) return promo;
+  }
+  throw new HttpError(409, '暂时无法生成唯一推广码，请稍后重试');
+ }
  app.get('/api/staff/business/discounts', requireStaff, async (req, res) => {
   requireBusiness(req);
   const [grants, campaigns, tags] = await Promise.all([pool.query(`${DISCOUNT_ROWS} WHERE d.business_line='general' ORDER BY d.status='pending' DESC,d.created_at DESC LIMIT 500`),
@@ -541,30 +553,55 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
  });
  app.post('/api/staff/business/discounts', requireStaff, async (req, res) => {
   requireBusiness(req);
-  const b = req.body || {}, name = text(b.name, '授权名称', 100), audience = choice(b.audience, ['customer', 'tag', 'all'], '授权对象'), reason = text(b.reason, '授权理由', 500);
+  const b = req.body || {};
+  if (b.business_line === 'direct') {
+   const quick = b.grant_mode === 'quick';
+   const starts = instant(b.starts_at, '开始时间'), ends = instant(b.ends_at, '结束时间');
+   if (ends <= starts || ends - starts > 366 * 86400000) throw new HttpError(400, '有效期须在一年以内且结束晚于开始');
+   if (ends <= new Date()) throw new HttpError(400, '结束时间须晚于现在');
+   const percent = quick ? 50 : Number(b.customer_price_percent);
+   if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw new HttpError(400, '客户实付比例须为 1–99 的整数');
+   const name = quick ? '通用客户推广码' : (b.name ? text(b.name, '用途名称', 100) : '客户特殊推广申请');
+   const reason = quick ? '一键生成的通用客户推广码（默认五折，无门槛）' : text(b.reason, '申请理由', 500);
+   if (!quick && reason.length < 5) throw new HttpError(400, '请写清楚特殊申请的理由');
+   if (b.non_refundable !== undefined && typeof b.non_refundable !== 'boolean') throw new HttpError(400, '退款规则格式不正确');
+   const nonRefundable = quick ? false : b.non_refundable === true;
+   const minCash = quick || b.min_cash_yuan == null || String(b.min_cash_yuan).trim() === '' || /^0(?:\.0{1,2})?$/.test(String(b.min_cash_yuan).trim()) ? 0 : fen(b.min_cash_yuan, '单笔最低实付', 50000);
+   const cap = quick || b.cap_yuan === undefined || b.cap_yuan === '' ? null : fen(b.cap_yuan, '优惠上限', 50000);
+   const customer = b.customer_id ? id(b.customer_id) : null, audience = customer ? 'customer' : 'all';
+   // Quick codes are effective immediately; special requests wait for the boss and receive no code until approval.
+   const status = quick ? 'active' : 'pending';
+   const row = await transaction(pool, async db => {
+    if (customer && !(await db.query(`SELECT 1 FROM customers c WHERE c.id=$1 AND ${customerScope()}`, [customer, isAdmin(req.staff), req.staff.subject])).rowCount) throw new HttpError(404, '客户不存在或不在你的负责范围');
+    const promo = quick ? await reserveDirectCode(db) : null;
+    const created = (await db.query(`INSERT INTO discount_grants(name,audience,customer_id,customer_price_percent,cap_fen,starts_at,ends_at,reason,status,created_by,decided_by,decided_at,grant_mode)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,status,grant_mode`, [name, audience, customer, percent, cap, starts, ends, reason, status, req.staff.subject, status === 'active' ? req.staff.subject : null, status === 'active' ? new Date() : null, quick ? 'quick' : 'special'])).rows[0];
+    await db.query('UPDATE discount_grants SET promo_code=$2,business_line=$3,non_refundable=$4,min_cash_fen=$5 WHERE id=$1', [created.id, promo, 'direct', nonRefundable, minCash]);
+    await audit(db, req.actor, quick ? 'direct_code.created' : 'direct_code.requested', null, created.id, { audience, customer_price_percent: percent, status, promo_code: promo, non_refundable: nonRefundable, min_cash_fen: minCash });
+    return { ...created, promo_code: promo, grant_mode: quick ? 'quick' : 'special' };
+   });
+   res.status(201).json(row);
+   return;
+  }
+  const name = text(b.name, '授权名称', 100), audience = choice(b.audience, ['customer', 'tag', 'all'], '授权对象'), reason = text(b.reason, '授权理由', 500);
   const percent = Number(b.customer_price_percent);
   if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw new HttpError(400, '客户实付比例须为 1–99 的整数');
   const starts = instant(b.starts_at, '开始时间'), ends = instant(b.ends_at, '结束时间');
   if (ends <= starts || ends - starts > 366 * 86400000) throw new HttpError(400, '有效期须在一年以内且结束晚于开始');
   if (ends <= new Date()) throw new HttpError(400, '结束时间须晚于现在');
   const model = b.model_id ? choice(b.model_id, OFFICIAL_MODELS.map(m => m.id), '适用产品') : null, cap = b.cap_yuan === undefined || b.cap_yuan === '' ? null : fen(b.cap_yuan, '优惠上限');
-  const direct=b.business_line==='direct';
-  if(!isAdmin(req.staff)&&!direct)throw new HttpError(403,'员工只能创建自己的直营客户码');
-  if(b.non_refundable!==undefined&&typeof b.non_refundable!=='boolean')throw new HttpError(400,'退款规则格式不正确');
-  const nonRefundable=b.non_refundable===true,minCash=b.min_cash_yuan!=null&&String(b.min_cash_yuan).trim()!==''&&!/^0(?:\.0{1,2})?$/.test(String(b.min_cash_yuan).trim())?fen(b.min_cash_yuan,'单笔实付门槛',50000):0;
-  const promo=String(b.promo_code||'').normalize('NFKC').trim().toUpperCase();
-  if(direct ? !/^(?:[A-Z]{8}|\p{Script=Han}{8})$/u.test(promo) : !/^[A-Z0-9_-]{0,40}$/.test(promo))throw new HttpError(400,direct?'直营码须为 8 个英文字母或 8 个中文字符':'促销码格式不正确');
-  if(direct && (audience!=='all'||model||cap!==null))throw new HttpError(400,'直营折扣码适用于全部产品，不设置单独客户或优惠预算');
+  if (!isAdmin(req.staff)) throw new HttpError(403, '员工只能创建自己的直营客户码');
+  const promo = String(b.promo_code || '').normalize('NFKC').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{0,40}$/.test(promo)) throw new HttpError(400, '促销码格式不正确');
   const tag = audience === 'tag' ? tagList([b.tag])[0] : null, customer = audience === 'customer' ? id(b.customer_id) : null;
-  // The platform administrator's own grants take effect at once; everyone else's wait for a second person.
-  const status = isAdmin(req.staff) || (direct && percent===50 && !nonRefundable && minCash===0) ? 'active' : 'pending';
+  const status = isAdmin(req.staff) ? 'active' : 'pending';
   const row = await transaction(pool, async db => {
-   if(promo){await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['cw-code:'+promo]);if((await db.query('SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1 UNION ALL SELECT 1 FROM vip_invite_codes WHERE code=$1 UNION ALL SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1',[promo])).rowCount)throw new HttpError(409,'此码已被使用或保留，请换一个码（已过期的码也不能复用）');}
+   if (promo) { await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['cw-code:' + promo]); if ((await db.query('SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1 UNION ALL SELECT 1 FROM vip_invite_codes WHERE code=$1 UNION ALL SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1', [promo])).rowCount) throw new HttpError(409, '此码已被使用或保留，请换一个码（已过期的码也不能复用）'); }
    if (customer && !(await db.query('SELECT 1 FROM customers WHERE id=$1', [customer])).rowCount) throw new HttpError(404, '客户不存在');
-   const created = (await db.query(`INSERT INTO discount_grants(name,audience,customer_id,tag,model_id,customer_price_percent,cap_fen,starts_at,ends_at,reason,status,created_by,decided_by,decided_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id,status`, [name, audience, customer, tag, model, percent, cap, starts, ends, reason, status, req.staff.subject, status === 'active' ? req.staff.subject : null, status === 'active' ? new Date() : null])).rows[0];
-   await db.query('UPDATE discount_grants SET promo_code=$2,business_line=$3,non_refundable=$4,min_cash_fen=$5 WHERE id=$1',[created.id,promo||null,direct?'direct':'general',nonRefundable,minCash]);
-   await audit(db, req.actor, 'discount_grant.created', null, created.id, { audience, customer_price_percent: percent, status, business_line: direct?'direct':'general', promo_code:promo,non_refundable:nonRefundable,min_cash_fen:minCash });
+   const created = (await db.query(`INSERT INTO discount_grants(name,audience,customer_id,tag,model_id,customer_price_percent,cap_fen,starts_at,ends_at,reason,status,created_by,decided_by,decided_at,grant_mode)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id,status,grant_mode`, [name, audience, customer, tag, model, percent, cap, starts, ends, reason, status, req.staff.subject, status === 'active' ? req.staff.subject : null, status === 'active' ? new Date() : null, 'general'])).rows[0];
+   await db.query('UPDATE discount_grants SET promo_code=$2,business_line=$3,non_refundable=$4,min_cash_fen=$5 WHERE id=$1', [created.id, promo || null, 'general', false, 0]);
+   await audit(db, req.actor, 'discount_grant.created', null, created.id, { audience, customer_price_percent: percent, status, business_line: 'general', promo_code: promo });
    return created;
   });
   res.status(201).json(row);
@@ -592,9 +629,12 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
     if (action === 'reject' && !note) throw new HttpError(400, '请填写驳回原因');
     status = action === 'approve' ? 'active' : 'rejected';
    }
+   // Special customer requests receive their eight-letter code only when the boss approves.
+   const promo = status === 'active' && grant.business_line === 'direct' && !grant.promo_code ? await reserveDirectCode(db) : null;
+   if (promo) await db.query('UPDATE discount_grants SET promo_code=$2 WHERE id=$1', [grantId, promo]);
    await db.query('UPDATE discount_grants SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4 WHERE id=$1', [grantId, status, req.staff.subject, note]);
-   await audit(db, req.actor, 'discount_grant.' + status, null, grantId);
-   return { id: grantId, status };
+   await audit(db, req.actor, 'discount_grant.' + status, null, grantId, promo ? { promo_code: promo } : {});
+   return { id: grantId, status, promo_code: promo || grant.promo_code || null };
   });
   res.json(row);
  });

@@ -1,6 +1,7 @@
 /** Local-only review host. Never proxies production; illustrative data lives in memory. */
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
+import qrcode from 'qrcode-generator';
 import {OFFICIAL_MODELS,publicCapabilities} from '../../server/src/official-models.mjs';
 import {REFERENCE_PROVIDERS} from '../../server/src/compare-network.mjs';
 import {readFile} from 'node:fs/promises';
@@ -14,6 +15,7 @@ const customers=[['c1','E26-示例01','示例 · 云帆科技','enterprise'],['c
 let tickets=[['t1','充值到账进度咨询','billing','open','first_line','c1'],['t2','客户端连接需要协助','question','in_progress','first_line','c2'],['t3','模型请求超时待排查','bug','in_progress','technical','c3']].map(([id,subject,category,status,tier,cid])=>({id,subject,category,status,tier,customer_id:cid,name:customers.find(c=>c.id===cid).name,customer_code:customers.find(c=>c.id===cid).code,email:'customer@example.com',created_at:stamp,body:'这是本地示例工单，用于检查处理流程。请协助核对并告知下一步。',replies:[]}));
 const notes=new Map();
 const promotionGrants=[];
+const newPromoCode=()=>{for(let i=0;i<20;i++){const code=Array.from({length:8},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random()*26)]).join('');if(!promotionGrants.some(g=>g.promo_code===code))return code;}return null;};
 const grantView=g=>({...g,state:g.status==='active'?(Date.parse(g.ends_at)<=Date.now()?'expired':Date.parse(g.starts_at)>Date.now()?'scheduled':'active'):g.status});
 let answers=[{id:'a1',category:'question',question:'如何配置 API 接入地址？',answer:'在客户端中填写 API 接入地址，再使用自己的 API 密钥进行连接测试。',published:false,use_count:0}];
 const financial={current:{month:'2026-11',accrual:{revenue:1200,upstream_cost:480,sales_cost:460,other_cost:20,gross_profit:720,operating_profit:720,channel_cost:0,credit_list:0,list_margin:0},cash:{received:2000,refunded:0,supplier_paid:600,channel_cost:0,net:1400,invoiced:0},balances:{customer_cash:800,credit_unused:0},by_product:[],by_customer:[],by_supplier:[]},series:[]};
@@ -57,18 +59,22 @@ http.createServer(async(req,res)=>{
  if(req.method!=='GET'){
   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>20000)return json({error:'内容过长'},413);}const b=JSON.parse(raw||'{}');
   if(req.method==='POST'&&api==='business/discounts'){
-   // Local simulation of the existing direct-code rules, not financial privileges.
+   // Local simulation of the two customer-code flows, not financial privileges.
    if(b.business_line!=='direct')return json({error:'此预览只支持客户推广码申请'},403);
-   const promo=String(b.promo_code||'').normalize('NFKC').trim().toUpperCase(),percent=Number(b.customer_price_percent),minimum=String(b.min_cash_yuan??'0'),starts=Date.parse(b.starts_at),ends=Date.parse(b.ends_at);
-   if(!/^(?:[A-Z]{8}|\p{Script=Han}{8})$/u.test(promo))return json({error:'推广码须为 8 个英文字母或 8 个中文字符'},400);
-   if(!b.name?.trim()||b.name.length>100||!b.reason?.trim()||b.reason.length>500)return json({error:'请填写用途名称和申请原因'},400);
-   if(!Number.isInteger(percent)||percent<1||percent>99||!/^\d+(?:\.\d{1,2})?$/.test(minimum)||Number(minimum)>50000)return json({error:'请核对折扣比例与最低实付金额'},400);
-   if(b.audience!=='all'||b.model_id||b.cap_yuan!=null&&b.cap_yuan!==''||b.non_refundable!==undefined&&typeof b.non_refundable!=='boolean')return json({error:'推广码适用于全部产品，请核对申请内容'},400);
+   const quick=b.grant_mode==='quick',starts=Date.parse(b.starts_at),ends=Date.parse(b.ends_at);
    if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts||ends-starts>366*86400000||ends<=Date.now())return json({error:'有效期须在一年以内且结束晚于现在和开始日期'},400);
-   if(promotionGrants.some(g=>g.promo_code===promo))return json({error:'此码已被使用或保留，请换一个码'},409);
-   const status=finance||percent===50&&!b.non_refundable&&Number(minimum)===0?'active':'pending',creator=finance?'demo-owner':'demo';
-   const grant={id:randomUUID(),name:b.name.trim(),reason:b.reason.trim(),promo_code:promo,business_line:'direct',audience:'all',customer_price_percent:percent,min_cash_fen:Math.round(Number(minimum)*100),non_refundable:b.non_refundable===true,starts_at:new Date(starts).toISOString(),ends_at:new Date(ends).toISOString(),status,created_by:creator,created_by_name:staff.name,created_at:new Date().toISOString(),customers:0,paid_fen:0,decided_at:status==='active'?new Date().toISOString():null};
-   promotionGrants.unshift(grant);return json({id:grant.id,status},201);
+   const percent=quick?50:Number(b.customer_price_percent),minimum=quick?'0':String(b.min_cash_yuan??'0');
+   if(!Number.isInteger(percent)||percent<1||percent>99||!/^\d+(?:\.\d{1,2})?$/.test(minimum)||Number(minimum)>50000)return json({error:'请核对折扣比例与最低实付金额'},400);
+   const reason=quick?'一键生成的通用客户推广码（默认五折，无门槛）':String(b.reason||'').trim();
+   if(!quick&&(reason.length<5||reason.length>500))return json({error:'请写清楚特殊申请的理由'},400);
+   if(b.non_refundable!==undefined&&typeof b.non_refundable!=='boolean')return json({error:'退款规则格式不正确'},400);
+   const customer=b.customer_id?customers.find(c=>c.id===b.customer_id):null;
+   if(b.customer_id&&!customer)return json({error:'客户不存在或不在你的负责范围'},404);
+   const promo=quick?newPromoCode():null;
+   if(quick&&!promo)return json({error:'暂时无法生成唯一推广码，请稍后重试'},409);
+   const status=quick?'active':'pending',creator=finance?'demo-owner':'demo';
+   const grant={id:randomUUID(),name:quick?'通用客户推广码':(String(b.name||'').trim()||'客户特殊推广申请'),reason,business_line:'direct',grant_mode:quick?'quick':'special',audience:customer?'customer':'all',customer_id:customer?.id||null,customer_name:customer?.name||null,promo_code:promo,customer_price_percent:percent,min_cash_fen:Math.round(Number(minimum)*100),cap_fen:b.cap_yuan?Math.round(Number(b.cap_yuan)*100):null,non_refundable:quick?false:b.non_refundable===true,starts_at:new Date(starts).toISOString(),ends_at:new Date(ends).toISOString(),status,created_by:creator,created_by_name:staff.name,created_at:new Date().toISOString(),customers:0,paid_fen:0,refunded_fen:0,used_fen:0,decided_at:status==='active'?new Date().toISOString():null};
+   promotionGrants.unshift(grant);return json({id:grant.id,status,promo_code:promo,grant_mode:quick?'quick':'special'},201);
   }
   const decision=api.match(/^business\/discounts\/([^/]+)\/(approve|reject|revoke)$/);
   if(req.method==='POST'&&decision){
@@ -79,7 +85,10 @@ http.createServer(async(req,res)=>{
    if(action==='revoke'?grant.status!=='active':grant.status!=='pending')return json({error:'这条申请已处理或当前状态不支持此操作'},409);
    if(action!=='revoke'&&grant.created_by===subject)return json({error:'不能审批自己的申请'},409);
    if(action==='reject'&&!b.note?.trim())return json({error:'请填写驳回原因'},400);
-   Object.assign(grant,{status:{approve:'active',reject:'rejected',revoke:'revoked'}[action],decided_at:new Date().toISOString(),decided_by:subject,decided_by_name:staff.name,decision_note:b.note||''});return json({id:grant.id,status:grant.status});
+   const approved=action==='approve'&&grant.status==='pending'&&!grant.promo_code;
+   const promo=approved?newPromoCode():null;
+   if(approved&&!promo)return json({error:'暂时无法生成唯一推广码，请稍后重试'},409);
+   Object.assign(grant,{status:{approve:'active',reject:'rejected',revoke:'revoked'}[action],decided_at:new Date().toISOString(),decided_by:subject,decided_by_name:staff.name,decision_note:b.note||'',...(promo?{promo_code:promo}:{})});return json({id:grant.id,status:grant.status,promo_code:grant.promo_code||null});
   }
   if(api==='self-api/keys'){
    if(!b.label?.trim()||b.label.length>50)return json({error:'请填写用途名称'},400);
@@ -118,6 +127,8 @@ http.createServer(async(req,res)=>{
  if(api==='business/supplier-payments')return json({payments:[],suppliers:[]});
  if(api==='payments/orders')return json({orders:[],requests:[]});
  if(api==='cw')return json({enabled:true,administrator:staff.admin,partners:[],invite_codes:[],owners:[]});
+ const qr=api.match(/^business\/direct-codes\/([^/]+)\/qr$/);
+ if(qr){const g=promotionGrants.find(x=>x.id===qr[1]&&x.promo_code&&(finance||x.created_by==='demo'));if(!g)return json({error:'推广码不存在或不属于你'},404);const q=qrcode(0,'M');q.addData(origin+'/?cw='+encodeURIComponent(g.promo_code)+'#billing/personal');q.make();res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'no-store'});return res.end(q.createSvgTag({cellSize:4,margin:4,scalable:true}));}
  if(api==='business/acquisition')return json({administrator:staff.admin,owners:[{subject:'demo',name:'示例员工'}],partners:[],grants:promotionGrants.filter(g=>finance||g.created_by==='demo').map(grantView),codes:[],orders:[],vip_orders:[],customers:[],commissions:[],stats:{}});
  if(api==='business/discounts')return json({grants:[],models:[],campaigns:[],customers,segments:[],admin:staff.admin});
  if(api==='business/suppliers')return json({suppliers:[]});
