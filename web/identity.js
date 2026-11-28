@@ -728,21 +728,23 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  }
 
  function personalApiContent(){
-  const p=paidCredit,allKeys=p.keys||[],keys=allKeys.filter(k=>!k.revoked_at),models=p.models||[];
+  const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at),models=p.models||[];
   const highlight=(typeof focusKeyId!=='undefined'?focusKeyId:'');
-  const usageMeter=k=>{
+  const meter=(k,compact)=>{
    const used=Math.max(0,Number(k.used_yuan)||0),limit=Math.max(0,Number(k.limit_yuan)||0),pct=limit>0?Math.min(100,used/limit*100):0,full=limit>0&&used>=limit;
-   if(employeeApi&&k.limit_yuan==null)return `<div class="ak-usage"><div class="ak-usage-label"><span>已用 <b>¥${used.toFixed(2)}</b> · 共用公司额度</span></div></div>`;
+   if(employeeApi&&k.limit_yuan==null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用额度</span>`;
    const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-   return `<div class="ak-usage ${full?'is-full':pct>=80?'is-near':''}"><div class="ak-usage-label"><span>已用 <b>¥${used.toFixed(2)}</b> / 上限 ¥${limit.toFixed(2)}</span>${full?'<small>已达上限</small>':''}</div><div class="ak-usage-track" role="progressbar" aria-label="${esc(k.label)}额度使用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(2)}" aria-valuetext="${text}"><span style="width:${pct}%"></span></div></div>`;
+   return `<span class="ak-meter ${full?'is-full':pct>=80?'is-near':''}"><span class="ak-meter-text">¥${used.toFixed(2)} <i>/ ¥${limit.toFixed(2)}</i></span><span class="ak-meter-track" role="progressbar" aria-label="${esc(k.label)}额度使用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(2)}" aria-valuetext="${text}"><i style="width:${pct}%"></i></span>${full?'<small>已满</small>':''}</span>`;
   };
-  // Keep every key, including stopped ones, so historical usage and records never disappear.
-  const rows=allKeys.map(k=>{
-   const off=Boolean(k.revoked_at),focus=k.id===highlight?' data-key-highlight':'';
-   const actions=off?'<span class="live-pill muted">已停用 · 记录保留</span>':`<div class="api-row-actions"><button type="button" data-live="paid-limit" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-limit="${esc(k.limit_yuan)}">调整上限</button><button type="button" data-live="paid-rename" data-id="${esc(k.id)}" data-label="${esc(k.label)}">重命名</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}" data-label="${esc(k.label)}">停用</button></div>`;
-   return `<tr${focus} id="key-${esc(k.id)}"><td><strong>${esc(k.label)}</strong>${(k.model_ids||[]).length>1?'<span class="ak-kind">多模型</span>':''}${off?'<span class="ak-kind muted">已停用</span>':''}<small>•••• ${esc(k.key_hint)} · ${k.calls||0} 次调用</small></td><td class="ak-model" data-label="对应模型">${(k.model_ids||[]).map(id=>`<span>${esc(models.find(m=>m.id===id)?.name||id)}</span>`).join('')}</td><td class="ak-budget" data-label="额度使用">${usageMeter(k)}</td><td>${actions}</td></tr>`;
-  }).join('');
-  return `<section class="personal-api api-key-manager" aria-labelledby="api-title"><div class="api-page-head"><div><h1 id="api-title">API 密钥</h1><p>通用 Key 可调用多个模型，专属 Key 只调用一个模型。每把 Key 的上限是自己的消费封顶，各 Key 共用同一账户额度池。</p></div><nav class="api-create-actions" aria-label="创建密钥"><a href="#personal/models">生成模型专属 Key</a><a class="pm-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}创建通用 Key</a></nav></div><div class="api-balance-line"><span>${employeeApi?'公司可用额度':'额度合计'} <b>${personalMoney(p.list_credit_fen)}</b></span>${employeeApi?'<span>所有 Key 共用公司额度</span>':`<span>账户剩余额度 <b>${personalMoney(p.unallocated_fen)}</b></span><a href="#billing/personal">充值</a>`}</div>${allKeys.length?`<div class="api-table-wrap"><table data-nosort><thead><tr><th>密钥</th><th>对应模型</th><th>额度使用</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="api-empty"><h2>还没有 API Key</h2><p>创建通用 Key 调用全部已开放模型，或从「我的模型」创建专属 Key。</p></div>'}<p class="api-caption">${keys.length} / 10 把有效 Key（最多 10 把，停用一把后可再创建）。已停用的 Key 仍保留在这里及用量记录中。${employeeApi?'额度由公司分配；可在此调整单个 Key 上限。':'上限不是额外充值，各 Key 共用账户额度。'}</p></section>`;
+  const row=(k,off)=>{
+   const focus=k.id===highlight?' data-key-highlight':'';
+   const names=(k.model_ids||[]).map(id=>esc(models.find(m=>m.id===id)?.name||id)).join(' · ');
+   const actions=off?'<span class="live-pill muted">已停用 · 记录保留</span>':`<div class="api-row-actions"><button type="button" data-live="paid-limit" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-limit="${esc(k.limit_yuan)}">上限</button><button type="button" data-live="paid-rename" data-id="${esc(k.id)}" data-label="${esc(k.label)}">改名</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}" data-label="${esc(k.label)}">停用</button></div>`;
+   return `<tr${focus} id="key-${esc(k.id)}" class="${off?'is-stopped':''}"><td class="ak-name"><strong>${esc(k.label)}</strong>${(k.model_ids||[]).length>1?'<span class="ak-kind">多模型</span>':''}<small>••••${esc(k.key_hint)} · ${k.calls||0}次</small></td><td class="ak-model">${names||'—'}</td><td class="ak-budget">${meter(k,off)}</td><td>${actions}</td></tr>`;
+  };
+  const table=(list,off)=>`<div class="api-table-wrap"><table data-nosort><thead><tr><th>密钥</th><th>对应模型</th><th>额度使用</th><th>操作</th></tr></thead><tbody>${list.map(k=>row(k,off)).join('')}</tbody></table></div>`;
+  const stoppedFold=stopped.length?`<details class="api-stopped"><summary><span class="api-fold-arrow">${ico('chevron-right')}</span>已停用的 Key <b>${stopped.length}</b> · 展开查看历史用量与记录</summary>${table(stopped,true)}</details>`:'';
+  return `<section class="personal-api api-key-manager" aria-labelledby="api-title"><div class="api-page-head"><div><h1 id="api-title">API 密钥</h1><p>每把 Key 的上限是自己的消费封顶，各 Key 共用同一账户额度池，用完即一起停止。</p></div><nav class="api-create-actions" aria-label="创建密钥"><a href="#personal/models">生成模型专属 Key</a><a class="pm-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}创建通用 Key</a></nav></div><div class="api-balance-line"><span>${employeeApi?'公司可用额度':'额度合计'} <b>${personalMoney(p.list_credit_fen)}</b></span>${employeeApi?'<span>所有 Key 共用公司额度</span>':`<span>账户剩余额度 <b>${personalMoney(p.unallocated_fen)}</b></span><a href="#billing/personal">充值</a>`}</div>${allKeys.length?table(active,false)+stoppedFold:'<div class="api-empty"><h2>还没有 API Key</h2><p>创建通用 Key 调用全部已开放模型，或从「我的模型」创建专属 Key。</p></div>'}<p class="api-caption">${active.length} / 10 把有效 Key（最多 10 把，停用一把后可再创建）。${employeeApi?'额度由公司分配；可在此调整单个 Key 上限。':'上限不是额外充值，各 Key 共用账户额度。'}</p></section>`;
  }
  function paidKeyPanel(){
   const p=paidCredit;

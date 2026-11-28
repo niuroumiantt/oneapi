@@ -236,11 +236,16 @@ test('decimal unallocated credit permits issuing a reviewed key without rounding
  await assert.rejects(vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.01')",context));assert.equal(posts,1);
 });
 
-test('key manager keeps stopped keys visible with history and offers rename',()=>{
+test('key manager folds stopped keys into a collapsed details and offers rename',()=>{
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'k2',label:'Stopped',revoked_at:'today',used_yuan:'2.00'}]});
- assert.match(html,/Stopped/);assert.match(html,/已停用 · 记录保留/);
  assert.match(html,/data-live="paid-rename"/);assert.match(html,/1 \/ 10 把有效 Key/);
- assert.doesNotMatch(html,/id="key-k2"[^>]*data-key-highlight/);
+ assert.match(html,/api-stopped/);assert.match(html,/已停用的 Key/);
+ assert.match(html,/ak-meter/);
+ // stopped key lives inside a <details> that is collapsed by default (no open attribute)
+ assert.match(html,/<details class="api-stopped">[\s\S]*id="key-k2"[\s\S]*<\/details>/);
+ assert.doesNotMatch(html,/<details class="api-stopped" open/);
+ // active key stays in the main table, outside the fold
+ assert.match(html,/<tbody><tr[^>]*id="key-test"[\s\S]*?<\/tbody>/);
 });
 test('usage by key renders each key name as a link back to key management',()=>{
  const ctx=vm.createContext({me:{user:{id:'u'}},personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,org:null,personalUsageView:'keys'});
