@@ -917,7 +917,7 @@ test('official price watch is technical-staff only, compares fixtures, never wri
  const empty=await ops.call('/api/staff/lab/official-prices');assert.equal(empty.status,200,JSON.stringify(empty.data));
  assert.ok(String(empty.data.note).includes('不自动改价'));assert.ok(empty.data.holidays.years.some(y=>y.year===2026));
  assert.ok(empty.data.catalog.some(m=>m.id==='deepseek-flash'&&m.rates.input==='1'));
- const deepseekHtml=`<html><body>百万tokens输入 （缓存命中） 空闲时段 0.02元 0.15元 百万tokens输入 （缓存未命中） 空闲时段 1元 4.5元 百万tokens输出 空闲时段 4元 13.5元 北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天均为空闲时段。</body></html>`;
+ const deepseekHtml=`<html><body>百万tokens输入 （缓存命中） 空闲时段 0.02元 0.15元 高峰时段 0.04元 0.30元 百万tokens输入 （缓存未命中） 空闲时段 1元 4.5元 高峰时段 2元 9元 百万tokens输出 空闲时段 4元 13.5元 高峰时段 8元 27元 北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天均为空闲时段。</body></html>`;
  const glmHtml=`<html><body>| GLM-5.3 | 1M | 8 | 28 | 限时免费 | 2 |\n| GLM-5.3-Flash | 1M | 0.8 | 2.8 | 限时免费 | 0.23 |\n| GLM-5.3-FlashX | 1M | 2 | 7 | 限时免费 | 0.57 |</body></html>`;
  const savedFetch=pilotFetch;
  pilotFetch=async(url)=>{const body=String(url).includes('deepseek')?deepseekHtml:glmHtml;return {ok:true,status:200,text:async()=>body};};

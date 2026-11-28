@@ -20,7 +20,10 @@ const norm = v => {
   const n = Number(String(v).replace(/元|,/g, '').trim());
   return Number.isFinite(n) ? String(n) : null;
 };
-const sameRate = (a, b) => Number(a) === Number(b);
+const RATE_KEYS = ['input', 'cached', 'output'];
+const validRates = value => RATE_KEYS.every(k => value?.[k] != null && Number.isFinite(Number(value[k])) && Number(value[k]) >= 0);
+const sameRates = (a, b) => RATE_KEYS.every(k => Number(a[k]) === Number(b[k]));
+const publicRates = value => ({ miss: Number(value.input), hit: Number(value.cached), output: Number(value.output) });
 
 /** Strip tags for regex parsing; keep table cell separators roughly. */
 export function htmlToText(html) {
@@ -49,14 +52,23 @@ export function parseDeepSeekPricing(text) {
   // Page is columnar: flash then pro on each price row. Capture with two-number rows.
   // Official page (and our fixtures) interleave flash/pro on each price row: 空闲时段 0.02元 0.15元
   const pair = /空闲时段\s*[|｜]?\s*([\d.]+)\s*元\s*[|｜]?\s*([\d.]+)\s*元/;
-  const hit = t.match(new RegExp('百万tokens输入\\s*[（(]缓存命中[）)][\\s\\S]*?' + pair.source));
-  const miss = t.match(new RegExp('百万tokens输入\\s*[（(]缓存未命中[）)][\\s\\S]*?' + pair.source));
-  const out = t.match(new RegExp('百万tokens输出[\\s\\S]*?' + pair.source));
+  // The official table prints the peak line directly under each off-peak line. Capture it only there,
+  // so a peak price is read from the page and never derived from the off-peak price.
+  const peakLine = '(?:[\\s|｜]*高峰时段\\s*[|｜]?\\s*([\\d.]+)\\s*元\\s*[|｜]?\\s*([\\d.]+)\\s*元)?';
+  const label = /百万tokens(?:输入\s*[（(](缓存命中|缓存未命中)[）)]|输出)/gi;
+  const labels = [...t.matchAll(label)];
+  const rows = new Map(labels.map((match, i) => [match[1] || '输出', t.slice(match.index + match[0].length, labels[i+1]?.index)]));
+  const row = key => rows.get(key)?.match(new RegExp(pair.source + peakLine));
+  const hit = row('缓存命中');
+  const miss = row('缓存未命中');
+  const out = row('输出');
   if (hit && miss && out) {
-    models['deepseek-flash'] = { input: norm(miss[1]), cached: norm(hit[1]), output: norm(out[1]) };
-    models['deepseek-v4-pro'] = { input: norm(miss[2]), cached: norm(hit[2]), output: norm(out[2]) };
-  } else {
-    // Fallback: consecutive 空闲时段 N元 pairs in document order (hit → miss → output)
+    const withPeak = (base, g) => [hit, miss, out].every(r => r[g] != null)
+      ? { ...base, peak: { input: norm(miss[g]), cached: norm(hit[g]), output: norm(out[g]) } } : base;
+    models['deepseek-flash'] = withPeak({ input: norm(miss[1]), cached: norm(hit[1]), output: norm(out[1]) }, 3);
+    models['deepseek-v4-pro'] = withPeak({ input: norm(miss[2]), cached: norm(hit[2]), output: norm(out[2]) }, 4);
+  } else if (!labels.length) {
+    // For older layouts without recognizable labels, retain only the off-peak fallback.
     const pairs = [...t.matchAll(new RegExp(pair.source, 'g'))];
     if (pairs.length >= 3) {
       models['deepseek-flash'] = { cached: norm(pairs[0][1]), input: norm(pairs[1][1]), output: norm(pairs[2][1]) };
@@ -113,17 +125,25 @@ export function compareCatalog(family, scraped) {
   for (const m of catalogForFamily(family)) {
     const got = scrapedRatesFor(m, scraped.models || {});
     const ours = { input: m.rates.input, cached: m.rates.cached, output: m.rates.output };
-    if (!got || got.input == null || got.output == null || got.cached == null) {
+    if (!validRates(got)) {
       rows.push({ catalog_id: m.id, name: m.name, status: 'fetch_failed', ours, scraped: got || null, detail: '未能从官网解析出完整单价' });
       continue;
     }
-    const match = sameRate(ours.input, got.input) && sameRate(ours.cached, got.cached) && sameRate(ours.output, got.output);
-    rows.push({
-      catalog_id: m.id, name: m.name,
-      status: match ? 'match' : 'price_diff',
-      ours, scraped: got,
-      detail: match ? null : `官网 ${got.input}/${got.cached}/${got.output} ≠ 目录 ${ours.input}/${ours.cached}/${ours.output}`
-    });
+    const match = sameRates(ours, got);
+    const show = r => `${r.input}/${r.cached}/${r.output}`;
+    let status = match ? 'match' : 'price_diff';
+    let detail = match ? null : `官网 ${show(got)} ≠ 目录 ${show(ours)}`;
+    // Timed models carry a second, independent official price. The catalog lists peak as twice the
+    // off-peak rate, so a peak-only change on the official page has to surface on its own.
+    const oursPeak = m.peakPricing ? Object.fromEntries(Object.entries(ours).map(([k, v]) => [k, String(Number(v) * 2)])) : null;
+    const gotPeak = got.peak;
+    if (oursPeak && !validRates(gotPeak)) {
+      status = match ? 'fetch_failed' : 'price_diff';
+      detail = [detail, '官网高峰价未能解析，请人工核对'].filter(Boolean).join('；');
+    } else if (oursPeak && !sameRates(oursPeak, gotPeak)) {
+      status = 'price_diff'; detail = [detail, `官网高峰 ${show(gotPeak)} ≠ 目录 ${show(oursPeak)}`].filter(Boolean).join('；');
+    }
+    rows.push({ catalog_id: m.id, name: m.name, status, ours, ...(oursPeak ? { ours_peak: oursPeak } : {}), scraped: got, detail });
   }
   return rows;
 }
@@ -181,15 +201,10 @@ export async function runOfficialPriceWatch(pool, { fetchImpl = fetch, trigger =
         else fetch_failed++;
       }
       const changed = prev[src.id] && fetched.fingerprint && prev[src.id] !== fetched.fingerprint;
-      if (changed) {
-        page_changed++;
-        status = 'page_changed';
-        if (comparisons.every(c => c.status === 'match')) {
-          // Page text changed but catalog prices still match — still flag page_changed on source.
-        }
-      } else if (comparisons.some(c => c.status === 'price_diff')) status = 'price_diff';
+      if (changed) page_changed++;
+      if (comparisons.some(c => c.status === 'price_diff')) status = 'price_diff';
       else if (comparisons.some(c => c.status === 'fetch_failed')) status = 'fetch_failed';
-      else status = 'match';
+      else status = changed ? 'page_changed' : 'match';
 
       if (src.id === 'deepseek' && fetched.scraped && fetched.scraped.hasHolidayRule === false && !fetched.error) {
         // Peak note missing 法定节假日 — surface as page/rule drift without inventing a price_diff.
@@ -279,11 +294,14 @@ export function publicOfficialPrices(sources, now = new Date()) {
     models: OFFICIAL_MODELS.filter(m => ids.includes(m.id)).map(m => {
       const source = sources.find(s => s.source_id === m.family);
       const raw = source?.parsed?.[m.family === 'deepseek' ? m.id : m.name];
-      const valid = source?.http_status === 200 && !source.error && raw && ['input','cached','output'].every(k => raw[k] != null && Number.isFinite(Number(raw[k])) && Number(raw[k]) >= 0);
+      const valid = source?.http_status === 200 && !source.error && validRates(raw);
       const age = now.getTime() - new Date(source?.fetched_at).getTime();
+      // Peak is reported only when it was read from the official page; otherwise it is null and the page
+      // falls back to the catalog snapshot while saying so.
       return { id: m.id, source: m.priceSource, checked_at: source?.fetched_at || null,
         status: valid ? (age >= 0 && age <= PRICE_WATCH_INTERVAL_MS * 2 ? 'fresh' : 'stale') : 'unavailable',
-        rates: valid ? { miss: Number(raw.input), hit: Number(raw.cached), output: Number(raw.output) } : null };
+        rates: valid ? publicRates(raw) : null,
+        peak_rates: valid && m.peakPricing && validRates(raw.peak) ? publicRates(raw.peak) : null };
     })
   };
 }

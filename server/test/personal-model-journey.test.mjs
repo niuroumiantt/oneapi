@@ -13,6 +13,71 @@ function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=cat
  const context=vm.createContext({employeeApi:null,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
  return vm.runInContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
+test('model market keeps unknown and unfeatured detail routes off the wrong model',()=>{
+ const nodes={'market-detail':{},'model-grid':{}};
+ const window={SemiflyModels:catalog};
+ const document={getElementById:id=>nodes[id]??null,querySelector:()=>null,addEventListener(){}};
+ const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:false})});
+ for(const path of ['model-background.js','model-explorer.js'])vm.runInContext(readFileSync(new URL('../../web/'+path,import.meta.url),'utf8'),context);
+ for(const id of ['glm-5.3-flashx','unknown-model']){
+  window.ModelExplorer.route(id,()=>true);
+  assert.match(nodes['market-detail'].innerHTML,/暂无公开详情/);
+  assert.doesNotMatch(nodes['market-detail'].innerHTML,/data-model-id/);
+  assert.doesNotMatch(nodes['model-grid'].innerHTML,/aria-current/);
+ }
+ window.ModelExplorer.route('glm-5.3',()=>true);
+ assert.match(nodes['market-detail'].innerHTML,/data-model-id="glm-5\.3"/);
+ window.ModelExplorer.route(null,()=>true);
+ assert.match(nodes['market-detail'].innerHTML,/data-model-id="deepseek-flash"/);
+});
+
+test('personal and embedded employee workspaces only link to public model profiles',()=>{
+ const window={innerWidth:1440,innerHeight:900};
+ const background=readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8');
+ for(const employeeApi of [null,{}]){
+  const context=vm.createContext({window,employeeApi,catalog,esc,ico:()=>'',personalModelPages:{selected:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({}),personalModelBalance:()=>''});
+  vm.runInContext(background,context);
+  const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
+  assert.match(html,/<a href="#market\/glm-5\.3"/);
+  assert.match(html,/<td>GLM-5\.3-FlashX<\/td>/);
+  assert.doesNotMatch(html,/#market\/glm-5\.3-flashx/);
+ }
+ const entry=readFileSync(new URL('../../web/employee-api.html',import.meta.url),'utf8');
+ assert.match(entry,/model-background\.js[\s\S]*identity\.js/);
+});
+
+test('public market displays an observed peak price or labels the catalog fallback',async()=>{
+ const nodes={'market-detail':{},'model-grid':{}};
+ const window={SemiflyModels:catalog};
+ const document={getElementById:id=>nodes[id]??null,querySelector:()=>null,addEventListener(){}};
+ const explorer=readFileSync(new URL('../../web/model-explorer.js',import.meta.url),'utf8');
+ const background=readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8');
+ for(const peak of [null,{miss:2.5,hit:0.04,output:8}]){
+  const feed={current_period:'peak',models:[{id:'deepseek-flash',status:'fresh',checked_at:'2026-11-27T02:00:00Z',rates:{miss:1,hit:0.02,output:4},peak_rates:peak}]};
+  const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:true,json:async()=>feed})});
+  vm.runInContext(background,context);vm.runInContext(explorer,context);
+  await new Promise(resolve=>setImmediate(resolve));
+  window.ModelExplorer.route('deepseek-flash',()=>true);
+  const html=nodes['market-detail'].innerHTML;
+  assert.match(html,peak?/输入未命中<\/th><td>¥2\.5<\/td>/:/输入未命中<\/th><td>¥2<\/td>/);
+  assert.match(html,peak?/官网已核对/:/高峰价暂为目录参考价/);
+  if(!peak)assert.doesNotMatch(html,/最近核对|官网已核对/);
+ }
+});
+
+test('market estimator rejects fractional or out-of-range Token counts without an estimate',()=>{
+ const out={}, token={value:'100000',dataset:{mxTokens:'miss'},validity:{badInput:false},setAttribute(name,value){this[name]=value;}};
+ const explorer=readFileSync(new URL('../../web/model-explorer.js',import.meta.url),'utf8');
+ const doc={getElementById:()=>out,querySelectorAll:()=>[token]};
+ const context=vm.createContext({document:doc,current:'glm-5.3',getModel:()=>({}),pricing:()=>({rates:{miss:8}}),money:n=>'¥'+n});
+ vm.runInContext(explorer.slice(explorer.indexOf(' function estimate(){'),explorer.indexOf(' async function refresh()')),context);
+ const estimate=()=>vm.runInContext('estimate()',context);
+ estimate();assert.equal(out.textContent,'¥0.8');assert.equal(token['aria-invalid'],'false');
+ for(const value of ['100000.5','-1','10000001']){
+  token.value=value;estimate();assert.match(out.textContent,/整数 Token/);assert.equal(token['aria-invalid'],'true');
+ }
+});
+
 const intent={id:'deepseek-flash',scope:'personal'};
 const key={id:'test',label:'<script>',model_ids:['deepseek-flash'],limit_yuan:'10',used_yuan:'2'};
 

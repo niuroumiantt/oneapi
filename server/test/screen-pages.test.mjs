@@ -33,6 +33,11 @@ test('removed content releases controls and fitting content has no pager',()=>{
  const f=fixture();f.region.isConnected=false;f.changed();f.flush();assert.equal(f.controls[0].removed,true);
 });
 
+test('compact docs layout sets both columns and rows at the same breakpoint',()=>{
+ const css=readFileSync(new URL('../../web/screen-pages.css',import.meta.url),'utf8');
+ assert.match(css,/@media\(max-width:860px\)\{#docs-view \.doc-layout\{grid-template-columns:minmax\(0,1fr\);grid-template-rows:76px minmax\(0,1fr\)\}/);
+});
+
 test('recharge estimate switches the workspace to native scrolling until leaving recharge',()=>{
  const f=fixture();
  f.region.matches=selector=>selector==='.pc-stage:has(#pb-recharge-estimate)';
