@@ -1,0 +1,135 @@
+<div id="model-credit-views" class="viz-carousel viz-dotted-background" aria-label="模型额度的三种展现方式" data-previous-label="上一种" data-next-label="下一种">
+  <section data-variant="概览内联" aria-label="概览内联"></section>
+  <section data-variant="模型卡片" aria-label="模型卡片" hidden></section>
+  <section data-variant="购买批次" aria-label="购买批次" hidden></section>
+</div>
+<style>
+  #model-credit-views {
+    --mc-canvas:light-dark(#edf1f3,#141b21);
+    --mc-paper:light-dark(#f9fbfc,#202a32);
+    --mc-line:light-dark(#cdd7dd,#384850);
+    --mc-ink:light-dark(#1d2930,#ecf3f6);
+    --mc-soft:light-dark(#485e69,#aebec7);
+    --mc-cash:light-dark(#c94138,#f17d72);
+    --mc-gift:light-dark(#3676be,#76a9e5);
+    --mc-used:light-dark(#d5dde2,#45545f);
+  }
+  #model-credit-views > section[data-variant] { margin:8px; }
+  #model-credit-views .mc-window {
+    color:var(--mc-ink); background:var(--mc-canvas); border:1px solid var(--mc-line);
+    border-radius:12px; overflow:hidden; font:14px/1.5 system-ui,sans-serif; min-height:460px;
+  }
+  #model-credit-views .mc-head {
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+    background:var(--mc-paper); padding:13px 20px; border-bottom:1px solid var(--mc-line);
+  }
+  #model-credit-views .mc-head b { letter-spacing:.02em; font-size:16px; }
+  #model-credit-views .mc-head span, #model-credit-views small { color:var(--mc-soft); }
+  #model-credit-views .mc-main { display:grid; gap:15px; padding:18px 20px 22px; }
+  #model-credit-views h2 { font-size:18px; margin:0; }
+  #model-credit-views h3 { font-size:14px; margin:0; }
+  #model-credit-views :is(.mc-summary,.mc-lineup) { display:flex; align-items:baseline; justify-content:space-between; gap:4px 18px; flex-wrap:wrap; }
+  #model-credit-views .mc-total { font-size:27px; font-weight:650; font-variant-numeric:tabular-nums; }
+  #model-credit-views .mc-note { color:var(--mc-soft); font-size:12px; }
+  #model-credit-views .mc-bar { display:flex; height:9px; overflow:hidden; border-radius:5px; background:var(--mc-used); }
+  #model-credit-views .mc-bar span { height:100%; width:var(--share); flex:none; }
+  #model-credit-views .mc-used { background:var(--mc-used); }
+  #model-credit-views .mc-gift { background:var(--mc-gift); }
+  #model-credit-views .mc-cash { background:var(--mc-cash); }
+  #model-credit-views .mc-legend { display:flex; flex-wrap:wrap; gap:5px 15px; font-size:12px; color:var(--mc-soft); }
+  #model-credit-views .mc-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; }
+  #model-credit-views .mc-row { display:grid; gap:5px; padding:9px 0; border-top:1px solid var(--mc-line); }
+  #model-credit-views .mc-models { display:grid; gap:10px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #model-credit-views .mc-tile { display:grid; align-content:start; gap:9px; padding:13px; background:var(--mc-paper); border:1px solid var(--mc-line); border-radius:8px; min-width:0; }
+  #model-credit-views .mc-tile strong { font-size:22px; font-variant-numeric:tabular-nums; }
+  #model-credit-views .mc-split { display:grid; grid-template-columns: minmax(155px,1fr) minmax(0,2.3fr); gap:16px; }
+  #model-credit-views .mc-model-summary { display:grid; gap:8px; padding-bottom:10px; }
+  #model-credit-views .mc-model-summary dl { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px 12px; margin:0; }
+  #model-credit-views .mc-model-summary dt { color:var(--mc-soft); font-size:12px; }
+  #model-credit-views .mc-model-summary dd { margin:0; font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; }
+  #model-credit-views .mc-model-summary .mc-model-paid { font-size:21px; }
+  #model-credit-views .mc-choices { display:grid; align-content:start; gap:5px; }
+  #model-credit-views button { font:inherit; color:var(--mc-ink); background:var(--mc-paper); border:1px solid var(--mc-line); border-radius:6px; padding:8px 10px; text-align:left; }
+  #model-credit-views button[aria-pressed=true] { border-color:var(--mc-soft); font-weight:650; }
+  @media(max-width:570px) {
+    #model-credit-views .mc-main { padding:12px; gap:10px; }
+    #model-credit-views .mc-models, #model-credit-views .mc-split { grid-template-columns:1fr; }
+    #model-credit-views .mc-choices { display:flex; flex-wrap:wrap; }
+    #model-credit-views .mc-tile { gap:5px; }
+    #model-credit-views .mc-model-summary dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('model-credit-views');
+  const money = cents => '¥' + (cents / 100).toFixed(2);
+  const raw = [
+    { model:'DeepSeek Flash', paid:5000, fold:5 },
+    { model:'DeepSeek Flash', paid:3400, fold:8.5 },
+    { model:'GLM-5.3', paid:5000, fold:8.5 },
+    { model:'GLM-5.3-Flash', paid:7000, fold:7 },
+  ];
+  const usage = {'DeepSeek Flash':5500,'GLM-5.3':1882,'GLM-5.3-Flash':8200};
+  const batches = raw.map(({ model, paid, fold }) => {
+    const total = Math.floor(paid * 10000 / Math.round(fold * 1000));
+    return {model, paid, fold, total, used:0, cash:paid, gift:total-paid};
+  });
+  const fields = ['paid','used','total','cash','gift'];
+  const sum = rows => Object.fromEntries(fields.map(key => [key,rows.reduce((n,row)=>n+row[key],0)]));
+  const models = [...new Set(batches.map(row=>row.model))].map(model=>{
+    const rows = batches.filter(row=>row.model===model);
+    let unallocated = usage[model];
+    // Within this model, exhaust all paid amounts first, then all gifts.
+    // Within each phase, consume the oldest purchase batch first.
+    for (const bucket of ['cash','gift']) {
+      for (const row of rows) {
+        const debit = Math.min(row[bucket],unallocated);
+        row[bucket] -= debit;
+        row.used += debit;
+        unallocated -= debit;
+      }
+    }
+    return {model,rows,...sum(rows)};
+  });
+  const totals = sum(batches);
+  const balance = row => row.cash + row.gift;
+  const fmt = row => row.rows.length===1 ? row.rows[0].fold+' 折' : row.rows.length+' 个购买批次';
+  const bar = (row, aggregate=false) => {
+    const parts = [['gift',row.gift],['cash',row.cash],['used',row.used]];
+    return `<div class="mc-bar" role="img" aria-label="${aggregate?'总官价额度进度':'官价额度进度'}，从右往左消耗，剩余赠送 ${money(row.gift)}，剩余实付 ${money(row.cash)}，已用 ${money(row.used)}">${parts.filter(([,value])=>value>0).map(([type,value])=>`<span class="mc-${type}" style="--share:${100*value/row.total}%"></span>`).join('')}</div>`;
+  };
+  const frame = content => `<div class="mc-window"><header class="mc-head"><b>semifly.ai</b><span>个人工作台 · 示例数据</span></header><div class="mc-main">${content}</div></div>`;
+  const legend = `<div class="mc-legend"><span><i class="mc-gift"></i>赠送剩余</span><span><i class="mc-cash"></i>实付剩余</span><span><i class="mc-used"></i>官价已用</span><span>← 从右扣减 · 实付扣完再扣赠送</span></div>`;
+  const summary = `<div class="mc-summary"><div><h2>账户官价额度余额</h2><strong class="mc-total">${money(balance(totals))}</strong> <small>/ 到账 ${money(totals.total)}</small></div><div class="mc-note">实付剩余 ${money(totals.cash)} · 赠送剩余 ${money(totals.gift)}<br>账户累计实付 ${money(totals.paid)} · 各模型额度仅限对应模型</div></div>${bar(totals,true)}`;
+  const amounts = row => `实付 ${money(row.paid)} → 官价到账 ${money(row.total)}`;
+  const remaining = row => `官价已用 ${money(row.used)} · 剩余 ${money(balance(row))}`;
+  root.children[0].innerHTML = frame(`${summary}<div aria-label="分模型额度">${models.map(row=>`<div class="mc-row"><div class="mc-lineup"><h3>${row.model}</h3><small>${fmt(row)} · ${amounts(row)}</small></div>${bar(row)}<div class="mc-lineup"><small>${remaining(row)}</small>${row.rows.length>1?`<small>${row.rows.map(b=>`${b.fold} 折 ${money(b.paid)} → ${money(b.total)}`).join('；')}</small>`:''}</div></div>`).join('')}</div>${legend}`);
+  root.children[1].innerHTML = frame(`${summary}<div class="mc-models">${models.map(row=>`<article class="mc-tile"><h3>${row.model}</h3><small>${fmt(row)}</small><div><small>官价剩余</small><br><strong>${money(balance(row))}</strong></div>${bar(row)}<small>${amounts(row)}<br>官价已用 ${money(row.used)}</small></article>`).join('')}</div>${legend}`);
+  root.children[2].innerHTML = frame(`${summary}<div class="mc-split"><nav class="mc-choices" aria-label="选择模型">${models.map((row,i)=>`<button type="button" data-model="${i}" aria-pressed="${i===0}">${row.model}</button>`).join('')}</nav><div data-batches aria-live="polite"></div></div>${legend}`);
+  const drill = root.querySelector('[data-batches]');
+  function show(index) {
+    const model = models[index];
+    root.querySelectorAll('[data-model]').forEach(item=>item.setAttribute('aria-pressed',String(Number(item.dataset.model)===index)));
+    drill.innerHTML = `<section class="mc-model-summary" aria-label="${model.model} 模型小计">
+      <div class="mc-lineup"><h3>${model.model} · 模型小计</h3><small>${model.rows.length} 笔充值</small></div>
+      <dl>
+        <div><dt>累计实付</dt><dd class="mc-model-paid">${money(model.paid)}</dd></div>
+        <div><dt>官价到账</dt><dd>${money(model.total)}</dd></div>
+        <div><dt>官价已用</dt><dd>${money(model.used)}</dd></div>
+        <div><dt>官价剩余</dt><dd>${money(balance(model))}</dd></div>
+      </dl>
+      ${bar(model)}
+      <small>实付剩余 ${money(model.cash)} · 赠送剩余 ${money(model.gift)}</small>
+    </section>${model.rows.map((row,i)=>`<div class="mc-row"><div class="mc-lineup"><span>批次 ${i+1} · ${row.fold} 折</span><small>${amounts(row)}</small></div>${bar(row)}<small>${remaining(row)} · 实付剩余 ${money(row.cash)} · 赠送剩余 ${money(row.gift)}</small></div>`).join('')}`;
+  }
+  root.querySelector('.mc-choices').addEventListener('click',event=>{
+    const button = event.target.closest('[data-model]');
+    if (!button) return;
+    show(Number(button.dataset.model));
+    window.openai?.setWidgetState?.({modelContent:{model:models[Number(button.dataset.model)].model}})?.catch(()=>{});
+  });
+  const restore = state => show(Math.max(0,models.findIndex(row=>row.model===state?.modelContent?.model)));
+  window.addEventListener('openai:set_globals',event=>restore(event.detail?.globals?.widgetState));
+  restore(window.openai?.widgetState);
+})();
+</script>

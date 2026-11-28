@@ -1,0 +1,118 @@
+<section id="shared-wallet-drill" aria-label="通用余额与模型折扣演练">
+  <h2>通用钱包 · 模型折扣演练</h2>
+  <div class="viz-row" role="group" aria-label="选择充值示例">
+    <button type="button" class="btn" data-scenario="0" aria-pressed="true">普通充值 ¥100</button>
+    <button type="button" class="btn" data-scenario="1" aria-pressed="false">充值 ¥100 送 ¥20</button>
+    <button type="button" class="btn" data-scenario="2" aria-pressed="false">两笔充值 ¥50 + ¥30</button>
+  </div>
+  <div data-wallet aria-live="polite"></div>
+  <div data-models aria-label="按模型折算的官价额度"></div>
+  <form class="viz-controls" aria-label="模拟一次模型调用">
+    <label class="form-label">调用模型
+      <select class="form-select" name="model">
+        <option value="0">DeepSeek Flash · 8 折</option>
+        <option value="1">GLM-5.3 · 8.5 折</option>
+        <option value="2">GLM-5.3-Flash · 8.7 折</option>
+      </select>
+    </label>
+    <label class="form-label">本次官价用量（元）
+      <input class="form-control" name="face" type="number" min="0.01" max="999" step="0.01" value="25" required>
+    </label>
+    <button type="submit" class="btn btn-primary">模拟调用</button>
+  </form>
+  <div data-result aria-live="polite" class="text-small">示例折扣 · 尚未调用</div>
+</section>
+<style>
+  #shared-wallet-drill { display:grid; gap:calc(var(--font-size-base,14px) * .85); }
+  #shared-wallet-drill [data-wallet] { display:grid; gap:7px; }
+  #shared-wallet-drill .sw-balance { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
+  #shared-wallet-drill .sw-number { font-size:1.6em; font-variant-numeric:tabular-nums; }
+  #shared-wallet-drill .sw-track { height:9px; border-radius:5px; overflow:hidden; display:flex; background:var(--muted); }
+  #shared-wallet-drill .sw-track span { flex:none; transition:width .25s ease; }
+  #shared-wallet-drill .sw-gift { background:var(--blue); }
+  #shared-wallet-drill .sw-paid { background:var(--red); }
+  #shared-wallet-drill .sw-legend { display:flex; flex-wrap:wrap; gap:6px 15px; }
+  #shared-wallet-drill .sw-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; }
+  #shared-wallet-drill .sw-models { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  #shared-wallet-drill .sw-model { display:grid; gap:4px; }
+  #shared-wallet-drill .sw-model strong { font-size:1.35em; font-weight:500; }
+  #shared-wallet-drill form { align-items:end; }
+  #shared-wallet-drill [data-result] { min-height:1.65em; }
+  @media(max-width:560px) { #shared-wallet-drill .sw-models { grid-template-columns:1fr; } }
+  @media(prefers-reduced-motion:reduce) { #shared-wallet-drill .sw-track span { transition:none; } }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('shared-wallet-drill');
+  const models = [
+    {name:'DeepSeek Flash',rate:8000,fold:'8 折'},
+    {name:'GLM-5.3',rate:8500,fold:'8.5 折'},
+    {name:'GLM-5.3-Flash',rate:8700,fold:'8.7 折'},
+  ];
+  const scenarios = [
+    {paid:10000,gift:0,label:'实付 ¥100.00 · 赠送 ¥0.00'},
+    {paid:10000,gift:2000,label:'实付 ¥100.00 · 赠送 ¥20.00'},
+    {paid:8000,gift:1000,label:'第一笔实付 ¥50 · 第二笔实付 ¥30、赠送 ¥10'},
+  ];
+  const wallet = root.querySelector('[data-wallet]');
+  const views = root.querySelector('[data-models]');
+  const result = root.querySelector('[data-result]');
+  const form = root.querySelector('form');
+  const scenarioButtons = [...root.querySelectorAll('[data-scenario]')];
+  const money = cents => '¥'+(cents/100).toFixed(2);
+  let state;
+  function initial(index) {
+    return {index, paid:scenarios[index].paid, gift:scenarios[index].gift, used:models.map(()=>0), last:null};
+  }
+  function render() {
+    const scenario = scenarios[state.index];
+    const total = scenario.paid + scenario.gift;
+    const remaining = state.paid + state.gift;
+    scenarioButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===state.index)));
+    wallet.innerHTML = `<div class="sw-balance"><span>共享钱包剩余</span><strong class="sw-number">${money(remaining)}</strong><small class="text-small">充值记录 · ${scenario.label}</small></div>
+      <div class="sw-track" role="img" aria-label="共享钱包剩余实付 ${money(state.paid)}，剩余赠送 ${money(state.gift)}"><span class="sw-gift" style="width:${100*state.gift/total}%"></span><span class="sw-paid" style="width:${100*state.paid/total}%"></span></div>
+      <div class="sw-legend text-small"><span><i class="sw-gift"></i>赠送剩余 ${money(state.gift)}</span><span><i class="sw-paid"></i>实付剩余 ${money(state.paid)}</span><span>← 先扣实付，再扣赠送</span></div>`;
+    views.innerHTML = `<p class="text-small">同一笔共享余额全部用于不同模型时的换算 · 三项不可相加</p><div class="sw-models">${models.map(({name,rate,fold},index)=>`<div class="sw-model"><span>${name} · ${fold}</span><strong class="tabular-nums">约 ${money(remaining*10000/rate)}</strong><small class="text-small">可用官价额度 · 本模型已用 ${money(state.used[index])}</small></div>`).join('')}</div>`;
+    if(state.last) {
+      const {index,face,debit,paid,gift} = state.last;
+      result.textContent = `${models[index].name} 官价用量 ${money(face)} → 钱包扣 ${money(debit)}（实付 ${money(paid)}，赠送 ${money(gift)}）`;
+    } else result.textContent = '示例折扣 · 尚未调用';
+    result.removeAttribute('role');
+  }
+  function save() {
+    window.openai?.setWidgetState?.({modelContent:{scenario:state.index},privateContent:state})?.catch(()=>{});
+  }
+  function restore(widget) {
+    const candidate = widget?.privateContent;
+    state = candidate && scenarios[candidate.index] && Array.isArray(candidate.used) && candidate.used.length===models.length ? candidate : initial(0);
+    render();
+  }
+  scenarioButtons.forEach((button,index)=>button.addEventListener('click',()=>{
+    state = initial(index);
+    render();
+    save();
+  }));
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!form.reportValidity()) return;
+    const index = Number(form.elements.model.value);
+    const face = Math.round(Number(form.elements.face.value)*100);
+    const debit = Math.round(face*models[index].rate/10000);
+    if(debit>state.paid+state.gift){
+      result.setAttribute('role','alert');
+      result.textContent = `余额不足。本次需扣 ${money(debit)}，共享钱包只剩 ${money(state.paid+state.gift)}。`;
+      return;
+    }
+    const paid = Math.min(debit,state.paid);
+    const gift = debit-paid;
+    state.paid -= paid;
+    state.gift -= gift;
+    state.used[index] += face;
+    state.last = {index,face,debit,paid,gift};
+    render();
+    save();
+  });
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',event=>restore(event.detail?.globals?.widgetState));
+})();
+</script>

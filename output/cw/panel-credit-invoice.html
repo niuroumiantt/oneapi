@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>个人用户面板设计 · 额度进度条与开票方式</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { font-family:"PingFang SC","Heiti SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; color:#1c1e29; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { width:210mm; height:297mm; position:relative; overflow:hidden; background:#fff; padding:13mm 14mm 11mm; }
+  :root{
+    --purple:#7a26d9; --green:#17a673; --red:#e0453f; --grey:#d8dbe5;
+    --ink:#1c1e29; --sub:#6b7184; --line:#e3e5ee; --bg:#fafbfc;
+    --amber:#F59E0B; --amber-bg:#FEF3C7;
+  }
+
+  /* 页眉 */
+  .brand{ font-size:10pt; font-weight:700; letter-spacing:2px; color:#4b5266; display:flex; align-items:center; gap:8px; }
+  .brand .logo{ width:22px; height:22px; border:2px solid var(--purple); border-radius:6px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; color:var(--purple); }
+  .hd h1{ font-size:24pt; font-weight:800; color:var(--ink); margin-top:3.5mm; }
+  .hd h1 span{ color:var(--purple); }
+  .hd .sub{ font-size:10pt; color:var(--sub); line-height:1.6; margin-top:2mm; }
+
+  /* 面板 mockup 外框 */
+  .mock{ margin-top:6mm; border:1.5px solid #d6d9e4; border-radius:14px; overflow:hidden; box-shadow:0 4px 20px rgba(30,34,60,.08); background:#fff; }
+  .mock-bar{ background:#f4f5f9; border-bottom:1px solid var(--line); padding:2.8mm 5mm; display:flex; align-items:center; gap:14px; }
+  .mock-bar .dotrow{ display:flex; gap:5px; }
+  .mock-bar .dotrow i{ width:8px; height:8px; border-radius:50%; display:block; }
+  .mock-bar .tabs{ display:flex; gap:12px; font-size:8.5pt; color:#9aa1b2; }
+  .mock-bar .tabs b{ color:var(--purple); font-weight:700; }
+  .mock-bar .who{ margin-left:auto; font-size:8.5pt; color:#9aa1b2; }
+
+  /* hero 区 */
+  .hero{ padding:6mm 7mm 5mm; }
+  .hero-top{ display:flex; align-items:flex-start; justify-content:space-between; }
+  .hero-top .label{ font-size:11pt; color:var(--sub); }
+  .hero-top .amt{ font-size:30pt; font-weight:800; color:var(--ink); line-height:1.1; margin-top:1mm; }
+  .hero-top .note{ font-size:9pt; color:#9aa1b2; margin-top:1mm; }
+  .hero-top .chip{ background:var(--purple); color:#fff; font-size:9.5pt; font-weight:700; padding:8px 16px; border-radius:8px; }
+
+  /* 红绿进度条 */
+  .cb{ margin-top:5mm; }
+  .cb-head{ display:flex; justify-content:space-between; align-items:baseline; font-size:10pt; color:var(--sub); margin-bottom:2.5mm; }
+  .cb-head b{ color:var(--ink); font-size:11pt; }
+  .cb-bar{ display:flex; width:100%; height:26px; border-radius:999px; overflow:hidden; background:#eceff5; font-size:8.5pt; font-weight:700; color:#fff; }
+  .cb-bar .g{ background:var(--green); display:flex; align-items:center; justify-content:center; }
+  .cb-bar .r{ background:var(--red); display:flex; align-items:center; justify-content:center; }
+  .cb-bar .u{ background:var(--grey); color:#8a90a0; display:flex; align-items:center; justify-content:center; }
+  .cb-legend{ display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:3mm; font-size:9pt; color:var(--sub); }
+  .cb-legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .cb-legend i{ width:11px; height:11px; border-radius:3px; display:inline-block; }
+
+  /* 进度条上下括号标注 */
+  .cb-annot{ position:relative; }
+  .cb-annot.top{ height:8mm; }
+  .cb-annot.bottom{ height:8mm; margin-top:0.5mm; }
+  .brk{ position:absolute; top:0; display:flex; justify-content:center; font-size:8.2pt; font-weight:800; white-space:nowrap; }
+  .brk.top{ height:6.4mm; border:1.4px solid var(--purple); border-bottom:none; border-radius:5px 5px 0 0; align-items:center; }
+  .brk.top span{ color:var(--purple); }
+  .brk.bottom{ height:6.4mm; border:1.4px solid; border-top:none; border-radius:0 0 5px 5px; align-items:flex-end; padding-bottom:0.8mm; }
+  .brk.b-red{ border-color:var(--red); }
+  .brk.b-red span{ color:var(--red); }
+  .brk.b-grey{ border-color:#9aa1b2; }
+  .brk.b-grey span{ color:#7a8194; }
+
+  /* 进度条注解（设计说明） */
+  .cb-note{ margin-top:3mm; background:var(--amber-bg); border-left:3px solid var(--amber); border-radius:6px; padding:2.5mm 3.5mm; font-size:8.8pt; color:#92400E; line-height:1.6; }
+  .cb-note b{ color:#78350F; }
+
+  .refund-line{ margin-top:4mm; padding-top:3mm; border-top:1px dashed var(--line); display:flex; align-items:center; justify-content:space-between; font-size:9.5pt; color:#1c6b4d; }
+  .refund-line a{ color:#1a7a55; font-weight:700; text-decoration:none; background:#E7F6EF; padding:4px 12px; border-radius:6px; }
+
+  /* 面板内开票方式区 */
+  .invoice-zone{ padding:5mm 7mm 6mm; background:var(--bg); border-top:1px solid var(--line); }
+  .iz-head{ display:flex; align-items:center; gap:8px; margin-bottom:3.5mm; }
+  .iz-head b{ font-size:11pt; color:var(--ink); }
+  .iz-head span{ font-size:8.5pt; color:#9aa1b2; }
+  .iz-head .tag{ margin-left:auto; font-size:8pt; color:var(--purple); background:#F1E6FB; padding:3px 9px; border-radius:20px; font-weight:700; }
+
+  .modes{ display:grid; grid-template-columns:1fr 1fr; gap:4mm; }
+  .mode{ border:1.5px solid var(--line); border-radius:11px; padding:3.5mm 4mm; background:#fff; }
+  .mode.a{ border-top:3px solid var(--green); }
+  .mode.b{ border-top:3px solid var(--red); }
+  .mode .mh{ display:flex; align-items:center; gap:7px; }
+  .mode .mh .k{ width:22px; height:22px; border-radius:6px; color:#fff; font-size:11pt; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .mode.a .mh .k{ background:var(--green); }
+  .mode.b .mh .k{ background:var(--red); }
+  .mode .mh b{ font-size:10.5pt; color:var(--ink); }
+  .mode .desc{ font-size:8.8pt; color:var(--sub); line-height:1.6; margin-top:2.5mm; }
+  .mode .desc b{ color:var(--ink); }
+
+  /* 底部一句话 */
+  .footband{ margin-top:5mm; background:linear-gradient(100deg,#1E3A8A,#4F46E5); color:#fff; border-radius:12px; padding:4mm 6mm; }
+  .footband p{ font-size:10pt; line-height:1.7; }
+  .footband .k{ color:#FDE68A; font-weight:800; }
+
+  .foot{ position:absolute; bottom:6.5mm; left:14mm; right:14mm; border-top:1px solid var(--line); padding-top:2.5mm; display:flex; justify-content:space-between; font-size:8pt; color:#9aa1b2; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="hd">
+    <div class="brand"><span class="logo">S</span> SEMIFLY · 个人用户面板设计稿</div>
+    <h1>额度进度条 <span>与</span> 开票方式</h1>
+    <div class="sub">下面是个人用户面板「概览」页的真实设计：整条进度条 = 官价总额，左绿 = 赠送、右红 = 实付、灰色 = 已用；开票方式在面板内呈现。</div>
+  </div>
+
+  <div class="mock">
+    <!-- 面板顶栏 -->
+    <div class="mock-bar">
+      <div class="dotrow"><i style="background:#e0453f"></i><i style="background:#f5a623"></i><i style="background:#17a673"></i></div>
+      <div class="tabs"><b>概览</b><span>模型</span><span>密钥</span><span>账单</span><span>发票</span></div>
+      <div class="who">个人账户</div>
+    </div>
+
+    <!-- hero -->
+    <div class="hero">
+      <div class="hero-top">
+        <div>
+          <div class="label">官价额度</div>
+          <div class="amt">¥200.00</div>
+          <div class="note">按官网价可消费 · 实付见账单</div>
+        </div>
+        <div class="chip">充值</div>
+      </div>
+
+      <div class="cb">
+        <div class="cb-head"><span>官价额度构成</span><b>¥200.00</b></div>
+
+        <div class="cb-annot top">
+          <div class="brk top" style="left:50%;width:50%"><span>可开票 · 开票不退</span></div>
+        </div>
+
+        <div class="cb-bar">
+          <div class="g" style="width:50%">赠送 ¥100（绿）</div>
+          <div class="r" style="width:20%">实付剩 ¥40（红）</div>
+          <div class="u" style="width:30%">已用 ¥60</div>
+        </div>
+
+        <div class="cb-annot bottom">
+          <div class="brk bottom b-red" style="left:50%;width:20%"><span>可退款</span></div>
+          <div class="brk bottom b-grey" style="left:70%;width:30%"><span>可开票</span></div>
+        </div>
+
+        <div class="cb-legend">
+          <span><i style="background:var(--green)"></i>赠送 ¥100 —— 我们额外送的</span>
+          <span><i style="background:var(--red)"></i>实付剩余 ¥40 —— 你自己的钱</span>
+          <span><i style="background:var(--grey)"></i>已用 ¥60</span>
+        </div>
+      </div>
+
+      <div class="cb-note">
+        <b>进度条设计说明：</b>整条 = 官价总额 ¥200。<b>右段红 = 实际付款金额（¥100，先扣）</b>，<b>左段绿 = 我们赠送的金额（¥100）</b>，灰色 = 已消费。红色用完之前不动绿色，最大化可退金额。<b>铁律：没用掉的钱，只要开了票，也不能退。</b>
+      </div>
+
+      <div class="refund-line">
+        <span>随时退、无手续费，<b>未开票</b>部分可退 <b>¥40</b></span>
+        <a href="#">去退款 →</a>
+      </div>
+    </div>
+
+    <!-- 面板内开票方式 -->
+    <div class="invoice-zone">
+      <div class="iz-head">
+        <b>开票方式</b><span>二选一 · 按实付开票，赠送的绿色不进票</span>
+        <span class="tag">开票即锁定该部分不可退</span>
+      </div>
+      <div class="modes">
+        <div class="mode a">
+          <div class="mh"><div class="k">A</div><b>即用即开</b></div>
+          <div class="desc">用多少开多少。已消费的实付随时可补开票，<b>只有没开票的红色才可退</b>。例：用 ¥30 开 ¥30，剩 ¥70 未开票可退；若把 ¥70 也开了票，则不可退。</div>
+        </div>
+        <div class="mode b">
+          <div class="mh"><div class="k">B</div><b>付款即开</b></div>
+          <div class="desc">付款当场按实付全额开票。<b>整单锁定、不可退款</b>，但额度（含赠送）照常用完。例：付 ¥100 全额开票，那 ¥100 即使没用掉也不可退。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footband">
+    <p><span class="k">一句话：</span>可退金额 = 实付 − 已开票金额；开票基数 = 实付（绿不进票）。<span class="k">没用掉的钱，开了票也不能退。</span>开票锁退款、退款减开票基数，两种模式都遵守。</p>
+  </div>
+
+  <div class="foot"><span>SEMIFLY 个人用户面板 · 额度与开票设计稿</span><span>版本 1.4 · 2026.11</span></div>
+
+</div>
+</body>
+</html>

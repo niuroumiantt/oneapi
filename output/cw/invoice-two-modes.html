@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>开票的两种方式 · 设计优化版</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { font-family:"PingFang SC","Heiti SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; color:#1a2233; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { width:210mm; height:297mm; position:relative; overflow:hidden; background:#fff; padding:14mm 14mm 12mm; }
+  :root{
+    --blue:#2563EB; --blue-d:#1E40AF; --purple:#7C3AED; --purple-d:#5B21B6;
+    --green:#16A34A; --green-bg:#DCFCE7; --green-l:#22C55E;
+    --red:#E11D48; --red-bg:#FFE4E6; --grey:#94A3B8; --grey-bg:#F1F5F9;
+    --ink:#1a2233; --sub:#5B6478; --line:#E2E8F0; --amber:#F59E0B; --amber-bg:#FEF3C7;
+  }
+
+  /* 页眉 */
+  .brand{ font-size:10pt; font-weight:700; letter-spacing:2px; color:var(--blue-d); display:flex; align-items:center; gap:8px; }
+  .brand .logo{ width:22px; height:22px; border:2px solid var(--blue); border-radius:6px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; color:var(--blue); }
+  .hd h1{ font-size:29pt; font-weight:800; color:var(--ink); margin-top:4mm; letter-spacing:1px; }
+  .hd h1 span{ color:var(--blue); }
+  .hd .sub{ font-size:11pt; color:var(--sub); line-height:1.7; margin-top:2.5mm; }
+  .hd .sub b{ color:var(--red); font-weight:800; }
+  .rule{ height:4px; width:22mm; background:linear-gradient(90deg,var(--blue),var(--purple)); border-radius:4px; margin-top:4mm; }
+
+  /* 两卡 */
+  .cards{ display:grid; grid-template-columns:1fr 1fr; gap:6mm; margin-top:8mm; }
+  .card{ border:1.5px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 4px 18px rgba(30,58,138,.07); }
+  .card.a .chead{ background:linear-gradient(120deg,#1E40AF,#2563EB); }
+  .card.b .chead{ background:linear-gradient(120deg,#5B21B6,#7C3AED); }
+  .chead{ padding:5mm 6mm; color:#fff; display:flex; align-items:center; gap:4mm; }
+  .chead .lt{ width:38px; height:38px; border-radius:10px; background:rgba(255,255,255,.18); border:1.5px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-size:19pt; font-weight:800; }
+  .chead h2{ font-size:17pt; font-weight:800; }
+  .chead .en{ font-size:8.5pt; opacity:.85; letter-spacing:1px; margin-top:1mm; text-transform:uppercase; }
+  .fit{ font-size:9pt; padding:2.5mm 6mm; color:var(--sub); background:var(--grey-bg); border-bottom:1px solid var(--line); }
+  .fit b{ color:var(--ink); }
+  .cbody{ padding:5mm 6mm 6mm; }
+
+  .sect-t{ font-size:9.5pt; font-weight:700; color:var(--ink); margin-bottom:2.5mm; display:flex; align-items:center; gap:6px; }
+  .sect-t::before{ content:""; width:4px; height:12px; border-radius:2px; background:var(--blue); }
+  .card.b .sect-t::before{ background:var(--purple); }
+
+  /* 进度条 */
+  .bar{ height:30px; border-radius:8px; overflow:hidden; display:flex; font-size:8.5pt; font-weight:700; color:#fff; }
+  .bar .lock{ background:repeating-linear-gradient(45deg,#64748B,#64748B 6px,#475569 6px,#475569 12px); display:flex; align-items:center; justify-content:center; }
+  .bar .free{ background:linear-gradient(90deg,#F43F5E,#E11D48); display:flex; align-items:center; justify-content:center; }
+  .bar .all{ background:repeating-linear-gradient(45deg,#64748B,#64748B 7px,#475569 7px,#475569 14px); display:flex; align-items:center; justify-content:center; }
+  .bar .gift{ background:linear-gradient(90deg,#22C55E,#16A34A); display:flex; align-items:center; justify-content:center; }
+  .barlegend{ display:flex; gap:4mm; margin-top:2.5mm; flex-wrap:wrap; }
+  .barlegend div{ display:flex; align-items:center; gap:5px; font-size:8.5pt; color:var(--sub); }
+  .dot{ width:10px; height:10px; border-radius:3px; display:inline-block; }
+
+  /* 步骤 */
+  .steps{ margin-top:5mm; display:flex; flex-direction:column; gap:3mm; }
+  .step{ display:flex; gap:3mm; align-items:flex-start; }
+  .step .n{ flex:none; width:24px; height:24px; border-radius:50%; background:var(--blue); color:#fff; font-size:10pt; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .card.b .step .n{ background:var(--purple); }
+  .step .t{ font-size:9.5pt; color:var(--ink); font-weight:700; line-height:1.5; }
+  .step .t span{ display:block; font-size:8.5pt; color:var(--sub); font-weight:400; line-height:1.5; margin-top:0.5mm; }
+
+  /* 例子框 */
+  .example{ margin-top:5mm; border-radius:10px; padding:3.5mm 4mm; font-size:9pt; line-height:1.65; }
+  .card.a .example{ background:var(--red-bg); color:#9F1239; border-left:3px solid var(--red); }
+  .card.b .example{ background:#EDE9FE; color:var(--purple-d); border-left:3px solid var(--purple); }
+  .example b{ font-weight:800; }
+
+  /* 底部公式 */
+  .formula{ margin-top:7mm; background:linear-gradient(100deg,#1E3A8A,#4F46E5); color:#fff; border-radius:14px; padding:5mm 7mm; }
+  .formula h3{ font-size:12pt; margin-bottom:2mm; }
+  .formula p{ font-size:10pt; line-height:1.7; opacity:.96; }
+  .formula .k{ color:#FDE68A; font-weight:800; }
+  .formula .divider{ opacity:.4; margin:0 3px; }
+
+  .foot{ position:absolute; bottom:7mm; left:14mm; right:14mm; border-top:1px solid var(--line); padding-top:2.5mm; display:flex; justify-content:space-between; font-size:8pt; color:var(--grey); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="hd">
+    <div class="brand"><span class="logo">S</span> SEMIFLY · 算力额度</div>
+    <h1>开票的<span>两种方式</span></h1>
+    <div class="sub">同一笔钱，两种开票方式，你选一种即可。唯一的铁规则：<b>开了票的部分，就不能退。</b></div>
+    <div class="rule"></div>
+  </div>
+
+  <div class="cards">
+
+    <!-- 卡片 A：即用即开 -->
+    <div class="card a">
+      <div class="chead">
+        <div class="lt">A</div>
+        <div><h2>即用即开</h2><div class="en">用多少 · 开多少</div></div>
+      </div>
+      <div class="fit">适合：<b>想保留退款灵活性</b>的客户</div>
+      <div class="cbody">
+        <div class="sect-t">资金状态示意（实付 ¥100）</div>
+        <div class="bar">
+          <div class="lock" style="width:30%">已开票 ¥30</div>
+          <div class="free" style="width:70%">可退 ¥70</div>
+        </div>
+        <div class="barlegend">
+          <div><span class="dot" style="background:#64748B"></span>已开票：锁定、不可退</div>
+          <div><span class="dot" style="background:var(--red)"></span>红色剩余：随时可退</div>
+        </div>
+        <div class="steps">
+          <div class="step"><div class="n">1</div><div class="t">先用，不急着开票<span>付款后正常使用额度。</span></div></div>
+          <div class="step"><div class="n">2</div><div class="t">用多少，就开多少票<span>已消费的实付随时可补开发票。</span></div></div>
+          <div class="step"><div class="n">3</div><div class="t">没开票的部分，仍可退<span>红色实付剩余 30 天内随时退。</span></div></div>
+        </div>
+        <div class="example">例：付 <b>¥100</b>，用掉 ¥30 → 开 <b>¥30</b> 的票，这 ¥30 锁定；剩下 <b>¥70</b> 没开票，仍可退。</div>
+      </div>
+    </div>
+
+    <!-- 卡片 B：付款即开 -->
+    <div class="card b">
+      <div class="chead">
+        <div class="lt">B</div>
+        <div><h2>付款即开</h2><div class="en">付完款 · 全额开</div></div>
+      </div>
+      <div class="fit">适合：<b>确定要用、需要全额发票</b>的客户</div>
+      <div class="cbody">
+        <div class="sect-t">资金状态示意（实付 ¥100）</div>
+        <div class="bar">
+          <div class="all" style="width:100%">全额已开票 ¥100</div>
+        </div>
+        <div class="barlegend">
+          <div><span class="dot" style="background:#64748B"></span>全额开票：整单锁定</div>
+          <div><span class="dot" style="background:var(--green)"></span>绿色赠送：照常可用</div>
+        </div>
+        <div class="steps">
+          <div class="step"><div class="n">1</div><div class="t">付款当场就申请开票<span>按实付全额开，不用等消费。</span></div></div>
+          <div class="step"><div class="n">2</div><div class="t">全额开票，即刻锁定<span>已申请或已开具，退款即被拦截。</span></div></div>
+          <div class="step"><div class="n">3</div><div class="t">未用的部分也不能退<span>整单不可退款，但额度照常使用。</span></div></div>
+        </div>
+        <div class="example">例：付 <b>¥100</b> 当场全额开票 → 这 <b>¥100</b> 全部锁定，<b>不可退款</b>；额度（含赠送）照常用完。</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="formula">
+    <h3>一句话记住</h3>
+    <p><span class="k">可退金额 = 实付 − 已开票金额</span><span class="divider">｜</span><span class="k">开票基数 = 实付</span>（赠送的绿色不进发票）<br>开票锁退款、退款减开票基数 —— 两种模式都遵守这一条。</p>
+  </div>
+
+  <div class="foot"><span>SEMIFLY 算力额度 · 开票方式说明（设计优化版）</span><span>版本 1.1 · 2026.11</span></div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>VIP 合作伙伴 · 旅程与规则</title>
+<style>
+  :root {
+    --ink: #1c2541; --muted: #596579; --line: #e3e7ee;
+    --red: #e0453f; --green: #17a673; --blue: #2563eb; --amber: #c47a12; --violet: #6b4eff;
+  }
+  * { box-sizing: border-box; }
+  @page { size: A4; margin: 10mm 11mm; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink); font-size: 10.5px; line-height: 1.38;
+    margin: 0; background: #fff; -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 17px; margin: 0 0 1px; letter-spacing: 0.2px; }
+  .subtitle { color: var(--muted); font-size: 11px; margin: 0 0 6px; }
+  .meta {
+    display: flex; gap: 14px; font-size: 9.5px; color: var(--muted);
+    margin-bottom: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px;
+  }
+  h2 {
+    font-size: 12.5px; margin: 8px 0 4px; padding-left: 7px;
+    border-left: 3px solid var(--violet);
+  }
+  h2.r { border-left-color: var(--red); }
+  h2.g { border-left-color: var(--green); }
+  h2.a { border-left-color: var(--amber); }
+  h2.b { border-left-color: var(--blue); }
+  p { margin: 0 0 4px; }
+  .flow {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 4px 0 2px;
+  }
+  .step {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 6px;
+    background: #fafbfc; min-height: 62px;
+  }
+  .step .n {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 14px; height: 14px; border-radius: 50%; background: var(--violet);
+    color: #fff; font-size: 9px; font-weight: 700; margin-right: 3px;
+  }
+  .step b { font-size: 10.5px; }
+  .step p { margin: 2px 0 0; color: var(--muted); font-size: 9.5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .box {
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: #fafbfc;
+  }
+  .box h3 { font-size: 11px; margin: 0 0 3px; }
+  .box ul { margin: 0; padding-left: 14px; }
+  .box li { margin: 1px 0; }
+  .tag {
+    display: inline-block; font-size: 9px; padding: 0 5px; border-radius: 3px;
+    font-weight: 600; margin-left: 3px; vertical-align: 1px;
+  }
+  .tag.red { background: #fdeaea; color: var(--red); }
+  .tag.green { background: #e6f5ef; color: var(--green); }
+  .tag.blue { background: #e8f0fb; color: var(--blue); }
+  .tag.amber { background: #fdf3e3; color: var(--amber); }
+  .tag.violet { background: #eeeaff; color: var(--violet); }
+  table { width: 100%; border-collapse: collapse; margin: 3px 0; font-size: 10px; }
+  th, td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { background: #f6f7fa; font-weight: 600; }
+  .formula {
+    background: #f4f1ff; border: 1px solid #ddd6ff; border-radius: 7px;
+    padding: 6px 9px; margin: 3px 0; font-size: 11px;
+  }
+  .formula b { color: var(--violet); }
+  .roles {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 3px 0;
+  }
+  .roles .cell {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px;
+  }
+  .roles .cell strong { display: block; font-size: 11px; margin-bottom: 2px; }
+  .roles .cell span { color: var(--muted); font-size: 9.5px; }
+  .score {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 3px 0;
+  }
+  .score .cell {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; text-align: center;
+  }
+  .score .cell strong { display: block; font-size: 15px; line-height: 1.1; }
+  .score .cell span { color: var(--muted); font-size: 9.5px; }
+  .verdict {
+    background: #f4f1ff; border: 1px solid #ddd6ff; border-left: 3px solid var(--violet);
+    border-radius: 7px; padding: 6px 9px; margin: 4px 0 0;
+  }
+  .foot {
+    margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line);
+    font-size: 9px; color: var(--muted);
+  }
+  .note {
+    background: #fff9f0; border: 1px solid #f5e3c3; border-left: 3px solid var(--amber);
+    border-radius: 7px; padding: 5px 8px; margin: 3px 0; font-size: 10px;
+  }
+</style>
+</head>
+<body>
+  <h1>VIP 合作伙伴 · 旅程、规则与评价</h1>
+  <p class="subtitle">原 CW 推广合作伙伴，对外统一称 VIP；内部表名/接口仍为 cw_*（2026-11-24 线上 a9f6aef）</p>
+  <div class="meta">
+    <span>一页说明 · VIP 伙伴 / 销售 / 财务</span>
+    <span>入口：semifly.cn/cw.html</span>
+    <span>邀请码示例：vip888（员工发放，可复用带上限）</span>
+  </div>
+
+  <h2>一、VIP 身份旅程（不是充值就有）</h2>
+  <div class="flow">
+    <div class="step"><b><span class="n">1</span>员工发邀请码</b><p>管理员生成邀请码（如 vip888），设使用次数上限</p></div>
+    <div class="step"><b><span class="n">2</span>客户申请</b><p>登录个人账户 → 填真实姓名、联系方式、邀请码 → 提交</p></div>
+    <div class="step"><b><span class="n">3</span>待销售确认</b><p>状态 pending；邮件通知全体 platform_admin；销售主动联系</p></div>
+    <div class="step"><b><span class="n">4</span>确认成为 VIP</b><p>销售后台点「确认」→ active；此时才是正式 VIP</p></div>
+    <div class="step"><b><span class="n">5</span>批复任务码</b><p>sales 经上司批复发放任务码（自购折扣，默认 5 折）</p></div>
+    <div class="step"><b><span class="n">6</span>经营与结算</b><p>发推广码获客 → 动态提成 → 月结对账 → 申请提现</p></div>
+  </div>
+  <div class="note">关键纠正：VIP <b>不是充值就有</b>。必须「邀请码 → 销售确认 → 任务码」；任务码只用于本人自购折扣，不产生提成。</div>
+
+  <h2 class="r">二、三角色与两套码</h2>
+  <div class="roles">
+    <div class="cell"><strong>VIP 伙伴</strong><span>独立签约推广；看本人实付/实用/预计/解锁/可提现；自购用任务码</span></div>
+    <div class="cell"><strong>客户</strong><span>用 VIP 推广码充值享折扣；按官价额度消费；退款走红绿规则</span></div>
+    <div class="cell"><strong>平台员工</strong><span>商务确认 VIP、批复任务码；财务月结与提现；管理员管邀请码</span></div>
+  </div>
+  <div class="grid2" style="margin-top:5px">
+    <div class="box">
+      <h3>邀请码 <span class="tag violet">准入</span></h3>
+      <ul>
+        <li>员工生成，可复用，有次数上限</li>
+        <li>填码只进入申请，不立刻变 VIP</li>
+        <li>邀请其他 VIP 本身不产生佣金</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>任务码 <span class="tag green">自购</span></h3>
+      <ul>
+        <li>确认 VIP 后由 sales 经上司批复发放</li>
+        <li>折扣在批复时定（当前计划 50% = 5 折）</li>
+        <li>仅本人自购；<b>不产生提成</b></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="g">三、提成公式与码规则</h2>
+  <div class="formula">
+    <b>提成 = 卖出折扣 − 4 折</b>（底价 40%）。按客户实付计。
+    例：5 折卖出 → 提成 10%；8 折卖出 → 提成 40%。卖得越贵，提成越高。
+    推广码卖出下限 5 折（percent ≥ 50）。
+  </div>
+  <table>
+    <tr><th>阶段</th><th>口径</th><th>说明</th></tr>
+    <tr><td>预计佣金</td><td>客户实付 × 动态提成率</td><td>下单入账即记；退款取消未使用部分</td></tr>
+    <tr><td>解锁佣金</td><td>客户实际使用 × 提成率</td><td>用多少解锁多少</td></tr>
+    <tr><td>可提现</td><td>解锁且完成客户月结 + 收款对账</td><td>自然月结束后确认</td></tr>
+    <tr><td>推广码</td><td>给客户用；每 VIP 最多约 50 码</td><td>可设不同折扣（≥5 折）</td></tr>
+    <tr><td>任务码</td><td>给自己用</td><td>自购折扣、提成 = 0</td></tr>
+  </table>
+
+  <h2 class="b">四、VIP 工作台看到什么</h2>
+  <div class="grid2">
+    <div class="box">
+      <h3>伙伴侧（/cw.html）</h3>
+      <ul>
+        <li>申请表 / 待确认提示 / 正式面板</li>
+        <li>五个数字：客户实付、实用、预计、解锁、可提现</li>
+        <li>我的任务码列表；推广码申请与明细</li>
+        <li>邀请链接（邀请不产生佣金）</li>
+        <li>银行卡与提现申请</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>员工侧（?staff=1）</h3>
+      <ul>
+        <li>邀请码生成 / 停用</li>
+        <li>伙伴列表：pending 可「确认成为 VIP」</li>
+        <li>批复任务码（折扣、有效期、备注）</li>
+        <li>推广码审批、签约核验、月结、提现打款</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="a">五、评价</h2>
+  <div class="score">
+    <div class="cell"><strong>A−</strong><span>准入机制合理性</span></div>
+    <div class="cell"><strong>A</strong><span>提成激励对齐</span></div>
+    <div class="cell"><strong>B</strong><span>伙伴侧自解释性</span></div>
+    <div class="cell"><strong>B−</strong><span>法务/结算完备度</span></div>
+  </div>
+  <div class="grid3">
+    <div class="box">
+      <h3><span class="tag green">做得好</span></h3>
+      <ul>
+        <li>销售确认准入，避免「填码即 VIP」失控</li>
+        <li>任务码与推广码拆开，自购不吸血</li>
+        <li>提成 = 折扣 − 4 折，多卖贵码多赚，公司底价有护栏</li>
+        <li>文案层改 VIP，内部 cw_* 不动，上线风险小</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3><span class="tag amber">仍偏弱</span></h3>
+      <ul>
+        <li>正式电子签与协议文本仍是草案</li>
+        <li>自动银行打款未接，提现仍人工</li>
+        <li>伙伴面板「预计/解锁/可提现」对新人仍绕</li>
+        <li>旧 15% 手续费测算文档与现行红绿政策需隔离阅读</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3><span class="tag blue">下一步建议</span></h3>
+      <ul>
+        <li>跑通 1 个真实 VIP：确认 → 任务码 → 一单推广 → 月结</li>
+        <li>伙伴首页加「你现在处于哪一步」状态条</li>
+        <li>定稿签约 PDF + 凭证核验 checklist</li>
+        <li>提现失败/拒付的负向佣金流程写死</li>
+      </ul>
+    </div>
+  </div>
+  <div class="verdict">
+    <b>总评：</b>VIP 从「渠道码分销」升级成「销售准入的合作伙伴」——准入与自购（任务码）设计正确，提成公式与公司底价对齐。产品已可试用；真正可规模化经营还差：签约文本、人工月结打款的 SOP，以及伙伴面板把「钱什么时候能拿」讲成人话。
+  </div>
+  <div class="foot">文档日期 2026-11-24 · 对应生产镜像 a9f6aef · migration 079/080 · 入口 /cw.html · 内部命名仍为 cw_partners / vip_task_codes</div>
+</body>
+</html>

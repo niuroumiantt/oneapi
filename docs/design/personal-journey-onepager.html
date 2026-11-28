@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>个人用户旅程 · 注册到 Dashboard</title>
+<style>
+  :root {
+    --ink: #1c2541; --muted: #596579; --line: #e3e7ee;
+    --red: #e0453f; --green: #17a673; --blue: #2563eb; --amber: #c47a12;
+  }
+  * { box-sizing: border-box; }
+  @page { size: A4; margin: 10mm 11mm; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink); font-size: 10.5px; line-height: 1.38;
+    margin: 0; background: #fff; -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 17px; margin: 0 0 1px; letter-spacing: 0.2px; }
+  .subtitle { color: var(--muted); font-size: 11px; margin: 0 0 6px; }
+  .meta {
+    display: flex; gap: 14px; font-size: 9.5px; color: var(--muted);
+    margin-bottom: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px;
+  }
+  h2 {
+    font-size: 12.5px; margin: 8px 0 4px; padding-left: 7px;
+    border-left: 3px solid var(--red);
+  }
+  h2.b { border-left-color: var(--blue); }
+  h2.g { border-left-color: var(--green); }
+  h2.a { border-left-color: var(--amber); }
+  p { margin: 0 0 4px; }
+  .flow {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 4px 0 2px;
+  }
+  .step {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 6px;
+    background: #fafbfc; min-height: 58px;
+  }
+  .step .n {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 14px; height: 14px; border-radius: 50%; background: var(--red);
+    color: #fff; font-size: 9px; font-weight: 700; margin-right: 3px;
+  }
+  .step b { font-size: 10.5px; }
+  .step p { margin: 2px 0 0; color: var(--muted); font-size: 9.5px; }
+  .grid2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 7px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .box {
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: #fafbfc;
+  }
+  .box h3 { font-size: 11px; margin: 0 0 3px; }
+  .box ul { margin: 0; padding-left: 14px; }
+  .box li { margin: 1px 0; }
+  .tag {
+    display: inline-block; font-size: 9px; padding: 0 5px; border-radius: 3px;
+    font-weight: 600; margin-left: 3px; vertical-align: 1px;
+  }
+  .tag.red { background: #fdeaea; color: var(--red); }
+  .tag.green { background: #e6f5ef; color: var(--green); }
+  .tag.blue { background: #e8f0fb; color: var(--blue); }
+  .tag.amber { background: #fdf3e3; color: var(--amber); }
+  .dash {
+    border: 1.5px dashed #c3c7d2; border-radius: 999px; padding: 2px; margin: 4px 0 3px;
+  }
+  .bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .bar .g { background: var(--green); width: 28%; }
+  .bar .r { background: var(--red); width: 32%; }
+  .bar .s { background: transparent; width: 40%; }
+  .legend { display: flex; gap: 10px; font-size: 9.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .dg { background: var(--green); } .dr { background: var(--red); }
+  .ds { border: 1px dashed #c3c7d2; background: transparent; }
+  table { width: 100%; border-collapse: collapse; margin: 3px 0; font-size: 10px; }
+  th, td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { background: #f6f7fa; font-weight: 600; }
+  .score {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 3px 0;
+  }
+  .score .cell {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; text-align: center;
+  }
+  .score .cell strong { display: block; font-size: 15px; line-height: 1.1; }
+  .score .cell span { color: var(--muted); font-size: 9.5px; }
+  .verdict {
+    background: #fbf6f5; border: 1px solid #f3d9d6; border-left: 3px solid var(--red);
+    border-radius: 7px; padding: 6px 9px; margin: 4px 0 0;
+  }
+  .foot {
+    margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line);
+    font-size: 9px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <h1>个人用户 · 从注册到 Dashboard</h1>
+  <p class="subtitle">semifly.cn 个人工作台路径、页面结构与产品评价（基于 2026-11-24 线上版本 a9f6aef）</p>
+  <div class="meta">
+    <span>一页说明 · 个人消费者</span>
+    <span>入口：semifly.cn → 注册 / 登录 → 工作台</span>
+    <span>口径：官价额度 · 红绿模型 · 0 手续费退款</span>
+  </div>
+
+  <h2>一、完整旅程（7 步）</h2>
+  <div class="flow">
+    <div class="step"><b><span class="n">1</span>注册</b><p>邮箱/手机注册，当场设密码；邮件验证后可登录</p></div>
+    <div class="step"><b><span class="n">2</span>进工作台</b><p>默认落在「概览」；未充值显示「待充值」引导块</p></div>
+    <div class="step"><b><span class="n">3</span>选模型</b><p>模型页顶部有选购条：无额度→去充值，有额度→去生成 Key</p></div>
+    <div class="step"><b><span class="n">4</span>充值</b><p>选面额 + 可选促销/任务码；确认弹窗以实付一句话说明到账</p></div>
+    <div class="step"><b><span class="n">5</span>生成 Key</b><p>选模型、设消费上限；多 Key 共享剩余官价额度池</p></div>
+    <div class="step"><b><span class="n">6</span>调用</b><p>按官网价扣官价额度；永远先扣红（实付），红完再扣绿</p></div>
+    <div class="step"><b><span class="n">7</span>账单</b><p>用量、退款（退红剩余）、开票（开票后不可退）</p></div>
+  </div>
+
+  <h2 class="b">二、个人 Dashboard 页面地图</h2>
+  <div class="grid2">
+    <div class="box">
+      <h3>概览（Dashboard 主页）</h3>
+      <ul>
+        <li><b>余额卡</b>：官价可用额度；未充值时显示「待充值」空态 + 去充值按钮</li>
+        <li><b>红绿虚线框</b>：框宽 = 历史累计最大面额；左绿（赠送）、中红（实付剩余）、右透明（已用实付）</li>
+        <li><b>关键数字</b>：近 7 天消费、预计可用天数等</li>
+        <li><b>消费趋势</b>：近 14 天按模型柱状图；无调用时引导去生成 Key</li>
+      </ul>
+      <div class="dash"><div class="bar"><i class="g"></i><i class="r"></i><i class="s"></i></div></div>
+      <div class="legend">
+        <span><i class="dot dg"></i>赠送剩余（半年有效）</span>
+        <span><i class="dot dr"></i>实付剩余（长期有效 / 30 天可退）</span>
+        <span><i class="dot ds"></i>已用实付（透出虚线）</span>
+      </div>
+    </div>
+    <div class="box">
+      <h3>侧栏其它页</h3>
+      <ul>
+        <li><b>模型</b>：与模型广场区分；工作台侧重「选购与调用」</li>
+        <li><b>密钥</b>：每把 Key 已用/上限进度；可调额度；API 对比链到底部</li>
+        <li><b>账单</b>：充值、退款、发票入口</li>
+        <li><b>用量</b>：真实调用明细</li>
+        <li><b>设置</b>：单页纵向——账户资料 / 改密 / 登录会话</li>
+        <li><b>API 对比</b>：与官方实测对比（侧栏末项）</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="g">三、客户必须记住的钱规则</h2>
+  <table>
+    <tr><th>事项</th><th>现行口径</th><th>客户看到什么</th></tr>
+    <tr><td>计量</td><td>永远按官网价扣官价额度</td><td>余额 = 还能按官价用多少</td></tr>
+    <tr><td>折扣</td><td>只发生在购包付款时（促销码 / 任务码）</td><td>确认弹窗：「实付 X，得官价 Y」</td></tr>
+    <tr><td>消耗</td><td>先红后绿；多包按时间先扣最早红</td><td>虚线框里红色先缩短</td></tr>
+    <tr><td>退款</td><td>退红剩余，0 手续费；绿整条收回</td><td>账单页「可退 = 全部实付剩余」</td></tr>
+    <tr><td>开票</td><td>按实付开；开票后不可退；30 天窗口</td><td>发票页与退款互斥提示</td></tr>
+  </table>
+
+  <h2 class="a">四、评价</h2>
+  <div class="score">
+    <div class="cell"><strong>B+</strong><span>路径完整度</span></div>
+    <div class="cell"><strong>A−</strong><span>钱规则清晰度</span></div>
+    <div class="cell"><strong>B</strong><span>Dashboard 引导力</span></div>
+    <div class="cell"><strong>B−</strong><span>首次成功调用摩擦</span></div>
+  </div>
+  <div class="grid3">
+    <div class="box">
+      <h3><span class="tag green">做得好</span></h3>
+      <ul>
+        <li>注册即设密，减少「注册完不会登录」</li>
+        <li>红绿虚线框把「实付 / 赠送 / 已用」做成一眼可读</li>
+        <li>Key 共享额度池，避免多 Key 超分额度</li>
+        <li>支付宝回跳进账单页，闭环完整</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3><span class="tag amber">仍偏弱</span></h3>
+      <ul>
+        <li>支付开关未全开时，充值入口易「看得见用不了」</li>
+        <li>首次调用仍缺「复制 Key → 粘贴到客户端」一键向导</li>
+        <li>模型页与广场边界对新人仍需二次理解</li>
+        <li>开票 30 天目前偏文案承诺，硬校验未完全落地</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3><span class="tag blue">下一步建议</span></h3>
+      <ul>
+        <li>支付成功后强制引导「生成第一把 Key」</li>
+        <li>概览加「离第一次成功调用还差几步」进度</li>
+        <li>状态横幅：payments / 模型可用性一眼可见</li>
+        <li>真实小额商户闭环验收后再放量</li>
+      </ul>
+    </div>
+  </div>
+  <div class="verdict">
+    <b>总评：</b>个人路径「注册 → 充值 → Key → 调用 → 退款/开票」主干已通，Dashboard 已从「复杂标签」收敛到「钱 + 引导」。最大产品价值是红绿口径；最大体验缺口是「付完钱到第一次成功调用」中间还差半步手把手向导。
+  </div>
+  <div class="foot">文档日期 2026-11-24 · 对应生产镜像 a9f6aef · 与 docs/handoff/list-credit-billing.md、红绿额度模型完整规则说明 一致</div>
+</body>
+</html>
