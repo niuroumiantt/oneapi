@@ -2549,3 +2549,11 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
  .personal-billing .pb-estimate:has(.pb-estimate-foot:not([hidden])) { grid-template-rows:auto auto auto 1fr; }
  .personal-billing .pb-estimate-foot { grid-row:4; }
 }
+
+/* API key management: clickable key names from usage, stopped-key records, focus highlight */
+.pu-key-link{display:inline-flex;align-items:center;gap:5px;color:var(--ph-ink);text-decoration:none;cursor:pointer}
+.pu-key-link svg{width:14px;height:14px;color:var(--ph-muted)}
+.pu-key-link:hover strong{color:#6d28d9;text-decoration:underline;text-underline-offset:3px}
+.ak-kind.muted{color:var(--ph-muted);opacity:.75}
+.api-key-manager tr[data-key-highlight]>td{background:#f5f0ff}
+.personal-usage .pu-table td>a.pu-key-link+small{display:block}

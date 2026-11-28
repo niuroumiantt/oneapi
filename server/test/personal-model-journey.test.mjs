@@ -81,11 +81,11 @@ test('market estimator rejects fractional or out-of-range Token counts without a
 const intent={id:'deepseek-flash',scope:'personal'};
 const key={id:'test',label:'<script>',model_ids:['deepseek-flash'],limit_yuan:'10',used_yuan:'2'};
 
-test('key manager keeps creation in model setup and excludes revoked keys',()=>{
+test('key manager keeps creation in model setup and retains revoked key records',()=>{
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'revoked',label:'hidden-key',revoked_at:'today'}]});
  assert.match(html,/创建通用 Key/);assert.match(html,/href="#personal\/connect\/all"/);assert.match(html,/href="#personal\/models"/);
- assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/hidden-key|data-live="paid-create"|api-connection/);
- assert.match(html,/1 \/ 5 把有效 Key/);
+ assert.match(html,/&lt;script&gt;/);assert.match(html,/hidden-key/);assert.match(html,/已停用 · 记录保留/);assert.doesNotMatch(html,/data-live="paid-create"|api-connection/);
+ assert.match(html,/1 \/ 10 把有效 Key/);
  assert.match(html,/>对应模型<\/th>/);assert.match(html,/aria-valuetext="已用 ¥2.00 \/ 上限 ¥10.00"/);assert.match(html,/aria-valuenow="20.00"/);
 });
 test('dedicated creation posts exactly one model even when other models are available',async()=>{
@@ -96,7 +96,7 @@ test('dedicated creation posts exactly one model even when other models are avai
 });
 test('dedicated creation rechecks availability, credit, key count and cap before issuing',async()=>{
  const base={enabled:true,models:catalog,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
- for(const [patch,limit] of [[{models:[]},'10'],[{list_credit_fen:'0'},'10'],[{keys:Array(5).fill(key)},'10'],[{unallocated_fen:'100'},'10'],[{},'0'],[{},'bad']]){
+ for(const [patch,limit] of [[{models:[]},'10'],[{list_credit_fen:'0'},'10'],[{keys:Array(10).fill(key)},'10'],[{unallocated_fen:'100'},'10'],[{},'0'],[{},'bad']]){
   let posts=0;const context=vm.createContext({employeeApi:null,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {...base,...patch};}});
   vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
   await assert.rejects(vm.runInContext(`createPersonalModelKey('deepseek-flash','label',${JSON.stringify(limit)})`,context));assert.equal(posts,0);
@@ -227,11 +227,24 @@ test('selected collection scopes a new shared key to only chosen open models',as
 test('model key form accepts decimal-fen API values and still renders generation',()=>{
  const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},personalConnectIssued:null,personalConnectModelId:()=> 'deepseek-flash',personalCatalog:()=>catalog,personalModelAccess:()=>({action:'paid-create'}),personalConnectDrafts:new Map(),personalConnectDraftKey:id=>id,personalConnectStep:'key',personalConnectBusy:false,personalConnectConfig:()=>'',wholeFen,esc,ico:()=>'',personalMoney:n=>String(n),paidCredit:{enabled:true,models:catalog,keys:[],list_credit_fen:'14000.0000000000',unallocated_fen:'14000.0000000000'}});
  const html=vm.runInContext(section(' function personalConnectContent(){',' async function createPersonalModelKey(')+'personalConnectContent()',context);
- assert.match(html,/id="live-model-key"/);assert.match(html,/生成专属 Key/);assert.match(html,/value="10.00"/);
+ assert.match(html,/id="live-model-key"/);assert.match(html,/生成专属 Key/);assert.match(html,/value="140.00"/);
 });
 test('decimal unallocated credit permits issuing a reviewed key without rounding up',async()=>{
  let posts=0;const context=vm.createContext({employeeApi:null,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body){posts++;return {secret:'fixture'};}return {enabled:true,models:catalog,keys:[],list_credit_fen:'1000.9999999999',unallocated_fen:'1000.9999999999'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.00')",context);
  await assert.rejects(vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.01')",context));assert.equal(posts,1);
+});
+
+test('key manager keeps stopped keys visible with history and offers rename',()=>{
+ const html=apiPage({balance:'10000',keys:[key,{...key,id:'k2',label:'Stopped',revoked_at:'today',used_yuan:'2.00'}]});
+ assert.match(html,/Stopped/);assert.match(html,/已停用 · 记录保留/);
+ assert.match(html,/data-live="paid-rename"/);assert.match(html,/1 \/ 10 把有效 Key/);
+ assert.doesNotMatch(html,/id="key-k2"[^>]*data-key-highlight/);
+});
+test('usage by key renders each key name as a link back to key management',()=>{
+ const ctx=vm.createContext({me:{user:{id:'u'}},personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,org:null,personalUsageView:'keys'});
+ const html=vm.runInContext(section(' function personalUsageContent(){',' function paidUsagePanel(){')+'personalUsageContent()',ctx);
+ assert.match(html,/API 密钥用量/);assert.match(html,/data-live="usage-key-open"/);
+ assert.match(html,/href="#personal\/keys"/);assert.match(html,/data-id="k1"/);assert.match(html,/Main/);
 });

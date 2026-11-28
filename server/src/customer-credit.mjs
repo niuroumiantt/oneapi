@@ -60,13 +60,13 @@ export async function settleCustomerCalls(pool){
  await pool.query("UPDATE customer_calls SET status='failed',error_code='USAGE_UNVERIFIED',finished_at=coalesce(finished_at,now()) WHERE status='awaiting_bill' AND created_at<now()-interval '24 hours'");
 }
 async function paidKeyAllocation(db,accountId){
- return (await db.query(`SELECT a.list_credit_fen,
-   greatest(0,floor(a.list_credit_fen-allocated.yuan*100))::text AS unallocated_fen
-   FROM billing_accounts a CROSS JOIN LATERAL (
-    SELECT coalesce(sum(limit_yuan),0) AS yuan FROM customer_api_keys
-    WHERE account_id=a.id AND purpose='api' AND revoked_at IS NULL
-   ) allocated WHERE a.id=$1`,[accountId])).rows[0];
+ // Each key's limit is its own spending ceiling, not a slice of the account wallet. Every key may be
+ // set to the full remaining account balance; the sums may exceed it because all keys share one pool
+ // (the pool is consumed on call and stops everyone once exhausted).
+ return (await db.query(`SELECT list_credit_fen::text, greatest(0,floor(list_credit_fen))::text AS unallocated_fen
+   FROM billing_accounts WHERE id=$1`,[accountId])).rows[0];
 }
+export const MAX_PAID_KEYS=10;
 
 export function customerCreditRoutes(app,pool,cfg,requireCustomer){
  const account=async req=>accountFor(pool,req.customer.id,req.query.org? id(req.query.org):null,{create:true});
@@ -98,19 +98,20 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
    await db.query('SELECT id FROM billing_accounts WHERE id=$1 FOR UPDATE',[a.id]);
    const allocation=await paidKeyAllocation(db,a.id);
    if(Number(allocation.list_credit_fen)<=0)throw new HttpError(402,'请先购买额度包');
-   if((await db.query("SELECT 1 FROM customer_api_keys WHERE account_id=$1 AND purpose='api' AND revoked_at IS NULL",[a.id])).rowCount>=5)throw new HttpError(409,'每个付费账户最多保留 5 把有效 Key');
+   if((await db.query("SELECT 1 FROM customer_api_keys WHERE account_id=$1 AND purpose='api' AND revoked_at IS NULL",[a.id])).rowCount>=MAX_PAID_KEYS)throw new HttpError(409,`每个付费账户最多保留 ${MAX_PAID_KEYS} 把有效 Key，请先停用一把再创建`);
    const available=BigInt(allocation.unallocated_fen);
    if(automatic&&expected!==undefined&&BigInt(expected)!==available)
-    throw new HttpError(409,'可分配额度已变化，请查看更新后的金额，再生成 Key');
+    throw new HttpError(409,'账户剩余额度已变化，请查看更新后的金额，再生成 Key');
    const limit=automatic?available:yuanToFen(b.limit_yuan);
    if(limit<=0n||limit>available)
-    throw new HttpError(409,`当前可分配 ¥${fenToYuan(available)}，请调整其他 Key 的上限或补充额度`);
+    throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余官价额度 ¥${fenToYuan(available)}，请调小或充值`);
    const k=(await db.query('INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,label,key_hint,model_ids,limit_yuan',[a.id,req.customer.id,text(b.label,'名称',50),hash(secret),secret.slice(-6),models,fenToYuan(limit)])).rows[0];
    await audit(db,req.actor,'customer.key_created',a.organization_id,k.id,{models});return k;
   });res.status(201).json({key,secret,base_url:cfg.origin+'/v1'});
  });
  app.post('/api/customer-credit/keys/:key/revoke',requireCustomer,async(req,res)=>{const a=await account(req);const r=await pool.query('UPDATE customer_api_keys SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND account_id=$2 RETURNING id',[id(req.params.key),a.id]);if(!r.rowCount)throw new HttpError(404,'Key 不存在');await audit(pool,req.actor,'customer.key_revoked',a.organization_id,req.params.key);res.json({ok:true});});
- app.post('/api/customer-credit/keys/:key/limit',requireCustomer,async(req,res)=>{const a=await account(req),b=req.body||{};if(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0)throw new HttpError(400,'请输入新的官价额度消费上限');const kid=id(req.params.key);const r=await transaction(pool,async db=>{const k=(await db.query('SELECT id,limit_yuan FROM customer_api_keys WHERE id=$1 AND account_id=$2 FOR UPDATE',[kid,a.id])).rows[0];if(!k)throw new HttpError(404,'Key 不存在');const used=(await db.query("SELECT coalesce(sum(coalesce(charged_yuan,CASE WHEN status IN ('pending','awaiting_bill') THEN hold_yuan END)),0) AS n FROM customer_calls WHERE key_id=$1",[kid])).rows[0].n;if(Number(b.limit_yuan)<Number(used))throw new HttpError(409,'上限不能低于已用额度');const row=(await db.query('SELECT list_credit_fen FROM billing_accounts WHERE id=$1 FOR UPDATE',[a.id])).rows[0];const poolSum=(await db.query("SELECT coalesce(sum(limit_yuan),0)::numeric AS n FROM customer_api_keys WHERE account_id=$1 AND purpose='api' AND revoked_at IS NULL",[a.id])).rows[0].n;const otherSum=Number(poolSum)-Number(k.limit_yuan);const remaining=Number(row.list_credit_fen)/100;if(otherSum+Number(b.limit_yuan)>remaining+0.0001)throw new HttpError(409,`所有 Key 的额度总和不能超过剩余官价额度 ¥${remaining.toFixed(2)}，其他 Key 已分配 ¥${otherSum.toFixed(2)}`);return await db.query('UPDATE customer_api_keys SET limit_yuan=$2 WHERE id=$1 RETURNING id',[kid,b.limit_yuan]);});if(!r.rowCount)throw new HttpError(404,'Key 不存在');await audit(pool,req.actor,'customer.key_limit_updated',a.organization_id,req.params.key,{limit_yuan:b.limit_yuan});res.json({ok:true});});
+ app.post('/api/customer-credit/keys/:key/label',requireCustomer,async(req,res)=>{const a=await account(req),label=text(req.body?.label,'名称',50);const r=await pool.query('UPDATE customer_api_keys SET label=$2 WHERE id=$1 AND account_id=$3 RETURNING id,label',[id(req.params.key),label,a.id]);if(!r.rowCount)throw new HttpError(404,'Key 不存在');await audit(pool,req.actor,'customer.key_label_updated',a.organization_id,req.params.key,{label});res.json({ok:true,label});});
+ app.post('/api/customer-credit/keys/:key/limit',requireCustomer,async(req,res)=>{const a=await account(req),b=req.body||{};if(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0)throw new HttpError(400,'请输入新的官价额度消费上限');const kid=id(req.params.key);const r=await transaction(pool,async db=>{const k=(await db.query('SELECT id,limit_yuan FROM customer_api_keys WHERE id=$1 AND account_id=$2 FOR UPDATE',[kid,a.id])).rows[0];if(!k)throw new HttpError(404,'Key 不存在');const used=(await db.query("SELECT coalesce(sum(coalesce(charged_yuan,CASE WHEN status IN ('pending','awaiting_bill') THEN hold_yuan END)),0) AS n FROM customer_calls WHERE key_id=$1",[kid])).rows[0].n;if(Number(b.limit_yuan)<Number(used))throw new HttpError(409,'上限不能低于已用额度');const row=(await db.query('SELECT list_credit_fen FROM billing_accounts WHERE id=$1 FOR UPDATE',[a.id])).rows[0];const remaining=Number(row.list_credit_fen)/100;if(Number(b.limit_yuan)>remaining+0.0001)throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余官价额度 ¥${remaining.toFixed(2)}；各 Key 上限共享同一额度池`);return await db.query('UPDATE customer_api_keys SET limit_yuan=$2 WHERE id=$1 RETURNING id',[kid,b.limit_yuan]);});if(!r.rowCount)throw new HttpError(404,'Key 不存在');await audit(pool,req.actor,'customer.key_limit_updated',a.organization_id,req.params.key,{limit_yuan:b.limit_yuan});res.json({ok:true});});
  app.post('/api/customer-credit/packs/:pack/refund-request',requireCustomer,async(req,res)=>{
   const a=await account(req),q=await refundQuote(pool,id(req.params.pack));if(q.account_id!==a.id)throw new HttpError(404,'额度包不存在');if(q.blocked)throw new HttpError(409,q.blocked);
   await pool.query(`INSERT INTO credit_refund_requests(pack_id,requested_by,reason) VALUES($1,$2,$3) ON CONFLICT(pack_id) WHERE status IN ('requested','processing') DO NOTHING`,[q.id,req.customer.id,text(req.body?.reason,'退款原因',200)]);
