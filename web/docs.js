@@ -81,10 +81,24 @@ ${code(curl(), 'curl')}${code(python(), 'Python')}${code(node(), 'Node.js')}
 <h2 id="step-3">3. 接入你常用的工具</h2>
 <p>WorkBuddy、Cursor、Cline、Roo Code 等工具的填写位置见 ${link('tools', '接入指南')}。遇到报错先看 ${link('errors', '错误码')}，每个错误都写了能不能重试、怎么处理。</p>` },
 
+  { id: 'workspaces', group: '开始', title: '工作台与不同身份', body: () => `
+<p class="doc-lead">登录后进入工作台。个人用户、VIP 会员、使用公司额度的企业员工，看到的主体板块是一样的；只有企业空间和员工推广工作台是另外两套菜单。</p>
+<h2 id="same">个人、VIP、企业员工：同一套板块</h2>
+<p>这三类身份在工作台里都看到：<b>概览 · 我的模型 · 生成 API 密钥 · API 密钥用量 · API 对比 · 充值与账单 · 支持</b>。在“我的模型”选模型并接入，在“生成 API 密钥”创建与管理 Key，在“API 密钥用量”按模型或按 Key 查看用量与费用，在“API 对比”比较模型。用法一致，不必按身份另学一套。</p>
+<h2 id="billing-same">充值与账单：个人与 VIP 相同</h2>
+<p>个人用户和 VIP 会员进入的是同一个“充值与账单”页，充值、资金流水、退款、发票的入口和内容完全相同。VIP 身份只多出合作计划相关入口，不改变额度、退款或发票规则。</p>
+<h2 id="vip">VIP 会员多出来的入口</h2>
+<ul><li>侧边栏底部显示“VIP 工作台”（普通个人为“去申请 VIP”），身份标签显示“VIP 会员”。</li><li>另有独立的 VIP 合作计划页面，承载合作与推广内容。</li></ul>
+<h2 id="employee">企业员工的差异</h2>
+<p>企业员工用公司分配的额度，工作台里显示“公司可用额度”，<b>不能自己充值</b>。“充值与账单”页可以看到额度和流水，但没有自助充值入口；额度不够时联系企业管理者调整。板块名称和入口与个人一致。</p>
+<h2 id="org">另外两套菜单</h2>
+<ul><li><b>企业空间</b>：进入某个企业后是另一套菜单——概览 · 模型 · 密钥 · 用量 · 设置 · 员工 · 账单 · 支持 · API 对比。其中“员工、账单、设置”只有企业管理者可见，文案也从“我的模型 / 生成 API 密钥 / API 密钥用量 / 充值与账单”相应改为“模型 / 密钥 / 用量 / 账单”。</li><li><b>员工推广工作台</b>：老板或推广场景下只有“员工管理”和“公司 API 用量”两个板块，以及“返回老板账号”。</li></ul>
+<p>简单说：在个人 API 工作台范围内，三类身份看到的一样；个人和 VIP 的充值账单也一样。跨到企业空间或推广工作台，才是另一套菜单。</p>` },
+
   { id: 'keys', group: '基础概念', title: 'API Key 与安全', body: () => `
 <p class="doc-lead">API Key 就是调用接口的密码。谁拿到它，谁就能用你的额度调用模型。</p>
 <h2 id="create">生成与查看</h2>
-<ul><li>付费账户最多保留 5 把有效 Key；内部额度按员工限制，建议按用途分开，例如“WorkBuddy”“周报脚本”。</li><li>完整 Key 只在生成时显示一次；之后只显示尾号等摘要。付费用量在“用量”页查看。</li><li>付费 Key 绑定账户、已选择模型和累计官价消费上限；停用不影响历史账单。</li></ul>
+<ul><li>付费账户最多保留 <b>10 把</b>有效 Key；到达上限后可停用一把再创建，停用的 Key 仍保留历史记录。内部额度按员工限制，建议按用途分开，例如“WorkBuddy”“周报脚本”。</li><li>每把 Key 的消费上限是它自己的封顶，不占用或切分账户额度；各 Key 上限加起来可以超过账户余额，但<b>共用同一个额度池</b>，账户余额用完时所有 Key 一起停止。</li><li>完整 Key 只在生成时显示一次；之后只显示尾号等摘要。付费用量在“用量”页查看。</li><li>付费 Key 绑定账户和已选择模型；停用不影响历史账单。</li></ul>
 <h2 id="safe">保管建议</h2>
 <ul><li>放在环境变量或密码管理器里，不要写进代码仓库、截图、聊天记录或工单。</li><li>不同工具用不同 Key，出问题时只停用一把。</li><li>怀疑泄露：立即在“密钥”页停用，再生成新的。停用即时生效。</li></ul>
 <h2 id="leave">员工离开企业时</h2>
@@ -121,7 +135,7 @@ ${note('调用失败（4xx、上游失败）不扣费。逐笔扣费明细在“
 <p>员工加入企业后自动获得公司额度，管理者可以在“员工”页调整。额度用完时接口返回 ${link('errors/insufficient_quota', '402 insufficient_quota')}。</p>` },
 
   { id: 'limits', group: '基础概念', title: '速率与用量限制', body: () => `
-${table(['限制', '数值', '超出时'], [['每把 Key 每分钟请求数', '默认 60 次，管理者可按 Key 调到最多 1200 次', `${link('errors/rate_limit_exceeded', '429 rate_limit_exceeded')}，Retry-After: 60`], ['每人同时进行的请求', '默认 10 个（名下所有 Key 合计），管理者可按 Key 调到最多 64 个', `${link('errors/concurrency_limit_exceeded', '429 concurrency_limit_exceeded')}，Retry-After: 5`], ['每人每分钟 Token', '默认 300 万（输入加输出，含缓存命中；名下所有 Key 共用；按最近 60 秒滚动）', `${link('errors/person_tpm_exceeded', '429 person_tpm_exceeded')}，带 Retry-After`], ['贵公司同时进行的请求', '默认 10 个（公司所有人、所有 Key 加起来），可按公司单独调整', `${link('errors/organization_limit_exceeded', '429 organization_limit_exceeded')}，Retry-After: 5`], ['贵公司每分钟 Token', '默认 200 万（输入加输出，含缓存命中；按最近 60 秒滚动计算，请求进行中按请求大小预估，结束后换成实际用量），可按公司单独调整', `${link('errors/organization_limit_exceeded', '429 organization_limit_exceeded')}，带 Retry-After`], ['平台总通道', '所有企业合计的上限，保护上游', `${link('errors/gateway_busy', '429 gateway_busy')}，带 Retry-After`], ['单次请求时长', '最长 15 分钟；流式请求里上游连续 60 秒没有输出也会中断', `${link('errors/upstream_timeout', '504 upstream_timeout')}`], ['单次请求大小', '8MB', `${link('errors/request_too_large', '413 request_too_large')}`], ['单次输出 max_tokens', '1 – 32768；不传时 GLM（始终思考）默认 8192，其余默认 4096', '400 invalid_request'], ['messages 条数', '最多 500 条', '400 invalid_request'], ['每人有效 Key', '5 把', '生成时提示']])}
+${table(['限制', '数值', '超出时'], [['每把 Key 每分钟请求数', '默认 60 次，管理者可按 Key 调到最多 1200 次', `${link('errors/rate_limit_exceeded', '429 rate_limit_exceeded')}，Retry-After: 60`], ['每人同时进行的请求', '默认 10 个（名下所有 Key 合计），管理者可按 Key 调到最多 64 个', `${link('errors/concurrency_limit_exceeded', '429 concurrency_limit_exceeded')}，Retry-After: 5`], ['每人每分钟 Token', '默认 300 万（输入加输出，含缓存命中；名下所有 Key 共用；按最近 60 秒滚动）', `${link('errors/person_tpm_exceeded', '429 person_tpm_exceeded')}，带 Retry-After`], ['贵公司同时进行的请求', '默认 10 个（公司所有人、所有 Key 加起来），可按公司单独调整', `${link('errors/organization_limit_exceeded', '429 organization_limit_exceeded')}，Retry-After: 5`], ['贵公司每分钟 Token', '默认 200 万（输入加输出，含缓存命中；按最近 60 秒滚动计算，请求进行中按请求大小预估，结束后换成实际用量），可按公司单独调整', `${link('errors/organization_limit_exceeded', '429 organization_limit_exceeded')}，带 Retry-After`], ['平台总通道', '所有企业合计的上限，保护上游', `${link('errors/gateway_busy', '429 gateway_busy')}，带 Retry-After`], ['单次请求时长', '最长 15 分钟；流式请求里上游连续 60 秒没有输出也会中断', `${link('errors/upstream_timeout', '504 upstream_timeout')}`], ['单次请求大小', '8MB', `${link('errors/request_too_large', '413 request_too_large')}`], ['单次输出 max_tokens', '1 – 32768；不传时 GLM（始终思考）默认 8192，其余默认 4096', '400 invalid_request'], ['messages 条数', '最多 500 条', '400 invalid_request'], ['每人有效 Key', '10 把（各 Key 上限共用同一额度池）', '到达上限后停用一把再创建']])}
 <h2 id="rpm">RPM 与 TPM</h2>
 <p><b>RPM</b> 是每分钟请求数，<b>TPM</b> 是每分钟 Token 数。工作台显示的是最近 24 小时的平均值：24 小时总量除以 1440 分钟。平均值很平滑，所以我们同时显示<b>峰值 RPM</b>，也就是最忙的那一分钟有多少次请求。峰值接近 60 时就会被限流。</p>
 <p>人和公司的 TPM 上限都按<b>最近 60 秒</b>实际用掉的 Token 算，不是 24 小时平均值。智能体工具每次都会把整段对话重新发一遍，一次调用就可能有二三十万 Token（大部分是缓存命中，也计入），一个人打满智能体就会接近自己的 300 万席位，几个人同时用就会接近公司的 200 万。</p>
