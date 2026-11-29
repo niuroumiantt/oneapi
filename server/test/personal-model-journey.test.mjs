@@ -248,8 +248,9 @@ test('key manager folds stopped keys into a collapsed details and offers rename'
  assert.match(html,/<tbody><tr[^>]*id="key-test"[\s\S]*?<\/tbody>/);
 });
 test('usage by key renders each key name as a link back to key management',()=>{
- const ctx=vm.createContext({me:{user:{id:'u'}},personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,org:null,personalUsageView:'keys'});
+ // No `org` in the context on purpose: personalUsageContent() must not reference it.
+ const ctx=vm.createContext({me:{user:{id:'u'}},personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,personalUsageView:'keys'});
  const html=vm.runInContext(section(' function personalUsageContent(){',' function paidUsagePanel(){')+'personalUsageContent()',ctx);
- assert.match(html,/API 密钥用量/);assert.match(html,/data-live="usage-key-open"/);
+ assert.match(html,/<h1 id="pu-title">API 密钥用量<\/h1>/);assert.match(html,/data-live="usage-key-open"/);
  assert.match(html,/href="#personal\/keys"/);assert.match(html,/data-id="k1"/);assert.match(html,/Main/);
 });
