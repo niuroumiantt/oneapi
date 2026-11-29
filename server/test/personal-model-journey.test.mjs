@@ -10,7 +10,7 @@ const catalog=marketCatalog();
 const wholeFen=value=>BigInt(String(value).split('.')[0]);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=catalog.slice(0,1)}={}){
- const context=vm.createContext({employeeApi:null,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
+ const context=vm.createContext({employeeApi:null,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
  return vm.runInContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
 test('model market keeps unknown and unfeatured detail routes off the wrong model',()=>{

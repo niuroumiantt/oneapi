@@ -72,7 +72,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
  const account=async req=>accountFor(pool,req.customer.id,req.query.org? id(req.query.org):null,{create:true});
  app.get('/api/customer-credit/status',requireCustomer,async(req,res)=>{
   const a=await account(req),routes=paidEnabled(cfg)?await paidRoutes(pool,cfg):[];
-  const keys=(await pool.query(`SELECT k.id,k.label,k.key_hint,k.model_ids,k.limit_yuan,k.created_at,k.revoked_at,
+  const keys=(await pool.query(`SELECT k.id,k.label,k.key_hint,k.model_ids,trim(to_char(k.limit_yuan,'FM9999999990.00')) AS limit_yuan,k.created_at,k.revoked_at,
     coalesce((SELECT sum(coalesce(c.charged_yuan,CASE WHEN c.status IN ('pending','awaiting_bill') THEN c.hold_yuan END)) FROM customer_calls c WHERE c.key_id=k.id),0)::numeric AS used_yuan,
     (SELECT count(*)::int FROM customer_calls c WHERE c.key_id=k.id) AS calls
     FROM customer_api_keys k WHERE k.account_id=$1 AND k.purpose='api' ORDER BY k.created_at DESC`,[a.id])).rows;

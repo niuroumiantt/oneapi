@@ -201,6 +201,29 @@
       field('model_discount','客户折扣（折）','number',`min="${offers[0].min_price_bps / 1000}" max="10" step="0.001" value="${offers[0].min_price_bps / 1000}" required`),
       '生成促销码');
   }
+  function codeRequestsPanel(eligible){
+    const statusText={pending_boss:'待老板审批',pending_owner:'待负责员工审批',approved:'已通过 · 推广码已生成',rejected:'未通过'};
+    const reqs=data.code_requests||[];
+    const modelNames=(ids=[]) => ids.map(mid=>((data.available_models||[]).find(m=>m.id===mid)?.name)||((data.model_pack_offers||[]).find(o=>o.model_id===mid)?.name)||mid).join('、');
+    return `<h2>推广码特批申请</h2>
+      <p>标准推广码请直接在「推广码」页一键生成。若需为指定模型、特殊情况设置不同折扣，请在此提交申请：老板审批通过后，再由你的负责员工最终审批并发码。</p>
+      ${eligible ? `<details open><summary>提交特批申请</summary>${form('code-request',
+        `<label>适用模型<select name="model_id" required>${(data.available_models||[]).length
+          ? data.available_models.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
+          : '<option value="">暂未开放可选模型</option>'}</select></label>` +
+        field('customer_price_percent','客户价格比例（50 表示五折）','number','min="1" max="99" value="50"') +
+        '<label>特批说明（至少 5 个字）<textarea name="reason" maxlength="500" rows="3" required placeholder="请说明适用的模型、客户情况与申请原因"></textarea></label>',
+        '提交特批申请')}</details>`
+      : '<p>请联系负责销售完成合同与实名核验后再提交特批申请。</p>'}
+      <h3>我的申请记录</h3>
+      ${reqs.length ? table(['申请时间','适用模型／折扣','状态','说明','推广码'], reqs.map(r=>`<tr>
+        <td>${when(r.created_at)}</td>
+        <td>${esc(modelNames(r.model_ids))}<small>${r.customer_price_percent}% 价格</small></td>
+        <td>${statusText[r.status]||r.status}${r.boss_name?`<small>老板：${esc(r.boss_name)}</small>`:''}${r.owner_name?`<small>负责员工：${esc(r.owner_name)}</small>`:''}</td>
+        <td>${esc(r.reason)}${r.boss_note?`<small>老板意见：${esc(r.boss_note)}</small>`:''}${r.owner_note?`<small>员工意见：${esc(r.owner_note)}</small>`:''}</td>
+        <td>${r.issued_code?`<button data-copy="${esc(location.origin+payLink(r.issued_code))}">${esc(r.issued_code)}</button>`:'—'}</td>
+      </tr>`).join('')) : '<p class="cw-muted">还没有特批申请记录。</p>'}`;
+  }
   function promotionMoneyStrip(k,global=false){
     return `<div class="cv-metric-row${global?' cv-metric-total':''}"><div><span>客户实付</span><strong>${money(k.paid_fen)}</strong>${Number(k.refunded_fen)>0?`<small>已退 ${money(k.refunded_fen)}</small>`:""}</div><div><span>消费实付</span><strong>${money(k.used_fen)}</strong><small>含赠送消费额度 ${money(k.used_quota_fen??k.used_fen)}</small></div><div class="cv-earned"><span>已记提成</span><strong>${money(k.commission_fen??k.unlocked_fen)}</strong></div></div>`;
   }
@@ -227,8 +250,8 @@
   async function drawPersonalVIP(c,version){
     const p=data.partner,t=data.totals||{},active=p?.status==='active',codes=data.codes||[],contracts=data.contracts||[];
     const guide=personalGuideTabs.includes(tab),destination=p?'overview':'apply';
-    const sections=active?[['overview','概览'],['codes','推广码'],['inbox','收件箱'],['payouts','佣金与提现'],['profile','个人信息与合同']]:p?[['overview','申请进度'],['inbox','收件箱'],['profile','申请资料']]:[['apply','填写申请']];
-    const section=tab==='statement-history'?'inbox':['new-code','code-created','code-activity'].includes(tab)?'codes':['withdraw'].includes(tab)?'payouts':['bank','invites','feedback','contracts','sign-request'].includes(tab)?'profile':tab;
+    const sections=active?[['overview','概览'],['codes','推广码'],['code-requests','特批申请'],['inbox','收件箱'],['payouts','佣金与提现'],['profile','个人信息与合同']]:p?[['overview','申请进度'],['inbox','收件箱'],['profile','申请资料']]:[['apply','填写申请']];
+    const section=tab==='statement-history'?'inbox':['new-code','code-created','code-activity'].includes(tab)?'codes':['code-request-created'].includes(tab)?'code-requests':['withdraw'].includes(tab)?'payouts':['bank','invites','feedback','contracts','sign-request'].includes(tab)?'profile':tab;
     $('#cw-title').textContent=guide?'VIP 合作计划':active?'VIP 工作台':'VIP 申请';
     $('#cw-description').textContent='';
     const guideLink=$('#cw-guide-link');guideLink.textContent=guide?(active?'返回工作台':p?'查看申请进度':'申请指南'):'了解合作计划';
@@ -281,14 +304,25 @@
       c.innerHTML=`<section class="cv-code-created" aria-labelledby="created-heading"><h2 id="created-heading" tabindex="-1">促销码已生成</h2><p>您已生成「<strong>${esc(k.name)}</strong>」促销码，客户享 <strong>${codeDiscount(k)}</strong>${k.model_name?`，仅限 ${esc(k.model_name)}`:""}。</p><div class="cv-created-code"><span>客户付款时输入</span><strong>${esc(k.code)}</strong><button data-copy="${esc(k.code)}" data-copy-label="促销码">复制促销码</button></div><p>请告知客户：在付款前，将上方促销码填入充值页的「促销码」输入框。客户实际使用后，新模型订单按消费实付的 10% 计提，赠送不计提。</p><p class="cv-detail-note">名称便于您管理；客户付款时应输入上方促销码。提成以每月 1 日送达的上月账单为准。</p><button class="cw-primary" data-created-confirm>确认，查看促销码</button></section>`;
       document.querySelector('#created-heading')?.focus();return;
     }
+    if(tab==='code-request-created'){
+      c.innerHTML=`<section class="cv-code-created" aria-labelledby="req-created-heading"><h2 id="req-created-heading" tabindex="-1">特批申请已提交</h2><p>你的特批申请已进入审批流程：先由老板审批，通过后由你的负责员工最终确认并发码。两级审批完成后，推广码会出现在「特批申请」记录中。</p><p class="cw-detail-note">标准推广码无需等待，可随时在「推广码」页一键生成。</p><button class="cw-primary" data-tab="code-requests">查看申请进度</button></section>`;
+      document.querySelector('#req-created-heading')?.focus();return;
+    }
     if(tab==='codes'){
       const referralCodes=codes.filter(k=>!k.is_self_code).map(k=>({...k,...(data.activity?(data.activity.codes.find(m=>m.code_id===k.id)||{paid_fen:0,used_fen:0,used_quota_fen:0,commission_fen:0}):{})}));
       const ordered=[...referralCodes].reverse().sort((a,b)=>Number(b.id===createdCode?.id)-Number(a.id===createdCode?.id)||Number(Boolean(a.is_self_code))-Number(Boolean(b.is_self_code)));
       const totals=data.activity?.promotion||Object.fromEntries(['paid_fen','used_fen','refunded_fen','unlocked_fen'].map(key=>[key,codes.filter(k=>!k.is_self_code).reduce((sum,k)=>sum+Number(k[key]||0),0)]));
       const rows=ordered.map(k=>{const status=promotionStatus(k,true,verified,trial);return `<tr class="${k.id===createdCode?.id?'cv-created-row':''}"><td><b class="cv-code-name" title="${esc(k.name||k.code)}">${esc(k.name||k.code)}</b><small>${esc(k.code)} · ${codeDiscount(k)}${k.model_name?` · ${esc(k.model_name)}`:""}</small><small>${esc(status)}${k.id===createdCode?.id?' · 刚刚生成':''}</small></td><td>${k.is_self_code?'<span class="cv-detail-note">自用码，不计推广收益。付款与消费见收支明细。</span>':promotionMoneyStrip(k)}</td><td><button data-code-activity="${esc(k.id)}">收支明细</button>${status==='已生效'?`<button data-copy="${esc(k.code)}" data-copy-label="促销码">复制码</button><button data-copy="${esc(location.origin+payLink(k.code))}">复制链接</button><a target="_blank" rel="noopener" href="/api/cw/codes/${encodeURIComponent(k.id)}/qr">二维码 ↗</a>`:''}</td></tr>`;});
-      c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>促销码 <small>${codes.length} / 50</small></h2>${eligible&&codes.length<50?go('new-code','生成促销码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。</p>${!eligible?'<p>完成合同与实名核验后，可生成促销码。</p>':''}${personalList(['促销码 / 状态','推广业绩（累计）','操作'],rows,false,innerWidth<700||innerHeight<550?1:innerHeight<740?2:3)}</div>`;return;
+      c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>推广码 <small>${codes.length} / 50</small></h2>${eligible&&codes.length<50?go('new-code','一键生成推广码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。</p>${!eligible?'<p>完成合同与实名核验后，可生成推广码。</p>':''}${personalList(['促销码 / 状态','推广业绩（累计）','操作'],rows,false,innerWidth<700||innerHeight<550?1:innerHeight<740?2:3)}</div>`;return;
     }
-    if(tab==='new-code'){c.innerHTML='<h2>生成推广码</h2><p>每码仅限一个模型。新模型订单按消费实付的 10% 计提，赠送不计提；折扣不得低于平台最低价。</p>'+(eligible&&codes.length<50?data.model_pack_required?modelCodeForm():form('code',field('name','推广码名称','text','maxlength="60"')+field('customer_price_percent','客户价格比例（50 表示五折）','number','min="50" max="100" value="50"'),'生成并启用'):'<p>当前未具备生成条件。</p>')+go('codes','返回推广码');return;}
+    if(tab==='new-code'){
+      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚 <strong>8 位推广码</strong>，默认五折，适用全部模型，生成后立即生效。如需为指定模型或特殊情况设置不同折扣，请走特批申请。</p>'
+        +(eligible&&codes.length<50
+          ? (data.model_pack_required?modelCodeForm():form('code','','一键生成推广码'))
+          : '<p>当前未具备生成条件。</p>')
+        +`<p class="cw-muted">${go('code-requests','走特批申请 →')}</p>`+go('codes','返回推广码');return;
+    }
+    if(tab==='code-requests'){c.innerHTML=codeRequestsPanel(eligible);return;}
     if(tab==='inbox'){
       c.innerHTML='<p role="status">正在读取月账单…</p>';
       try{
@@ -391,11 +425,11 @@
             <td>${money(k.paid_fen)}</td><td>${money(k.used_fen)}</td><td>${money(k.expected_fen)} / ${money(k.unlocked_fen)} / ${money(k.available_fen)}</td>
             <td>${status === '已生效' ? `<button data-copy="${esc(location.origin + payLink(k.code))}">复制推广链接</button><details><summary>推广二维码</summary><img class="cw-qr" src="/api/cw/codes/${k.id}/qr" alt="推广码 ${esc(k.code)} 的二维码" loading="lazy"></details>` : '—'}</td></tr>`;
         }).join(''))}
-        ${eligible && data.codes.length < 50 ? `<details><summary>生成推广码</summary>${data.model_pack_required?modelCodeForm():form('code',
-          field('name', '推广码名称', 'text', 'maxlength="60"') +
-          field('customer_price_percent', '客户价格比例（50 表示五折）', 'number', 'min="50" max="100" value="50"'),
-          '生成并启用')}</details>` : ''}`;
+        ${eligible && data.codes.length < 50 ? data.model_pack_required
+          ? `<details><summary>生成模型促销码</summary>${modelCodeForm()}</details>`
+          : `<div class="cw-one-click"><p>点击即可生成一枚通用推广码：系统自动发放 8 位推广码，默认五折，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要为指定模型或特殊情况设置不同折扣？<button data-tab="code-requests">走特批申请 →</button></p></div>` : ''}`;
     }
+    if (tab === 'code-requests') { c.innerHTML = codeRequestsPanel(eligible); }
     if (tab === 'events') {
       const events = await api(base + '/events?offset=' + offset + (filter ? '&code_id=' + filter : ''));
       if (version !== viewVersion) return;
@@ -593,6 +627,28 @@
       ${p.status === 'confirmed' ? `<button class="cw-primary" data-activate="${p.id}"${d.can_activate ? '' : ' disabled'}>${d.can_activate ? '确认正式 VIP' : '待累计实付满 ¥' + ((d.activate_min_cash_fen || 10000) / 100).toFixed(0)}</button>` : ''}
     </section>`;
   }
+  function vipCodeRequestSection(d) {
+    const reqs=d.code_requests||[], isBoss=Boolean(d.administrator), isOwner=Boolean(d.is_owner);
+    const statusText={pending_boss:'待老板审批',pending_owner:'待负责员工审批',approved:'已通过并发码',rejected:'已退回'};
+    const isPending=r=>r.status==='pending_boss'||r.status==='pending_owner';
+    const canDecide=(r)=>r.status==='pending_boss'?isBoss:r.status==='pending_owner'?isOwner:false;
+    return `<section class="cw-sales-section" aria-labelledby="vip-code-req">
+      <h3 id="vip-code-req">VIP 推广码特批</h3>
+      ${reqs.length?table(['申请时间','客户／模型／折扣','说明','状态／进度','推广码'], reqs.map(r=>{
+        const action=canDecide(r)?`<form class="cw-form" data-action="vip-code-request-decision">
+          <input type="hidden" name="request_id" value="${esc(r.id)}">
+          <label>审批意见（退回时必填）<textarea name="decision_note" maxlength="300" rows="2"></textarea></label>
+          <div class="cw-inline"><button type="submit" name="decision" value="approved">${r.status==='pending_boss'?'老板批准，转负责员工':'最终批准并生成推广码'}</button>
+          <button type="submit" name="decision" value="rejected">退回</button></div>
+        </form>`:(isPending(r)?'<span class="cw-muted">等待对方审批</span>':'');
+        return `<tr><td>${when(r.created_at)}<small>${esc(r.requester_name||'')}</small></td>
+          <td>${esc((r.model_ids||[]).join('、'))}<small>${r.customer_price_percent}% 价格</small></td>
+          <td>${esc(r.reason)}${r.boss_note?`<small>老板：${esc(r.boss_note)}</small>`:''}${r.owner_note?`<small>员工：${esc(r.owner_note)}</small>`:''}</td>
+          <td>${statusText[r.status]||r.status}${r.boss_name?`<small>老板：${esc(r.boss_name)}</small>`:''}${r.owner_name?`<small>负责员工：${esc(r.owner_name)}</small>`:''}${action}</td>
+          <td>${r.issued_code?`<button data-copy="${esc(location.origin+payLink(r.issued_code))}">${esc(r.issued_code)}</button>`:'—'}</td></tr>`;
+      }).join('')):'<p class="cw-muted">该 VIP 暂无推广码特批申请。标准推广码由客户在自助页面一键生成。</p>'}
+    </section>`;
+  }
   function applicationProgress(d, employee=false) {
     const p=d.partner,paid=d.activation_progress?.eligible;
     const usable=(d.task_codes||[]).some(k=>employee?k.usable:true);
@@ -655,7 +711,7 @@
         c.innerHTML += `${p.status==='pending'?contact:`<details><summary>申请人联系方式</summary>${contact}</details>`}
           ${p.status === 'pending' ? `<button class="cw-primary" data-confirm="${p.id}">确认面试通过</button>` : ''}
           ${data.administrator&&p.status==='pending'?`<details><summary>申请未通过</summary>${form('reject',field('reason','未通过原因（申请人可见）','text','maxlength="300"'),'确认申请未通过')}</details>`:''}
-          ${staffPaymentCodes(d)}${p.status==='confirmed'?rechargeHistory(d):''}
+          ${staffPaymentCodes(d)}${vipCodeRequestSection(d)}${p.status==='confirmed'?rechargeHistory(d):''}
           <details><summary>特殊审批与原单处理</summary>${activationExceptions(d)}</details>${salesFollowups(d)}`;
       }
       const trialActive = hasPromotionTrial(p);
@@ -901,7 +957,11 @@
         path = '/api/cw/codes';
         body = b.model_id
           ? { name:b.name, model_id:b.model_id, model_price_bps:Math.round(Number(b.model_discount)*1000) }
-          : { ...b, customer_price_percent:Number(b.customer_price_percent) };
+          : {}; // one-click: system picks the code, default discount and all-model scope
+      }
+      if (action === 'code-request') {
+        path = '/api/cw/code-requests';
+        body = { model_ids:[b.model_id], customer_price_percent:Number(b.customer_price_percent), reason:b.reason };
       }
       if (action === 'bank') {
         path = '/api/cw/bank';
@@ -939,6 +999,10 @@
       }
       if (action === 'discount-decision') {
         path = base + '/' + selected + '/discount-requests/' + encodeURIComponent(b.request_id) + '/decision';
+        body = { status: submit.value, decision_note: b.decision_note };
+      }
+      if (action === 'vip-code-request-decision') {
+        path = base + '/' + selected + '/code-requests/' + encodeURIComponent(b.request_id) + '/decision';
         body = { status: submit.value, decision_note: b.decision_note };
       }
       if (action === 'contact' || action === 'bank-details') {
@@ -985,6 +1049,7 @@
       }
       const saved = await api(path, body);
       if(compactVIP&&action==='code'){createdCode=saved;tab='code-created';personalPage=0;$('#cw-message').dataset.error='false';$('#cw-message').textContent='';await draw();return;}
+      if(compactVIP&&action==='code-request'){tab='code-request-created';personalPage=0;$('#cw-message').dataset.error='false';$('#cw-message').textContent='';await draw();return;}
       if(compactVIP&&action==='vip-sign-request')tab='contracts';
       if(compactVIP&&action==='apply')tab='overview';
             if(compactVIP&&action==='bank')tab='profile';
@@ -995,6 +1060,8 @@
         : action === 'reject' ? '申请已标记为未通过，原因已反馈给申请人。'
         : action === 'vip-sign-request' ? '签约申请已提交，请在合同页查看进度。'
         : action === 'code' ? '推广码已生成并生效，可以复制推广链接。'
+        : action === 'code-request' ? '特批申请已提交，等待老板审批后由你的负责员工最终发码。'
+        : action === 'vip-code-request-decision' ? (submit.value==='approved' ? (saved?.issued_code ? '已最终批准并生成推广码。' : '已批准，转交负责员工审批。') : '特批申请已退回。')
         : '已保存。';
     } catch (err) {
       $('#cw-message').dataset.error='true';

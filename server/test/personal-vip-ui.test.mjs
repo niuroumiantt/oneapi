@@ -18,9 +18,9 @@ test('active partner has one five-section navigation, applicants have their prog
  const active=harness();assert.match(await active.draw('profile'),/class="profile-row"[\s\S]*测试伙伴/);assert.match(active.nodes.get('#cw-nav').innerHTML,/概览.*推广码.*收件箱.*佣金与提现.*个人信息与合同/);
  for(const status of ['pending','confirmed','suspended','rejected']){const applicant=harness(status);await applicant.draw('profile');assert.match(applicant.nodes.get('#cw-nav').innerHTML,/申请进度.*申请资料/);assert.doesNotMatch(applicant.nodes.get('#cw-nav').innerHTML,/佣金与提现/);}
 });
-test('promotion generation still requires eligibility; creation does not bypass verification',async()=>{
- const blocked=harness();assert.match(await blocked.draw('codes'),/完成合同与实名核验/);assert.doesNotMatch(await blocked.draw('new-code'),/生成并启用/);
- const verified=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});assert.match(await verified.draw('codes'),/生成促销码/);assert.match(await verified.draw('new-code'),/生成并启用/);
+test('one-click promotion generation still requires eligibility; creation does not bypass verification',async()=>{
+ const blocked=harness();assert.match(await blocked.draw('codes'),/完成合同与实名核验/);assert.doesNotMatch(await blocked.draw('new-code'),/一键生成推广码<\/form>/);
+ const verified=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});assert.match(await verified.draw('codes'),/一键生成推广码/);assert.match(await verified.draw('new-code'),/一键生成推广码/);
 });
 test('withdrawal explains missing bank and does not show unknown tax as zero',async()=>{
  const h=harness('active',{data:{partner:{status:'active',bank_verified:false},payouts:[{status:'requested',gross_fen:3200,withholding_fen:0}]}});

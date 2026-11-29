@@ -5,6 +5,7 @@ import { vipActivationProgress, qualifyingVipRecharge, rechargeFields, rechargeL
 import qrcode from 'qrcode-generator';
 import { vipNotificationRoutes } from './vip-notifications.mjs';
 import { randomInt } from 'node:crypto';
+import { OFFICIAL_MODELS } from './official-models.mjs';
 import { HttpError, id, text, transaction, audit, vault, hasBusiness } from './core.mjs';
 import { requireFinance, hasFinance } from './business-console.mjs';
 import { commissionBps, VIP_SELF_PERCENT, VIP_ACTIVATE_MIN_CASH_FEN, promotionEligible } from './cw-ledger.mjs';
@@ -17,6 +18,45 @@ const normalizedInvite = (v) =>
     .normalize('NFKC')
     .trim()
     .toUpperCase();
+// Notify the VIP's own account manager (the second approver) about a special-code request.
+async function queueVipCodeRequestMail(db, cfg, mail, requestId, event) {
+  if (!mail?.ready) return;
+  const r = (await db.query(
+    `SELECT r.*, p.public_code, p.legal_name, p.owner_subject,
+            s.email AS owner_email, u.name AS requester_name
+       FROM vip_code_requests r
+       JOIN cw_partners p ON p.id=r.partner_id
+       JOIN "user" u ON u.id=r.requested_by
+       LEFT JOIN staff_members s ON s.subject=p.owner_subject AND s.status='active' AND s.role<>'pending'
+      WHERE r.id=$1`, [requestId],
+  )).rows[0];
+  if (!r) return;
+  const recipients = new Set([r.owner_email, cfg.cw?.paymentNoticeEmail]
+    .map((v) => v?.trim().toLowerCase()).filter(Boolean));
+  if (!recipients.size) return;
+  const url = new URL('/promotion/vip.html', cfg.origin);
+  url.search = new URLSearchParams({ staff: '1', partner: r.partner_id, tab: 'codes' });
+  const labels = {
+    submitted: '新的推广码特批申请，等待老板审批',
+    boss_approved: '老板已批准特批申请，等待你做最终审批并发码',
+    owner_approved: '特批申请已完成两级审批并生成推广码',
+    rejected: '推广码特批申请未通过',
+  };
+  const lines = [
+    `【VIP 推广码特批】${labels[event] || '状态更新'}`,
+    `VIP：${r.legal_name || ''}（${r.public_code}）`,
+    `申请人：${r.requester_name || ''}`,
+    `申请说明：${r.reason}`,
+    `适用模型：${r.model_ids.join('、')}`,
+    `客户价格比例：${r.customer_price_percent}%`,
+    r.issued_code ? `生成推广码：${r.issued_code}` : '',
+    `处理入口：${url.href}`,
+  ].filter(Boolean);
+  for (const to of recipients) {
+    try { await mail.queue({ to, subject: `semifly VIP 推广码特批：${labels[event] || '状态更新'}`, text: lines.join('\n') }); }
+    catch { /* mail failures never block the request */ }
+  }
+}
 const integer = (v, min, max, label) => {
   if (!Number.isSafeInteger(v) || v < min || v > max) throw new HttpError(400, label + '格式不正确');
   return v;
@@ -293,9 +333,19 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       activity: await vipMetrics(pool,p.id,p.user_id),
       model_pack_required: Boolean(cfg.cw?.modelPacks),
       model_commission_bps: MODEL_COMMISSION_BPS,
+      available_models: (saleModels.length ? saleModels : OFFICIAL_MODELS.map(m=>m.id))
+        .map(mid=>({id:mid,name:OFFICIAL_MODELS.find(m=>m.id===mid)?.name||mid})),
       model_pack_offers: p.status==='active'&&cfg.cw?.modelPacks ? await modelPackOffers(pool,saleModels) : [],
       monthly: await vipMonthlySummary(pool,p.id),
       codes,
+      code_requests: (await pool.query(
+        `SELECT r.*, c.code AS issued_code, boss.name AS boss_name, owner.name AS owner_name
+           FROM vip_code_requests r
+           LEFT JOIN cw_codes c ON c.id=r.issued_code_id
+           LEFT JOIN staff_members boss ON boss.subject=r.boss_by
+           LEFT JOIN staff_members owner ON owner.subject=r.owner_by
+          WHERE r.partner_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [p.id],
+      )).rows,
       contracts,
       payouts,
       invited,
@@ -320,14 +370,17 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
   });
   const saleModels = cfg.customerPaid?.enabled ? cfg.customerPaid.models : [];
   app.post('/api/cw/codes', requireCustomer, enabled, async (req, res) => {
-    const b = req.body || {},
-      name = text(b.name, '推广码名称', 60);
+    const b = req.body || {};
     const modelId = b.model_id ?? null;
+    // One-click mode: no form fields. The system always issues an eight-letter,
+    // all-models code at the uniform default discount decided by the back office.
+    const oneClick = !cfg.cw.modelPacks && !modelId;
+    const name = oneClick ? '通用推广码' : text(b.name, '推广码名称', 60);
     if (cfg.cw.modelPacks && !modelId) throw new HttpError(400,'请为促销码选择一个模型');
     if (modelId && !cfg.cw.modelPacks) throw new HttpError(409,'模型促销暂未开放');
     // Preserve the legacy percent column for old readers. Model sale math uses basis points.
     const percent = modelId ? Math.max(50,Math.ceil(b.model_price_bps/100)) :
-      integer(b.customer_price_percent ?? 50, 50, 100, '客户价格比例');
+      oneClick ? 50 : integer(b.customer_price_percent ?? 50, 50, 100, '客户价格比例');
     const c = await transaction(pool, async (db) => {
       const p = await partner(db, req.customer.id, true);
       if (p.status !== 'active') throw new HttpError(403, '请先开通正式 VIP');
@@ -358,6 +411,57 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       return r;
     });
     res.status(201).json({ ...c, model_name: c.model_id ? modelPackName(c.model_id) : null });
+  });
+  // A VIP asks for a special code (custom models / discount). No code is issued until
+  // the boss approves and then the VIP's own account manager approves. Submission emails
+  // the account manager, who owns the second approval.
+  app.post('/api/cw/code-requests', requireCustomer, enabled, async (req, res) => {
+    const b = req.body || {},
+      reason = text(b.reason, '申请说明', 500);
+    if (reason.length < 5) throw new HttpError(400, '请写清楚特批说明（至少 5 个字）');
+    const modelIds = Array.isArray(b.model_ids)
+      ? [...new Set(b.model_ids.map((v) => String(v).trim()).filter(Boolean))].slice(0, 50)
+      : [];
+    if (!modelIds.length) throw new HttpError(400, '请至少选择一个适用模型');
+    const percent = integer(b.customer_price_percent ?? 50, 1, 99, '客户价格比例');
+    const created = await transaction(pool, async (db) => {
+      const p = await partner(db, req.customer.id, true);
+      const { expires_at: expiresAt } = (await db.query(
+        `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
+           FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
+        [p.id, p.promotion_trial_until],
+      )).rows[0];
+      if (!expiresAt || new Date(expiresAt) <= new Date())
+        throw new HttpError(409, '请联系负责销售完成合同与身份核验后再申请特批');
+      const pending = Number((await db.query(
+        "SELECT count(*)::int AS n FROM vip_code_requests WHERE partner_id=$1 AND status IN ('pending_boss','pending_owner')",
+        [p.id],
+      )).rows[0].n);
+      if (pending >= 5) throw new HttpError(409, '最多同时保留 5 笔待审批的特批申请');
+      const r = (await db.query(
+        `INSERT INTO vip_code_requests(partner_id,reason,model_ids,customer_price_percent,requested_by)
+         VALUES($1,$2,$3,$4,$5) RETURNING *`,
+        [p.id, reason, modelIds, percent, req.customer.id],
+      )).rows[0];
+      await audit(db, req.actor, 'cw.code_requested', null, r.id, {
+        partner_id: p.id, percent, model_ids: modelIds,
+      });
+      await queueVipCodeRequestMail(db, cfg, mail, r.id, 'submitted');
+      return r;
+    });
+    res.status(201).json(created);
+  });
+  app.get('/api/cw/code-requests', requireCustomer, enabled, async (req, res) => {
+    const p = await partner(pool, req.customer.id);
+    const rows = (await pool.query(
+      `SELECT r.*, c.code AS issued_code, boss.name AS boss_name, owner.name AS owner_name
+         FROM vip_code_requests r
+         LEFT JOIN cw_codes c ON c.id=r.issued_code_id
+         LEFT JOIN staff_members boss ON boss.subject=r.boss_by
+         LEFT JOIN staff_members owner ON owner.subject=r.owner_by
+        WHERE r.partner_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [p.id],
+    )).rows;
+    res.json({ requests: rows });
   });
   app.get('/api/cw/codes/:code/qr', requireCustomer, enabled, async (req, res) => {
     const p = await partner(pool, req.customer.id),
@@ -663,6 +767,17 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
            LEFT JOIN vip_task_codes c ON c.id=r.issued_code_id
           WHERE r.partner_id=$1 ORDER BY (r.status='pending') DESC,r.created_at DESC,r.id DESC LIMIT 30`, [pid],
       )).rows : [];
+      const codeRequests = follow ? (await db.query(
+        `SELECT r.*, c.code AS issued_code,
+                boss.name AS boss_name, owner.name AS owner_name, u.name AS requester_name
+           FROM vip_code_requests r
+           JOIN "user" u ON u.id=r.requested_by
+           LEFT JOIN cw_codes c ON c.id=r.issued_code_id
+           LEFT JOIN staff_members boss ON boss.subject=r.boss_by
+           LEFT JOIN staff_members owner ON owner.subject=r.owner_by
+          WHERE r.partner_id=$1
+          ORDER BY (r.status IN ('pending_boss','pending_owner')) DESC,r.created_at DESC,r.id DESC LIMIT 50`, [pid],
+      )).rows : [];
       const activationExceptions = follow ? (await db.query(
         `SELECT e.id,e.status,e.request_reason,e.decision_reason,e.created_at,e.decided_at,e.source_audit_id,
                 s.name AS requested_by_name,d.name AS decided_by_name,o.id AS order_id,o.out_trade_no,o.amount_fen::text,o.face_fen::text,
@@ -688,7 +803,10 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
           bank_verified: finance ? publicPartner(p).bank_verified : undefined,
           invite_code: follow ? p.invite_code : null, next_contact_on: follow ? p.contact_day : null,
         },
-        can_follow: follow, finance, followups, contract_current:p.contract_current,
+        can_follow: follow, finance,
+        viewer_subject: req.staff.subject, is_owner: p.owner_subject === req.staff.subject,
+        administrator: isAdmin(req.staff),
+        followups, contract_current:p.contract_current,
         codes,
         contracts,
         orders,
@@ -697,6 +815,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
         closes,
         task_codes: taskCodes,
         discount_requests: discountRequests,
+        code_requests: codeRequests,
         recharges,
         activation_exceptions: activationExceptions,
         discount_payments: recharges.filter((order) => order.vip_payment),
@@ -968,6 +1087,73 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
       return issued;
     });
     res.json({ ok: true, payment_code: result });
+  });
+
+  // Two-stage approval for VIP special-code requests: boss first, then the VIP's
+  // account manager. A code is issued only after both stages pass.
+  app.post('/api/staff/cw/:partner/code-requests/:request/decision', requireStaff, async (req, res) => {
+    business(req);
+    const pid = id(req.params.partner), rid = id(req.params.request),
+      state = req.body?.status;
+    if (!['approved', 'rejected'].includes(state)) throw new HttpError(400, '审批结果不正确');
+    const note = state === 'rejected' ? text(req.body?.decision_note, '退回原因', 300) : optionalNote(req.body?.decision_note, 300);
+    const result = await transaction(pool, async (db) => {
+      const p = await ownedPartner(db, pid, req.staff);
+      const r = (await db.query(
+        'SELECT * FROM vip_code_requests WHERE id=$1 AND partner_id=$2 FOR UPDATE', [rid, pid],
+      )).rows[0];
+      if (!r) throw new HttpError(404, '特批申请不存在');
+      const isOwner = p.owner_subject === req.staff.subject;
+      const isBoss = isAdmin(req.staff);
+      let next = r.status, issued = null;
+      if (state === 'rejected') {
+        if (!isBoss && !isOwner) throw new HttpError(403, '只有老板或负责员工可退回特批申请');
+        if (!['pending_boss', 'pending_owner'].includes(r.status)) throw new HttpError(409, '该申请已处理');
+        next = 'rejected';
+        await db.query(
+          `UPDATE vip_code_requests SET status='rejected',
+             ${r.status === 'pending_boss' ? 'boss_by' : 'owner_by'}=$2,
+             ${r.status === 'pending_boss' ? 'boss_at' : 'owner_at'}=now(),
+             ${r.status === 'pending_boss' ? 'boss_note' : 'owner_note'}=$3 WHERE id=$1`,
+          [rid, req.staff.subject, note],
+        );
+      } else if (r.status === 'pending_boss') {
+        if (!isBoss) throw new HttpError(403, '特批申请须由老板先审批');
+        if (r.boss_by === req.staff.subject) throw new HttpError(409, '提出人不能审批自己的申请');
+        next = 'pending_owner';
+        await db.query(
+          `UPDATE vip_code_requests SET status='pending_owner',boss_by=$2,boss_at=now(),boss_note=$3 WHERE id=$1`,
+          [rid, req.staff.subject, note],
+        );
+      } else if (r.status === 'pending_owner') {
+        if (!isOwner) throw new HttpError(403, '最终审批须由该 VIP 的负责员工完成');
+        const { expires_at: expiresAt } = (await db.query(
+          `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
+             FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
+          [p.id, p.promotion_trial_until],
+        )).rows[0];
+        if (!expiresAt || new Date(expiresAt) <= new Date())
+          throw new HttpError(409, '该 VIP 的合同或试用资格已失效，不能发码');
+        const name = r.model_ids.length ? '特批推广码' : '通用特批码';
+        issued = (await db.query(
+          `INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id)
+           VALUES($1,$2,$3,$4,$5,'active',statement_timestamp(),$6,NULL)
+           RETURNING id,code,name,status,customer_price_percent`,
+          [p.id, await uniqueCode(db), name, r.customer_price_percent, commissionBps(r.customer_price_percent), expiresAt],
+        )).rows[0];
+        next = 'approved';
+        await db.query(
+          `UPDATE vip_code_requests SET status='approved',owner_by=$2,owner_at=now(),owner_note=$3,issued_code_id=$4 WHERE id=$1`,
+          [rid, req.staff.subject, note, issued.id],
+        );
+      } else {
+        throw new HttpError(409, '该特批申请已经处理过');
+      }
+      await audit(db, req.actor, 'cw.code_request_' + next, null, rid, { partner_id: pid, issued_code_id: issued?.id || null });
+      return { status: next, issued_code: issued?.code || null, id: rid };
+    });
+    await queueVipCodeRequestMail(pool, cfg, mail, rid, state === 'rejected' ? 'rejected' : result.status === 'approved' ? 'owner_approved' : 'boss_approved');
+    res.json(result);
   });
 
   app.post('/api/staff/cw/:partner/status', requireStaff, async (req, res) => {
