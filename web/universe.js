@@ -30,7 +30,7 @@
     const mobile=window.innerWidth<900;
     // One continuous cosmos: the solar system sits near the centre and breathes
     // across a much wider area than the old left-column layout allowed.
-    return {mobile,x:width*.5+Math.sin(time*.85)*(mobile?8:26),y:(mobile?390:height*.63)+Math.sin(time*.61)*(mobile?6:18),r:mobile?width*.41:Math.min(width*.34,height*.52,470),flatten:mobile?.68:.40,tilt:-.12,scale:mobile?.68:Math.min(1.15,height/620)};
+    return {mobile,x:width*.5+Math.sin(time*.85)*(mobile?26:85),y:(mobile?390:height*.63)+Math.sin(time*.61)*(mobile?16:50),r:mobile?width*.41:Math.min(width*.34,height*.52,470),flatten:mobile?.68:.40,tilt:-.12,scale:mobile?.68:Math.min(1.15,height/620)};
   }
   function point(g,r,a){
     const x=Math.cos(a)*r,y=Math.sin(a)*r*g.flatten;
