@@ -28,7 +28,9 @@
   const nodes=Object.fromEntries([...holder.children].map(node=>[node.dataset.body,node]));
   function geometry(){
     const mobile=window.innerWidth<900;
-    return {mobile,x:width*(mobile?.5:.30)+Math.sin(time*.85)*(mobile?5:12),y:(mobile?390:height*.62)+Math.sin(time*.61)*(mobile?4:7),r:mobile?width*.39:Math.min(width*.245,height*.39,325),flatten:mobile?.68:.40,tilt:-.12,scale:mobile?.65:Math.min(1,height/620)};
+    // One continuous cosmos: the solar system sits near the centre and breathes
+    // across a much wider area than the old left-column layout allowed.
+    return {mobile,x:width*.5+Math.sin(time*.85)*(mobile?8:26),y:(mobile?390:height*.63)+Math.sin(time*.61)*(mobile?6:18),r:mobile?width*.41:Math.min(width*.34,height*.52,470),flatten:mobile?.68:.40,tilt:-.12,scale:mobile?.68:Math.min(1.15,height/620)};
   }
   function point(g,r,a){
     const x=Math.cos(a)*r,y=Math.sin(a)*r*g.flatten;
@@ -41,7 +43,7 @@
   }
   function solarSystem(){
     const g=geometry();
-    place('sun',g.x,g.y,g.mobile?30:48*g.scale,30);
+    place('sun',g.x,g.y,g.mobile?34:56*g.scale,30);
     context.save();context.translate(g.x,g.y);context.rotate(g.tilt);
     for(const planet of planetData){
       const r=g.r*planet.orbit,a=time*Math.PI*2/planet.period+planet.phase;
@@ -72,7 +74,8 @@
       for(const dy of [base,-base-h,base+14,-base-h-14,base+28,-base-h-28]){
         for(const dx of [0,-24,24,-48,48]){
           const box={x:p.x+dx-w/2,y:p.y+dy,w,h};
-          if(box.x<12||box.x+w>(g.mobile?width-12:width*.6-16)||box.y<0||box.y+h>(g.mobile?535:height-86))continue;
+          const bottomLimit=g.mobile?height-150:height-86;
+          if(box.x<12||box.x+w>width-16||box.y<0||box.y+h>bottomLimit)continue;
           if(occupied.some(b=>box.x<b.x+b.w+5&&box.x+w+5>b.x&&box.y<b.y+b.h+3&&box.y+h+3>b.y))continue;
           if(Object.values(bodyPositions).some(b=>box.x<b.x+b.size/2+3&&box.x+w>b.x-b.size/2-3&&box.y<b.y+b.size/2+3&&box.y+h>b.y-b.size/2-3))continue;
           chosen={...box,dx,dy};break;
@@ -145,9 +148,9 @@
     context.clearRect(0,0,width,height);
     context.drawImage(backdrop,0,0,width,height);
     const mobile=window.innerWidth<900;
-    const gx=mobile?width*.86:width*.51;
-    const gy=mobile?180:height*.28;
-    const size=mobile?width*1.65:width*.69;
+    const gx=mobile?width*.86:width*.76;
+    const gy=mobile?150:height*.22;
+    const size=mobile?width*1.65:width*.56;
     context.save();context.translate(gx+Math.sin(time*.025)*4,gy+Math.cos(time*.022)*3);context.rotate(-.38+Math.sin(time*.012)*.008);
     context.globalAlpha=.95;context.drawImage(galaxy,-size/2,-size*650/1400/2,size,size*650/1400);context.restore();
     for(const star of stars){

@@ -96,9 +96,9 @@ html{scrollbar-gutter:stable}
 .site-footer:has(.site-filing){flex-wrap:wrap;row-gap:4px}
 .site-footer a.site-filing{flex:0 0 100%;margin-left:0;text-align:center;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
 [data-site-footer] > .site-filing,#site-boot noscript .site-filing{display:block;text-align:center}
-#site-boot{min-height:100dvh;background:#fff;color:var(--site-ink)}
-.site-boot-brand{height:72px;display:flex;align-items:center;padding:0 var(--site-gutter);border-bottom:1px solid var(--site-line)}
-#site-boot p,#site-boot>a,#site-boot noscript{margin:28px;display:block}
+#site-boot{min-height:100dvh;background:#0b1127}
+.site-boot-noscript{margin:28px;display:block;color:#e8ecf6;font:14px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+.site-boot-noscript a{color:#ffb98f}
 .universe-active .welcome-page:has(>.site-header){padding:0;grid-template-rows:auto minmax(0,1fr) var(--site-footer-height)}
 html[data-icp-filing] .universe-active .welcome-page:has(>.site-header){grid-template-rows:auto minmax(0,1fr) auto}
 .identity-active #identity-view:has(>.site-header){grid-template-rows:auto minmax(0,1fr) auto;padding:0}

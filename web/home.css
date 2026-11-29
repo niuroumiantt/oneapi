@@ -103,6 +103,28 @@
 /* Make the two customer paths unmistakable while keeping personal signup primary. */
 .universe-active .welcome-entry-inner{max-width:354px}
 .universe-active .welcome-entry-lead{margin-top:6px}
+
+/* Continuous cosmos: one full-bleed background, copy on the left, entry floating top-right. */
+@media(min-width:900px) and (min-height:560px){
+ .universe-active.welcome-active .welcome-page{background:#080e20!important;padding:0 0 12px}
+ html[data-site-theme] .universe-active .welcome-page>.welcome-main{width:100%;max-width:none;margin:0;border-radius:0;box-shadow:none;background:#080e20!important}
+ .universe-active.welcome-active .welcome-page>.welcome-footer{background:transparent!important;color:#7d8aa6;width:100%;max-width:none;margin:0;padding:6px 36px}
+ .universe-active .welcome-main{grid-template-columns:1fr;display:block}
+ .universe-active .welcome-story{position:relative;z-index:2;width:100%;height:100%;pointer-events:none;background:transparent!important;overflow:visible}
+ .universe-active .welcome-story:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,#070d1ee6 0%,#0a1127b3 30%,#0a112700 62%);pointer-events:none}
+ .universe-active .welcome-copy{pointer-events:none}
+ .universe-active .welcome-story-foot{pointer-events:auto}
+ html[data-site-theme] .universe-active .welcome-entry{background:transparent!important;color:#fff!important}
+ .universe-active .welcome-entry{position:absolute;z-index:5;top:0;right:0;bottom:auto;left:auto;width:auto;height:100%;display:flex;align-items:flex-start;justify-content:flex-end;padding:26px 30px 0 0;pointer-events:none}
+ html[data-site-theme] .universe-active .welcome-entry-inner{pointer-events:auto;max-width:330px;margin:0;color:#232132!important;background:linear-gradient(150deg,#fffefaef,#f6f4ffdd)!important;border:1px solid #ffffffb8;box-shadow:0 18px 50px #02071666,0 1px 0 #fff inset;backdrop-filter:blur(24px)}
+ .universe-active .welcome-entry-inner h2{font-size:23px}
+ .universe-active .universe-caption>span:last-child{left:auto;right:6%;top:20%}
+}
+@media(max-width:899px){
+ .universe-active .welcome-main{grid-template-columns:1fr;display:block}
+ .universe-active .welcome-story{position:relative;z-index:2;width:100%;background:transparent!important}
+ .universe-active .welcome-entry{position:relative;z-index:5;width:100%}
+}
 .welcome-choice-kicker{display:inline-flex;align-items:center;gap:7px;color:#b83b2f;font-size:var(--ui-small,13px);font-weight:700;letter-spacing:.2px}
 .welcome-choice-kicker i{width:7px;height:7px;border-radius:50%;background:#E43C2F}
 .welcome-enterprise-choice{margin-top:12px;padding:13px 15px;border:1px solid #dde2ea;border-radius:15px;background:#ffffffc7}
