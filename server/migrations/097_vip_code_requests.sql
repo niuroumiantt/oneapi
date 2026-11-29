@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS vip_code_requests (
   customer_price_percent int NOT NULL DEFAULT 50 CHECK(customer_price_percent BETWEEN 1 AND 99),
   status text NOT NULL DEFAULT 'pending_boss'
     CHECK(status IN ('pending_boss','pending_owner','approved','rejected')),
-  requested_by uuid REFERENCES "user"(id),
+  requested_by text REFERENCES "user"(id),
   boss_by text REFERENCES staff_members(subject),
   boss_at timestamptz,
   boss_note text,
