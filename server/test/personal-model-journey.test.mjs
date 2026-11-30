@@ -58,6 +58,9 @@ test('available model action is short and capability tags never wrap',()=>{
  assert.match(css,/\.mm-tags\{display:flex;flex-wrap:nowrap;gap:6px\}/);
  assert.doesNotMatch(css,/\.mm-tags[^{}]*\{[^}]*flex-wrap:wrap/);
  assert.doesNotMatch(css,/\.mm-available th:nth-child\(2\) \{ width:56px; \}/);
+ assert.match(css,/\.mm-available td:first-child a \{[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
+ assert.doesNotMatch(css,/\.mm-available td:first-child a \{ overflow-wrap:anywhere; \}/);
+ assert.match(css,/\.mm-available th:last-child \{ width:176px; \}/);
 });
 
 test('public market displays an observed peak price or labels the catalog fallback',async()=>{

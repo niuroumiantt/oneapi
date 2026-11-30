@@ -2095,7 +2095,6 @@ td>.live-dot:first-child{margin-right:5px}
   .personal-console[data-workspace-scope="personal"] .my-models .mm-section-head { min-height:40px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped :is(th,td) { padding-inline:6px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped .mm-actions { gap:4px; flex-wrap:wrap; }
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped td:first-child a { white-space:normal; }
 }
 @media (max-width: 700px) {
   .personal-console[data-workspace-scope="personal"] { --workspace-gutter:14px; --workspace-gap:12px; }
@@ -2191,15 +2190,24 @@ td>.live-dot:first-child{margin-right:5px}
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(4) { width:92px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(5) { width:88px; }
 }
-@media (min-width:701px) and (max-width:1000px) {
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-available td:first-child a { white-space:normal; overflow-wrap:anywhere; }
+@media (min-width:701px) {
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available td:first-child a {
+    display:block;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
 }
 @media (min-width:1450px) {
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(2) { width:96px; }
 }
 @media (min-width:1450px) and (max-width:1540px) {
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(2) { width:96px; }
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-available td:first-child a { overflow-wrap:anywhere; }
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(3) { width:60px; }
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(4) { width:84px; }
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(5) { width:78px; }
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:last-child { width:176px; }
 }
 
 @media (min-width:701px) and (max-width:1000px) {
