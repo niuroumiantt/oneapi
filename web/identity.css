@@ -2342,6 +2342,10 @@ td>.live-dot:first-child{margin-right:5px}
 /* Recharge model panels use a single ruled table; promotions appear after validation. */
 .personal-billing .pb-estimate { padding-top:24px;margin-top:24px; }
 .personal-billing .pb-estimate-head,.personal-billing .pb-estimate-period { margin-bottom:18px; }
+.personal-billing .pb-estimate-model .pb-estimate-period { display:block;margin:0 0 12px;line-height:1.6; }
+.personal-billing .pb-estimate-model .pb-estimate-period label { display:flex;align-items:center;gap:6px;margin-bottom:4px; }
+.personal-billing .pb-estimate-model .pb-estimate-period select { margin-left:0; }
+.personal-billing .pb-estimate-model .pb-estimate-period small { display:block;color:var(--ph-muted);font-size:11px;line-height:1.6; }
 .personal-billing .pb-estimate-models { gap:18px; }
 .personal-billing .pb-estimate-model,
 .personal-billing .pb-estimate-model + .pb-estimate-model {
