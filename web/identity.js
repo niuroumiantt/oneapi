@@ -105,11 +105,37 @@
   if(resetScrollOnMount){window.scrollTo(0,0);const stage=host.querySelector('.pc-stage');if(stage){stage.scrollTop=0;stage.scrollLeft=0;}resetScrollOnMount=false;}
   host.classList.remove('route-loading');
   syncPersonalUsageCharts();
+  refreshSmsCountdown();
  }
  function syncPersonalUsageCharts(){window.PersonalUsageCharts?.mount(host?.querySelector('.personal-home'),me?.user?.id,employeeApi?'/api/staff/self-api/usage/chart':undefined);}
  async function staffContext(ticket){if(!staff){const info=await api('/api/staff/me');if(ticket!==generation)return false;staff=info.staff;}me=null;return true;}
  const note=(message,error=false)=>`<div class="live-notice ${error?'error':''}" role="${error?'alert':'status'}">${esc(message)}</div>`;
  let phoneLoginAvailable=false,phoneRegistrationAvailable=false,phonePasswordAvailable=false,authMethodsRequest;
+// SMS codes and forgot-password links can only be re-sent once per minute.
+const smsRetryByPhone=new Map();
+const smsPhoneKey=value=>String(value||'').replace(/[\s-]/g,'').replace(/^\+?86/,'');
+let smsCountdownTimer=null;
+function refreshSmsCountdown(){
+ let active=false;
+ for(const form of document.querySelectorAll('form[data-sms-sent-phone]')){
+  const button=form.querySelector('[data-live="sms-send"]');if(!button)continue;
+  const until=Math.max(Number(form.dataset.smsRetryAt)||0,smsRetryByPhone.get(smsPhoneKey(form.dataset.smsSentPhone))||0);
+  const left=Math.max(0,Math.ceil((until-Date.now())/1000));
+  if(left){button.disabled=true;button.textContent=`${left} 秒后重发`;active=true;}
+  else{button.disabled=false;button.textContent='重新发送';}
+ }
+ clearTimeout(smsCountdownTimer);smsCountdownTimer=null;
+ if(active)smsCountdownTimer=setTimeout(refreshSmsCountdown,1000);
+}
+let resetLinkCooldownUntil=0,resetLinkTimer=null;
+function refreshResetLinkCooldown(){
+ const button=host?.querySelector('#live-auth-form button[type=submit]');
+ const left=Math.max(0,Math.ceil((resetLinkCooldownUntil-Date.now())/1000));
+ clearTimeout(resetLinkTimer);resetLinkTimer=null;
+ if(!button||authMode!=='recover'||!left){if(button&&authMode==='recover'){button.disabled=false;button.textContent='发送重设链接';}return;}
+ button.disabled=true;button.textContent=`请 ${left} 秒后重试`;
+ resetLinkTimer=setTimeout(refreshResetLinkCooldown,1000);
+}
  function loadAuthMethods(){
   return authMethodsRequest??=api('/api/public/auth-methods').then(result=>{
    phoneLoginAvailable=Boolean(result.methods.phoneCode);
@@ -121,7 +147,7 @@
   return `<div class="live-auth-help">${btn('直接登录','auth-mode','type="button" data-mode="login"','quiet')}${btn('找回密码','auth-mode','type="button" data-mode="recover"','quiet')}${btn('换个邮箱注册','registration-email','type="button"','quiet')}</div>`;
  }
  function verificationHelp(registration){
-  const message=registration?'已有账号？请登录或找回密码。首次注册？请查收来自 isaac@semifly.ai 的验证链接。':'只有尚未验证的账号会收到验证链接。请检查收件箱和垃圾邮件。';
+  const message=registration?'你的资料已提交，请到邮箱里继续验证。已有账号？请登录或找回密码。':'只有尚未验证的账号会收到验证链接。请检查收件箱和垃圾邮件。';
   return note(message)+registrationActions();
  }
 
@@ -135,6 +161,7 @@
  function passwordField(name,label,fresh=false){return `<label>${label}<span class="password-control"><input name="${name}" type="password" autocomplete="${fresh?'new-password':'current-password'}" required ${fresh?'minlength="8" data-password-new aria-describedby="password-rules-'+name+'"':''} maxlength="128"><button type="button" data-password-toggle aria-label="显示${label}" aria-pressed="false">显示</button></span>${fresh?`<small id="password-rules-${name}">${passwordRules}</small><span class="password-checks" data-password-checks aria-live="polite"></span>`:''}</label>`;}
  function passwordValid(value){return value.length>=8&&value.length<=128&&/[A-Z]/.test(value)&&/[a-z]/.test(value)&&/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/.test(value);}
  document.addEventListener('click',e=>{const b=e.target.closest('[data-password-toggle]');if(!b)return;const input=b.parentElement.querySelector('input'),show=input.type==='password';input.type=show?'text':'password';b.textContent=show?'隐藏':'显示';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'隐藏密码':'显示密码');});
+ document.addEventListener('input',e=>{if(e.target.matches('input[name="phone"]'))refreshSmsCountdown();});
  document.addEventListener('input',e=>{if(e.target.id!=='alipay-yuan')return;if(host?.querySelector('.personal-billing'))billingAmountDraft=e.target.value;const value=e.target.value.trim(),fen=/^\d+(?:\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):NaN;host?.querySelectorAll('[data-live="alipay-amount"]').forEach(b=>{const selected=Number(b.dataset.fen)===fen;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});const message=host?.querySelector('#live-form-message');if(message)message.innerHTML='';refreshRechargeEstimate();});
  document.addEventListener('input',e=>{const input=e.target;if(!input.matches('[data-password-new]'))return;input.setCustomValidity(input.value&&!passwordValid(input.value)?passwordRules:'');const checks=input.closest('label').querySelector('[data-password-checks]');if(checks)checks.textContent=input.value?(passwordValid(input.value)?'已满足密码要求':'尚未满足全部要求'):'';});
  const phoneField=()=>'<label>中国大陆手机号<input name="phone" type="tel" autocomplete="tel" placeholder="11 位手机号，+86 可省略" maxlength="32" required></label>';
@@ -169,6 +196,7 @@
     ${emailSignup?'<label>姓名或昵称<input name="name" autocomplete="name" required maxlength="80"></label>':''}
     <label>邮箱<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
     ${recovery?'':passwordField('password','密码',emailSignup)}
+    ${emailSignup?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}
     <div id="live-form-message" role="status"></div>
     <button class="live-button primary" type="submit">${recovery?'发送重设链接':emailSignup?'注册并验证邮箱':'登录'}</button>
    </form>`;
@@ -181,13 +209,14 @@
   const switchMode=recovery?textButton('返回登录','login')
    :registration?`已有账号？${textButton('去登录',phoneSignup&&phoneLoginAvailable?'sms':'login')}`
     :`新用户？${textButton('去注册','register')}`;
-  mount(`<div class="live-auth-layout"><section class="live-auth-story"><h1>让灵感，<br>有个落脚的地方。</h1><p>选一个喜欢的模型，<br>把“如果可以”变成“已经做到”。</p><img src="pinapi-mark.svg" alt="" aria-hidden="true"><small>semifly.ai, It's your API.</small></section><section class="live-auth-card">
+  mount(`<div class="live-auth-layout"><section class="live-auth-story"><h1>让灵感，<br>有个落脚的地方。</h1><p>选一个喜欢的模型，<br>把“如果可以”变成“已经做到”。</p><img src="pinapi-mark.svg" alt="" aria-hidden="true"><small>semifly.cn, It's your API.</small></section><section class="live-auth-card">
    <h2>${recovery?'找回密码':registration?'创建账号':'登录'}</h2>
    ${recovery?'<p>重设链接会发送到你的注册邮箱。</p>':''}
    ${tabs}${form}
    ${help?`<div class="live-auth-help">${help}</div>`:''}
    <div class="live-auth-switch">${switchMode}</div>
    </section></div>`);
+  refreshResetLinkCooldown();
  }
  const creditActive=()=>Boolean(panelOrg&&employeeCredit?.enabled&&panelOrg.organization.id===employeeCredit.organization_id);
  const cwAuthQuery=()=>{
@@ -902,9 +931,8 @@ let focusKeyId='';
   if(personalSettingsView==='password')return `<section class="personal-api personal-settings ps-detail">${back}${passwordSettings(binding).replace(/<h2 class="panel-title">([^<]+)<\/h2>/,'<h1 class="panel-title">$1</h1>')}</section>`;
   if(personalSettingsView==='phone')return `<section class="personal-api personal-settings ps-detail">${back}<h1>${binding?.lastFour?'更换手机号':'绑定手机号'}</h1><form id="live-sms-bind" class="live-form panel-form">${smsFields(true)}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">验证并绑定</button></form></section>`;
   if(personalSettingsView==='devices'){
-   const pages=Math.max(1,Math.ceil((sessions?.length||0)/3)),page=Math.min(personalSettingsPage,pages-1);
-   const list=panelData['error:sessions']?`<p role="status">${esc(panelData['error:sessions'])}</p>${/重新登录/.test(panelData['error:sessions'])?'':errorRetry('sessions')}`:!sessions?panelLoading:!sessions.length?'<p class="ps-muted">暂无登录记录。</p>':`<ul class="ps-devices">${sessions.slice(page*3,page*3+3).map(s=>`<li><strong>${esc(personalDeviceName(s.userAgent))}</strong><time>登录于 ${esc(new Date(s.createdAt).toLocaleString('zh-CN'))}</time></li>`).join('')}</ul>`;
-   return `<section class="personal-api personal-settings ps-detail">${back}<div class="ps-device-head"><h1>登录设备</h1><button type="button" data-live="revoke-others" ${!sessions||sessions.length<2?'disabled':''}>退出其他设备</button></div><p class="ps-muted">${sessions?`${sessions.length} 个有效会话。`:''}退出其他设备不会影响当前登录。</p>${list}${pages>1?`<nav class="pu-pages" aria-label="设备分页"><button type="button" data-live="settings-page" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="settings-page" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}</section>`;
+   const list=panelData['error:sessions']?`<p role="status">${esc(panelData['error:sessions'])}</p>${/重新登录/.test(panelData['error:sessions'])?'':errorRetry('sessions')}`:!sessions?panelLoading:!sessions.length?'<p class="ps-muted">暂无登录记录。</p>':`<ul class="ps-devices">${sessions.map(s=>`<li><strong>${esc(personalDeviceName(s.userAgent))}</strong><time>登录于 ${esc(new Date(s.createdAt).toLocaleString('zh-CN'))}</time></li>`).join('')}</ul>`;
+   return `<section class="personal-api personal-settings ps-detail">${back}<div class="ps-device-head"><h1>登录设备</h1><button type="button" data-live="revoke-others" ${!sessions||sessions.length<2?'disabled':''}>退出其他设备</button></div><p class="ps-muted">${sessions?`${sessions.length} 个有效会话。`:''}退出其他设备不会影响当前登录。</p>${list}</section>`;
   }
   const phone=phoneLoginAvailable||byPhone;
   const phoneValue=binding?.lastFour?'尾号 '+esc(binding.lastFour):panelData['error:smsBinding']?'暂时无法读取':binding?'未绑定':'正在读取…';
@@ -1124,7 +1152,7 @@ let focusKeyId='';
  function joinPage(){
   const invitation=joinPreview;if(!invitation)return;
   const body=me?`<div class="invite-confirm"><span class="live-eyebrow">企业加入申请</span><h2>申请加入 ${esc(invitation.organizationName)}</h2><p>以 <b>${esc(me.user.email)}</b> 提交申请。企业管理者批准前，你没有企业预算、模型权限或 API Key。</p>${(invitation.departments||[]).length?`<label class="invite-dept">所在部门（可选）<select data-join-department><option value="">暂不选择，由管理者分配</option>${invitation.departments.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}<div id="live-form-message" role="status"></div>${btn('提交加入申请','request-join','','primary')}</div>`:
-  `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?'请使用老板指定的邮箱。':'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
+  `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?'请使用老板指定的邮箱。':'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}${authMode==='register'?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
   mount(`<section class="invite-layout"><div class="invite-intro"><span class="live-eyebrow">JOIN A TEAM</span><h1>一起，把想法<br>变成下一步。</h1><p><b>${esc(invitation.organizationName)}</b> 邀请你申请加入企业空间。</p><div class="invite-target">申请方式 <strong>任意邮箱 · 逐人审批</strong></div><small>这条链接可分享给多人；提交申请不会自动获得预算或模型权限。</small></div><div class="invite-panel">${body}</div></section>`);
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
@@ -2044,7 +2072,7 @@ let focusKeyId='';
     const status=form.querySelector('[role=status]'),phone=form.elements.phone,password=form.elements.password;
     if(!phone.reportValidity())return;
     if(password&&!password.value){password.focus();throw Error('请填写当前密码。');}
-    if(form.dataset.smsPhone===phone.value&&Date.now()<Number(form.dataset.smsRetryAt))throw Error('请在 60 秒后重新发送。');
+    if(Date.now()<Math.max(Number(form.dataset.smsRetryAt)||0,smsRetryByPhone.get(smsPhoneKey(phone.value))||0))throw Error('请在 60 秒后重新发送。');
     const phoneValue=phone.value;
     const result=await api('/api/auth/sms/send',{phone:phoneValue,purpose,password:password?.value});
     if(password){
@@ -2053,8 +2081,8 @@ let focusKeyId='';
      toggle.setAttribute('aria-pressed','false');toggle.setAttribute('aria-label','显示密码');
     }
     form.dataset.smsPhone=phoneValue;form.dataset.smsChallenge=result.challenge;form.dataset.smsRetryAt=String(Date.now()+result.retryAfter*1000);
+    form.dataset.smsSentPhone=phoneValue;smsRetryByPhone.set(smsPhoneKey(phoneValue),Number(form.dataset.smsRetryAt));refreshSmsCountdown();
     form.elements.code.value='';form.elements.code.focus();
-    b.textContent='重新发送';
     status.innerHTML=note(purpose==='login'?'已受理验证码请求。首次使用请选择「去注册」。':'验证码已发送，有效期 5 分钟。');
    }
    else if(action==='refresh-join-requests'){await route(current);}
@@ -2126,7 +2154,7 @@ let focusKeyId='';
    else if(action==='customer-status'){const u=customers[Number(b.dataset.index)];dialog(u.disabled?'恢复客户账户':'停用客户账户',`<p class="live-small">${esc(u.email)}。停用将撤销该客户所有semifly.ai会话；恢复后需要重新登录。</p>${btn('确认操作','confirm-customer-status',`data-index="${b.dataset.index}"`,'primary')}`);}
    else if(action==='confirm-customer-status'){const u=customers[Number(b.dataset.index)];await api(`/api/staff/customers/${encodeURIComponent(u.id)}/status`,{disabled:!u.disabled});document.querySelector('#config-dialog').close();await route(current);}
    else if(action==='revoke-others'){await api('/api/auth/revoke-other-sessions',{});panelData.sessions=null;panelData['loading:sessions']=false;delete panelData['error:sessions'];await route(current);showToast('其他设备已退出，当前登录保留。');}
-  }catch(err){message=document.querySelector('#live-dialog-message')||host?.querySelector('#live-form-message');if(message)message.innerHTML=note(err.message,true);else showToast(err.message);}finally{b.disabled=false;}
+  }catch(err){message=document.querySelector('#live-dialog-message')||host?.querySelector('#live-form-message');if(message)message.innerHTML=note(err.message,true);else showToast(err.message);}finally{b.disabled=false;if(action==='sms-send')refreshSmsCountdown();}
  });
  document.addEventListener('submit',async e=>{
   // A field named "id" shadows form.id, so read the attribute.
@@ -2180,7 +2208,7 @@ let focusKeyId='';
      panelData['loading:sessions']=false;
      phonePasswordReset=false;
      redrawPasswordSettings();
-     showToast('密码已保存，可以使用手机号和密码登录。');
+     showToast('您的密码已更新，请用新密码登录。');
     }else await route(current);
    }else if(formId==='live-phone-password-login'){
     await api('/api/auth/sms/sign-in-password',values);
@@ -2194,7 +2222,7 @@ let focusKeyId='';
      toggle.textContent='显示';toggle.setAttribute('aria-pressed','false');toggle.setAttribute('aria-label','显示密码');
      const checks=form.querySelector('[data-password-checks]');if(checks)checks.textContent='';
     }
-    if(authMode==='recover'){await api('/api/auth/request-password-reset',{email:values.email,redirectTo:location.origin+'/#reset-password'});message.innerHTML=note('如果该邮箱已注册，会收到重设链接。请同时检查垃圾邮件。');}
+    if(authMode==='recover'){await api('/api/auth/request-password-reset',{email:values.email,redirectTo:location.origin+'/#reset-password'});resetLinkCooldownUntil=Date.now()+60000;message.innerHTML=note('如果该邮箱已注册，会收到重设链接。请同时检查垃圾邮件。60 秒后可再次发送。');}
     else if(emailSignup){await api('/api/auth/sign-up/email',{...values,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+(current.startsWith('join/')?current.replace(/\/apply$/,'')+'/apply':current)});message.innerHTML=verificationHelp(true);}
     else{await api('/api/auth/sign-in/email',{email:values.email,password:values.password});if(current.startsWith('join/')){const next=current.endsWith('/apply')?current:current+'/apply';history.replaceState(null,'',location.pathname+'#'+next);await route(next);}else await route(current);}
    }else if(formId==='live-demo-select'){await api('/api/demo/selections',{model_codes:new FormData(form).getAll('model_codes'),organization_id:demoOrg()});document.querySelector('#config-dialog').close();await demoPage();}
@@ -2291,6 +2319,7 @@ let focusKeyId='';
    if(formId==='live-model-key')personalConnectBusy=false;
    if(formId==='live-paid-key'&&form.isConnected){delete form.dataset.submitting;updatePaidKeyPreview(form);}
    else button.disabled=false;
+   if(formId==='live-auth-form'&&authMode==='recover')refreshResetLinkCooldown();
   }
  });
  document.addEventListener('change',e=>{if(!e.target.matches('[data-usage-period]')||!['month','week','all'].includes(e.target.value))return;personalUsagePeriod=e.target.value;personalUsagePage=0;loadPersonalUsage();});

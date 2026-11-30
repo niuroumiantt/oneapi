@@ -12,3 +12,7 @@ tmp/
 prototypes/*
 !prototypes/skills/
 demo/
+
+# WorkBuddy 本地应用元数据/应用包
+.wbapp_*.genie
+.workbuddy/applications.yaml
