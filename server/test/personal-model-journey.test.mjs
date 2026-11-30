@@ -46,6 +46,20 @@ test('personal and embedded employee workspaces only link to public model profil
  assert.match(entry,/model-background\.js[\s\S]*identity\.js/);
 });
 
+test('available model action is short and capability tags never wrap',()=>{
+ const window={innerWidth:1500,innerHeight:900};
+ const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:()=>'',personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
+ vm.runInContext(readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8'),context);
+ const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
+ assert.match(html,/一键生成<\/button>/);
+ assert.doesNotMatch(html,/一键生成 Key/);
+ assert.match(html,/<div class="mm-tags"><span>图文<\/span><span>编程<\/span><\/div>/);
+ const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
+ assert.match(css,/\.mm-tags\{display:flex;flex-wrap:nowrap;gap:6px\}/);
+ assert.doesNotMatch(css,/\.mm-tags[^{}]*\{[^}]*flex-wrap:wrap/);
+ assert.doesNotMatch(css,/\.mm-available th:nth-child\(2\) \{ width:56px; \}/);
+});
+
 test('public market displays an observed peak price or labels the catalog fallback',async()=>{
  const nodes={'market-detail':{},'model-grid':{}};
  const window={SemiflyModels:catalog};

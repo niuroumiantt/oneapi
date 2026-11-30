@@ -1419,8 +1419,8 @@ td>.live-dot:first-child{margin-right:5px}
 .mm-table tbody tr:last-child td{border-bottom:0}
 .mm-table td:first-child a{font-weight:500;color:var(--ph-ink);white-space:nowrap}
 .mm-table tbody tr:hover{background:#fafbfd}
-.mm-tags{display:flex;gap:6px}
-.mm-tags span{padding:2px 7px;border:1px solid #e8ebf0;border-radius:4px;color:#59677c;font-size:11px;line-height:18px;white-space:nowrap}
+.mm-tags{display:flex;flex-wrap:nowrap;gap:6px}
+.mm-tags span{flex:0 0 auto;padding:2px 7px;border:1px solid #e8ebf0;border-radius:4px;color:#59677c;font-size:11px;line-height:18px;white-space:nowrap}
 .mm-status{color:var(--ph-muted);font-size:12px;white-space:nowrap}
 .mm-status i{display:inline-block;width:5px;height:5px;margin-right:6px;border-radius:50%;background:#37816b;vertical-align:middle}
 .mm-price{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -2198,8 +2198,7 @@ td>.live-dot:first-child{margin-right:5px}
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(2) { width:96px; }
 }
 @media (min-width:1450px) and (max-width:1540px) {
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(2) { width:56px; }
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-tags { flex-wrap:wrap; gap:2px; }
+  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(2) { width:96px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available td:first-child a { overflow-wrap:anywhere; }
 }
 
