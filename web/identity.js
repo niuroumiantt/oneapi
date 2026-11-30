@@ -1569,7 +1569,12 @@ const rechargeAmounts=data=>{
    rechargeEstimateMessage(container,message);
   };
   if(cash<500||cash>5000000){showUnavailable('输入 ¥5–¥50,000 的实付金额后查看换算。');return;}
-  if(rechargeEstimate){rechargeEstimate={...rechargeEstimate,amount_fen:cash,face_fen:cash,appliedPromo:null};drawRechargeEstimate(container);}
+  if(rechargeEstimate){
+   const snapshot=rechargeEstimate.discount_snapshot,percent=Number(snapshot?.percent);
+   const knownDiscount=snapshot?.vip_default||snapshot?.promo_code||snapshot?.task_code;
+   const face=knownDiscount&&percent>0&&percent<100?Math.floor(cash*100/percent):cash;
+   rechargeEstimate={...rechargeEstimate,amount_fen:cash,face_fen:face,appliedPromo:null};drawRechargeEstimate(container);
+  }
   container.setAttribute('aria-busy','true');
   rechargeEstimateMessage(container,container.querySelector('.pb-estimate-models').hidden?'正在换算…':'');
   rechargeEstimateTimer=setTimeout(async()=>{

@@ -29,6 +29,9 @@ test('VIP identity applies a default discount and the cash progress bar hides gi
  assert.match(pack,/vip_default:true/);
  assert.match(pack,/status IN \('confirmed','active'\)/);
  assert.match(source,/VIP 身份已自动享受专属折扣/);
+ const estimate=source.slice(source.indexOf(' function refreshRechargeEstimate('),source.indexOf(' function personalRechargeCompact('));
+ assert.match(estimate,/Math\.floor\(cash\*100\/percent\)/);
+ assert.doesNotMatch(estimate,/face_fen:cash,appliedPromo:null/);
  assert.match(source,/const isGiftRecharge=/);
  const breakdown=source.slice(source.indexOf('const rechargeAmounts='),source.indexOf('const rechargeBreakdown='));
  assert.match(breakdown,/if\(!isGiftRecharge\(data\)\)return \[\['实付'/);
