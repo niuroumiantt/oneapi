@@ -9,5 +9,6 @@ coverage/
 output/
 outputs/
 tmp/
-prototypes/
+prototypes/*
+!prototypes/skills/
 demo/
