@@ -37,6 +37,11 @@ test('VIP identity applies a default discount and the cash progress bar hides gi
  assert.match(breakdown,/if\(!isGiftRecharge\(data\)\)return \[\['实付'/);
  assert.doesNotMatch(breakdown,/到账额度/);
 });
+test('timed model period selector spans the full card so the model name never wraps vertically',()=>{
+ const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
+ assert.match(css,/\.personal-billing \.pb-estimate-model \.pb-estimate-period \{ grid-column:1\/-1;min-width:0; \}/);
+ assert.match(css,/\.personal-billing \.pb-estimate-model h3 \{ margin:0;text-align:left;font-size:14px;min-width:0; \}/);
+});
 test('paid recharge resumes the selected model or universal Key instead of losing the model journey',()=>{
  const code=source.slice(source.indexOf(' function personalRechargeCompact('),source.indexOf(' async function personalBillingPage('));
  for(const [intent,target] of [[{scope:'personal',id:'deepseek-flash'},'#personal/connect/deepseek-flash'],[{scope:'personal',id:'all'},'#personal/connect/all'],[null,'#personal/keys']]){

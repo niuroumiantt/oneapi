@@ -2450,9 +2450,10 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
  html[data-site-theme] .pc-stage:has(#pb-recharge-estimate) { padding:10px 24px; }
  .personal-billing:has(#pb-recharge-estimate) { padding:0; }
  .personal-billing .pb-estimate-model { display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-content:start;align-items:center; }
- .personal-billing .pb-estimate-model h3 { margin:0;text-align:right;font-size:14px; }
+ .personal-billing .pb-estimate-model h3 { margin:0;text-align:left;font-size:14px;min-width:0; }
  .pb-model-brand { margin:0; }
  .pb-model-brand img { width:125px; }
+ .personal-billing .pb-estimate-model .pb-estimate-period { grid-column:1/-1;min-width:0; }
  .personal-billing .pb-model-quota,.personal-billing .pb-estimate-rates { grid-column:1/-1; }
  .personal-billing .pb-model-quota { margin-top:8px; }
  html[data-site-theme] .personal-billing .pb-estimate-rates :is(th,td) { padding:5px 6px; }
