@@ -29,8 +29,11 @@ export async function readCreditScopes(pool,accountId){
    sum(greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen))::text paid_fen,
    sum(CASE WHEN gift_expires_at IS NULL OR gift_expires_at>=now()
     THEN greatest(0,remaining_fen-greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen)) ELSE 0 END)::text gift_fen,
+   sum(CASE WHEN o.discount_snapshot->>'gift_code'='true' AND (gift_expires_at IS NULL OR gift_expires_at>=now())
+    THEN greatest(0,remaining_fen-greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen)) ELSE 0 END)::text gift_code_fen,
    min(gift_expires_at) FILTER (WHERE gift_expires_at>=now() AND remaining_fen>greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen)) AS next_gift_expires_at
-   FROM credit_packs WHERE account_id=$1 AND refund_id IS NULL
+   FROM credit_packs p LEFT JOIN payment_orders o ON p.source_kind='payment' AND o.id=p.source_id
+   WHERE p.account_id=$1 AND p.refund_id IS NULL
    GROUP BY model_id ORDER BY model_id NULLS FIRST`,[accountId])).rows.map(row=>({...row,name:row.model_id?modelPackName(row.model_id):'通用额度'}));
 }
 
@@ -64,7 +67,7 @@ export function billingRoutes(app,pool,requireCustomer,cfg,payments){
    pool.query('SELECT id,kind,amount_fen,balance_after_fen,reference_id,created_at FROM billing_ledger WHERE account_id=$1 ORDER BY id DESC LIMIT 50',[account.id]),
    pool.query("SELECT COALESCE(SUM(amount_fen),0) AS total_recharged_fen FROM billing_ledger WHERE account_id=$1 AND kind='recharge'",[account.id])
   ]):[{rows:[]},{rows:[{total_recharged_fen:0}]}];
-  const packs=account?(await pool.query(`SELECT p.*,o.provider AS payment_provider,o.paid_at,
+  const packs=account?(await pool.query(`SELECT p.*,o.provider AS payment_provider,o.paid_at,o.discount_snapshot->>'gift_code' AS gift_code,
    r.status AS refund_request_status,r.created_at AS refund_request_at,
    coalesce(f.status,failed.status) AS refund_status,
    coalesce(f.amount_fen,failed.amount_fen)::text AS refund_amount_fen,
@@ -85,7 +88,7 @@ export function billingRoutes(app,pool,requireCustomer,cfg,payments){
   // Aggregate red/green for one dashboard progress bar. Red = remaining paid cash (refundable),
   // green = remaining gift. Spent = paid cash already consumed. Only active packs count.
   // Gift expires 180 days after recharge (per-pack); expired gift vanishes, paid cash stays.
-  let redFen=0n,greenFen=0n,spentRedFen=0n,paidFen=0n,faceFen=0n,expiredGiftFen=0n,refundableFen=0n,restrictedFen=0n;
+  let redFen=0n,greenFen=0n,spentRedFen=0n,paidFen=0n,faceFen=0n,expiredGiftFen=0n,refundableFen=0n,restrictedFen=0n,giftCodeFen=0n;
   const now=Date.now();
   for(const p of packs){
    const q=await refundQuote(pool,p.id);
@@ -96,6 +99,7 @@ export function billingRoutes(app,pool,requireCustomer,cfg,payments){
    if(!p.refund_id){
     const red=BigInt(q.red_fen),green=giftExpired?0n:BigInt(q.bonus_fen);
     redFen+=red;greenFen+=green;paidFen+=BigInt(p.cash_fen);faceFen+=BigInt(p.face_fen);
+    if(p.gift_code==='true'||p.gift_code===true)giftCodeFen+=green;
     spentRedFen+=BigInt(p.consumed_cash_fen);
     restrictedFen+=BigInt(q.non_refundable_fen);if(!q.blocked&&!p.refund_request_status)refundableFen+=BigInt(q.refundable_fen);
     if(giftExpired)expiredGiftFen+=BigInt(q.bonus_fen);
@@ -105,7 +109,7 @@ export function billingRoutes(app,pool,requireCustomer,cfg,payments){
    face_fen:String(faceFen),paid_fen:String(paidFen),
    red_fen:String(redFen),green_fen:String(greenFen),spent_red_fen:String(spentRedFen),
    remaining_fen:String(redFen+greenFen),refundable_fen:String(refundableFen),non_refundable_fen:String(restrictedFen),
-   gift_fen:String(faceFen-paidFen),expired_gift_fen:String(expiredGiftFen),
+   gift_fen:String(faceFen-paidFen),gift_code_fen:String(giftCodeFen),expired_gift_fen:String(expiredGiftFen),
    // Historical maximum list total: the dashed outline the bar draws around.
    // It never shrinks while any pack is active; a new recharge grows it.
    max_face_fen:String(faceFen)

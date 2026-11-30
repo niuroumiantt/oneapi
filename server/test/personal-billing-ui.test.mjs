@@ -24,6 +24,16 @@ test('personal key quota edits use increase/decrease amounts and call details of
  assert.match(credit,/最多可增加 ¥\$\{remaining\.toFixed\(2\)\}/);
  assert.match(credit,/最多可减少 ¥\$\{Math\.max\(0,current-used\)\.toFixed\(2\)\}/);
 });
+test('VIP identity applies a default discount and the cash progress bar hides gifts until a gift code is used',()=>{
+ const pack=readFileSync(new URL('../../server/src/pack-ledger.mjs',import.meta.url),'utf8');
+ assert.match(pack,/vip_default:true/);
+ assert.match(pack,/status IN \('confirmed','active'\)/);
+ assert.match(source,/VIP 身份已自动享受专属折扣/);
+ assert.match(source,/const isGiftRecharge=/);
+ const breakdown=source.slice(source.indexOf('const rechargeAmounts='),source.indexOf('const rechargeBreakdown='));
+ assert.match(breakdown,/if\(!isGiftRecharge\(data\)\)return \[\['实付'/);
+ assert.doesNotMatch(breakdown,/到账额度/);
+});
 test('paid recharge resumes the selected model or universal Key instead of losing the model journey',()=>{
  const code=source.slice(source.indexOf(' function personalRechargeCompact('),source.indexOf(' async function personalBillingPage('));
  for(const [intent,target] of [[{scope:'personal',id:'deepseek-flash'},'#personal/connect/deepseek-flash'],[{scope:'personal',id:'all'},'#personal/connect/all'],[null,'#personal/keys']]){

@@ -10,7 +10,7 @@ const drawSource=source.slice(source.indexOf('  let personalPage='),source.index
 function harness(status='active',options={}){
  const nodes=new Map();const node=key=>{if(!nodes.has(key))nodes.set(key,{innerHTML:'',textContent:'',dataset:{}});return nodes.get(key);};
  const data={partner:status?{status,legal_name:'测试伙伴',public_code:'VIP12345',bank_verified:true,bank_last4:'1234'}:null,totals:{available_fen:3200},codes:[],contracts:[],payouts:[],...options.data};
- const ctx=vm.createContext({data,base:"/api/cw",staff:false,params:new URLSearchParams('personal=1'),tab:'overview',innerWidth:1280,innerHeight:515,offset:0,viewVersion:1,location:{origin:'https://example.test'},window:{parent:null,SiteHeader:{profileRow}},parent:{postMessage(){}},document:{documentElement:{classList:{add(){}}},querySelector(){return null;}},$:node,esc:v=>String(v??''),money:v=>'¥'+(Number(v||0)/100).toFixed(2),when:v=>v||'—',labels:{requested:'待审核',paid:'已支付'},hasCurrentContract:cs=>cs.some(c=>Date.parse(c.expires_at)>Date.now()),hasPromotionTrial:()=>false,table:(h,r)=>`<table>${h.join('|')}${r}</table>`,form:(a,h,l)=>`<form>${h}${l}</form>`,field:()=>'',discount:()=>'',promotionStatus:()=> '已生效',payLink:code=>'/?cw='+code,employeeInviteCode:'',referrer:'',api:options.api||(async()=>({events:[],has_more:false}))});
+ const ctx=vm.createContext({data,base:"/api/cw",staff:false,params:new URLSearchParams('personal=1'),tab:'overview',innerWidth:1280,innerHeight:515,offset:0,viewVersion:1,location:{origin:'https://example.test'},window:{parent:null,SiteHeader:{profileRow}},parent:{postMessage(){}},document:{documentElement:{classList:{add(){}}},querySelector(){return null;},createElement:()=>({innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null})},$:node,esc:v=>String(v??''),money:v=>'¥'+(Number(v||0)/100).toFixed(2),when:v=>v||'—',labels:{requested:'待审核',paid:'已支付'},hasCurrentContract:cs=>cs.some(c=>Date.parse(c.expires_at)>Date.now()),hasPromotionTrial:()=>false,applicationProgress:()=>'<div class="cw-progress"></div>',table:(h,r)=>`<table>${h.join('|')}${r}</table>`,form:(a,h,l)=>`<form>${h}${l}</form>`,field:()=>'',discount:()=>'',promotionStatus:()=> '已生效',payLink:code=>'/?cw='+code,employeeInviteCode:'',referrer:'',api:options.api||(async()=>({events:[],has_more:false}))});
  vm.runInContext(drawSource,ctx);
  return {ctx,nodes,data,async draw(tab){ctx.tab=tab;await vm.runInContext("drawPersonalVIP($('#cw-content'),viewVersion)",ctx);return node('#cw-content').innerHTML;}};
 }
@@ -38,7 +38,7 @@ const labelSource=identity.slice(identity.indexOf(' let personalVipState='),iden
 test('VIP status messages must come from the current same-origin VIP frame',()=>{
  let listener;const frame={contentWindow:{}};const label={textContent:''};const ctx=vm.createContext({me:{user:{id:'u1'}},host:{querySelector:s=>s.startsWith('iframe')?frame:label},location:{origin:'https://example.test'},window:{addEventListener:(_,fn)=>listener=fn}});vm.runInContext(labelSource,ctx);
  const event={origin:'https://other.test',source:frame.contentWindow,data:{type:'personal-vip-status',status:'active'}};listener(event);assert.equal(label.textContent,'');listener({...event,origin:'https://example.test',source:{}});assert.equal(label.textContent,'');listener({...event,origin:'https://example.test'});assert.equal(label.textContent,'VIP 工作台');
- listener({...event,origin:'https://example.test',data:{type:'personal-vip-status',status:'confirmed'}});assert.equal(label.textContent,'VIP 申请进度');ctx.me={user:{id:'u2'}};assert.equal(vm.runInContext('personalVipLabel()',ctx),'去申请 VIP');
+ listener({...event,origin:'https://example.test',data:{type:'personal-vip-status',status:'confirmed'}});assert.equal(label.textContent,'VIP 工作台');ctx.me={user:{id:'u2'}};assert.equal(vm.runInContext('personalVipLabel()',ctx),'去申请 VIP');
 });
 
 test('overview separates personal usage and states new model cash commission clearly',()=>{
@@ -68,6 +68,21 @@ test('promotion list uses scoped totals, hides self codes and keeps three indepe
 test('creation receipt separates the management name from the customer payment code',async()=>{
  const h=harness();vm.runInContext("createdCode={id:'new',name:'我家大哥',code:'ABCDEFGH',customer_price_percent:65}",h.ctx);
  const html=await h.draw('code-created');assert.match(html,/我家大哥/);assert.match(html,/ABCDEFGH/);assert.match(html,/data-created-confirm/);assert.match(html,/付款前/);assert.match(html,/每月 1 日/);
+});
+
+test('VIP overview is a dense dashboard with ten codes and net paid after refunds',async()=>{
+ const codes=Array.from({length:12},(_,i)=>({id:'code'+i,code:'CODE'+i,name:'促销码'+i,customer_price_percent:50,used_fen:'1000',unlocked_fen:'100',net_paid_fen:String(10000-i*100),refunded_fen:'0'}));
+ const h=harness('active',{data:{activity:{promotion:{paid_fen:'120000',refunded_fen:'30000',net_paid_fen:'90000',used_fen:'20000',commission_fen:'2000'}},codes}});
+ const html=await h.draw('overview');
+ assert.match(html,/cv-dashboard/);assert.match(html,/Rev · 客户净实付/);assert.match(html,/¥900.00/);
+ assert.equal((html.match(/data-code-detail=/g)||[]).length,10);assert.match(html,/cv-dashboard-scroll/);
+});
+test('single code detail shows the payer, token usage and funding source',async()=>{
+ const h=harness('active');
+ const detail={code:{name:'活动码',code:'ABCDEFGH'},totals:{net_paid_fen:'7000',paid_fen:'10000',refunded_fen:'3000',used_fen:'2000',unlocked_fen:'700',expected_fen:'800'},payments:[{paid_at:'2026-11-30T10:00:00Z',name:'张三',email:'client@example.test',image:'',amount_fen:'10000',refunded_fen:'3000',net_fen:'7000'}],usage:[{created_at:'2026-11-30T11:00:00Z',model_id:'deepseek-flash',input_tokens:'1200',output_tokens:'340',funding_label:'ABCDEFGH',face_fen:'2000',cash_fen:'1000'}]};
+ vm.runInContext('activeCodeDetail='+JSON.stringify(detail),h.ctx);
+ const html=await h.draw('code-detail');
+ assert.match(html,/客户净实付.*¥70.00/);assert.match(html,/张三|client@example.test/);assert.match(html,/1,200 \/ 340/);assert.match(html,/ABCDEFGH/);assert.match(html,/¥70.00/);
 });
 
 test('common customer entry uses the verified VIP flag and keeps company identities outside the public workspace',()=>{

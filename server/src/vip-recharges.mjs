@@ -75,7 +75,7 @@ export async function queueVipRechargeNotice(db, { cfg, mail, order }) {
     `商户订单号：${order.out_trade_no}`,
     `订单类型：${lead.vip_payment ? 'VIP 付款码' : '普通充值'}`,
     `支付渠道：${order.provider === 'wechat_native' ? '微信支付' : '支付宝'}`,
-    `实付：${money(order.amount_fen)}，赠送额度：${money(Number(order.face_fen) - Number(order.amount_fen))}，到账额度：${money(order.face_fen)}`,
+    `实付：${money(order.amount_fen)}${order.discount_snapshot?.gift_code===true||order.discount_snapshot?.promo_kind==='gift'?`，赠送额度：${money(Number(order.face_fen) - Number(order.amount_fen))}`:''}`,
     `入账时间（北京时间）：${paidAt}`,
     `客户档案：${url.href}`,
   ];

@@ -27,5 +27,7 @@ export async function vipMetrics(db, partnerId, userId) {
  ]);
  const keys=['paid_fen','used_fen','used_quota_fen','refunded_fen','commission_fen'];
  const promotion=Object.fromEntries(keys.map(key=>[key,codes.rows.reduce((n,c)=>n+BigInt(c[key]),0n).toString()]));
+ promotion.net_paid_fen=(BigInt(promotion.paid_fen)-BigInt(promotion.refunded_fen)).toString();
+ for(const code of codes.rows)code.net_paid_fen=(BigInt(code.paid_fen)-BigInt(code.refunded_fen)).toString();
  return {personal:own.rows[0],promotion,codes:codes.rows};
 }

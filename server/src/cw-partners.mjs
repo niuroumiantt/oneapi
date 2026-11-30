@@ -292,11 +292,15 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     FROM cw_codes k LEFT JOIN earnings e ON e.code_id=k.id LEFT JOIN ready a ON a.code_id=k.id
       LEFT JOIN reserved r ON r.code_id=k.id LEFT JOIN refunds f ON f.code_id=k.id LEFT JOIN monthly m ON m.code_id=k.id
     WHERE k.partner_id=$1 ORDER BY k.is_self_code DESC,k.created_at`, [p.id])).rows;
-    for (const code of codes) if (code.model_id) code.model_name = modelPackName(code.model_id);
+    for (const code of codes) {
+      if (code.model_id) code.model_name = modelPackName(code.model_id);
+      code.net_paid_fen = (BigInt(code.paid_fen) - BigInt(code.refunded_fen)).toString();
+    }
     const totals = Object.fromEntries(
       ['paid_fen','used_fen','expected_fen','unlocked_fen','available_fen','payout_pending_fen','paid_out_fen','refunded_fen']
         .map(key => [key, codes.reduce((sum, code) => sum + BigInt(code[key]), 0n).toString()]),
     );
+    totals.net_paid_fen = (BigInt(totals.paid_fen) - BigInt(totals.refunded_fen)).toString();
     const contracts = (
       await pool.query(
         'SELECT template_version,document_sha256,expires_at,verified_at FROM cw_contracts WHERE partner_id=$1 ORDER BY verified_at DESC',
@@ -367,6 +371,48 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       )
     ).rows;
     res.json({ events: rows.slice(0, 50), has_more: rows.length > 50 });
+  });
+  // A single promo code: who paid, what was really kept after refunds, and how the credit was used.
+  app.get('/api/cw/codes/:code/detail', requireCustomer, enabled, async (req, res) => {
+    const p = await partner(pool, req.customer.id), codeId = id(req.params.code);
+    const summary = (await pool.query(`SELECT k.*,coalesce(c.expected_fen,0)::text expected_fen,
+      coalesce(c.unlocked_fen,0)::text unlocked_fen,coalesce(c.used_cash_fen,0)::text used_fen,
+      coalesce(pay.paid_fen,0)::text paid_fen,coalesce(pay.refunded_fen,0)::text refunded_fen
+      FROM cw_codes k
+      LEFT JOIN (SELECT code_id,sum(used_cash_fen) used_fen,sum(expected_fen) expected_fen,
+        sum(unlocked_fen) unlocked_fen FROM cw_commissions WHERE code_id=$1 GROUP BY code_id) c ON c.code_id=k.id
+      LEFT JOIN (SELECT o.discount_snapshot->'cw'->>'code_id' AS code_id,sum(o.amount_fen) paid_fen,
+        sum(coalesce(r.refund_fen,0)) refunded_fen FROM payment_orders o
+        LEFT JOIN LATERAL (SELECT sum(coalesce(x.gross_fen,x.amount_fen)) refund_fen FROM payment_refunds x
+          WHERE x.order_id=o.id AND x.status='succeeded') r ON true
+        WHERE o.status='paid' AND o.discount_snapshot->'cw'->>'code_id' IS NOT NULL GROUP BY 1) pay ON pay.code_id=k.id::text
+      WHERE k.id=$1 AND k.partner_id=$2`,[codeId,p.id])).rows[0];
+    if (!summary) throw new HttpError(404, '促销码不存在或不属于当前 VIP');
+    const payments = (await pool.query(`SELECT o.amount_fen::text,o.refunded_fen::text,
+      (o.amount_fen-o.refunded_fen)::text AS net_fen,o.paid_at,u.name,u.email,
+      coalesce(to_jsonb(u)->>'image','') AS image
+      FROM payment_orders o JOIN billing_accounts a ON a.id=o.account_id
+      LEFT JOIN "user" u ON u.id=o.created_by
+      WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
+      ORDER BY o.paid_at DESC,o.id DESC LIMIT 50`,[codeId])).rows;
+    const usage = (await pool.query(`SELECT c.created_at,c.model_id,c.input_tokens::text,c.output_tokens::text,
+      cc.face_fen::text,cc.cash_fen::text,coalesce(funding.label,'官价') AS funding_label,
+      o.out_trade_no
+      FROM payment_orders o JOIN credit_packs pk ON pk.source_kind='payment' AND pk.source_id=o.id
+      JOIN credit_consumptions cc ON cc.pack_id=pk.id JOIN customer_calls c ON c.id=cc.call_id
+      LEFT JOIN LATERAL (SELECT string_agg(DISTINCT CASE
+        WHEN o.discount_snapshot->>'vip_default'='true' THEN 'VIP 折扣'
+        WHEN nullif(o.discount_snapshot->>'task_code','') IS NOT NULL THEN 'VIP 折扣码'
+        WHEN nullif(o.discount_snapshot->>'promo_code','') IS NOT NULL THEN upper(o.discount_snapshot->>'promo_code')
+        ELSE '官价' END,'、') AS label) funding ON true
+      WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
+      ORDER BY c.created_at DESC,c.id DESC LIMIT 100`,[codeId])).rows;
+    res.set('Cache-Control','no-store').json({
+      code:summary,
+      totals:{...summary,net_paid_fen:(BigInt(summary.paid_fen)-BigInt(summary.refunded_fen)).toString()},
+      payments,
+      usage,
+    });
   });
   const saleModels = cfg.customerPaid?.enabled ? cfg.customerPaid.models : [];
   app.post('/api/cw/codes', requireCustomer, enabled, async (req, res) => {
