@@ -21,9 +21,9 @@ test('phone accounts do not show synthetic emails or unsupported phone replaceme
  assert.doesNotMatch(render({user:{phoneOnly:true},password:false}),/data-settings-view="password"/);
  assert.match(render({panel:{smsBinding:null,'error:smsBinding':'network'}}),/data-kind="smsBinding"/);
 });
-test('device pagination keeps every session reachable and does not emit raw user agent strings',()=>{
+test('device list keeps every session reachable and does not emit raw user agent strings',()=>{
  const sessions=Array.from({length:7},(_,i)=>({userAgent:'<script>secret</script> Chrome/140 Macintosh',createdAt:new Date(2026,10,i+1).toISOString()}));
  const first=render({view:'devices',panel:{sessions}}),last=render({view:'devices',page:99,panel:{sessions}});
- assert.equal((first.match(/<li>/g)||[]).length,3);assert.equal((last.match(/<li>/g)||[]).length,1);assert.match(last,/3 \/ 3/);assert.doesNotMatch(first,/secret|<script>/);assert.match(first,/Chrome · macOS/);
+ assert.equal((first.match(/<li>/g)||[]).length,7);assert.equal((last.match(/<li>/g)||[]).length,7);assert.doesNotMatch(first,/secret|<script>|\d+ \/ \d+/);assert.match(first,/Chrome · macOS/);
  assert.match(render({view:'devices',panel:{sessions:null,'error:sessions':'network'}}),/data-kind="sessions"/);
 });

@@ -56,7 +56,7 @@ export function personalUsageRoutes(app,pool,requireCustomer){
 }
 
 export async function readPersonalCalls(pool,owner,{period='month',page='0',size='3'}={},{allocated=false}={}){
- if(!['month','week','all'].includes(period)||!/^\d{1,6}$/.test(String(page))||!['2','3'].includes(String(size)))throw new HttpError(400,'调用明细的时间范围或分页无效');
+ if(!['month','week','all'].includes(period)||!/^\d{1,6}$/.test(String(page))||!['2','3','20','50','100'].includes(String(size)))throw new HttpError(400,'调用明细的时间范围或分页无效');
  const offset=Number(page)*Number(size),limit=Number(size);
  const result=await pool.query(`WITH bounds AS (
   SELECT CASE $2::text WHEN 'month' THEN date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'

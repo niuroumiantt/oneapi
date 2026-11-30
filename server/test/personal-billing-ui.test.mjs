@@ -13,6 +13,17 @@ test('personal billing detail navigation never reuses global data-view routing',
  const section=source.slice(source.indexOf(' async function personalBillingPage('),source.indexOf(' async function billingPage('));
  assert.doesNotMatch(section,/data-view=/);assert.match(section,/data-billing-view="invoice-history"/);assert.match(section,/const billingRecordCache=\{\}/);
 });
+test('personal key quota edits use increase/decrease amounts and call details offer 20/50/100 rows',()=>{
+ assert.match(source,/name="delta_yuan"/);
+ assert.match(source,/最多可增加/);
+ assert.match(source,/最多可减少/);
+ assert.match(source,/\{delta_yuan:values\.delta_yuan\}/);
+ assert.match(source,/\[20,50,100\]\.map\(size=>`<option value="\$\{size\}"/);
+ const credit=readFileSync(new URL('../../server/src/customer-credit.mjs',import.meta.url),'utf8');
+ assert.match(credit,/b\.delta_yuan/);
+ assert.match(credit,/最多可增加 ¥\$\{remaining\.toFixed\(2\)\}/);
+ assert.match(credit,/最多可减少 ¥\$\{Math\.max\(0,current-used\)\.toFixed\(2\)\}/);
+});
 test('paid recharge resumes the selected model or universal Key instead of losing the model journey',()=>{
  const code=source.slice(source.indexOf(' function personalRechargeCompact('),source.indexOf(' async function personalBillingPage('));
  for(const [intent,target] of [[{scope:'personal',id:'deepseek-flash'},'#personal/connect/deepseek-flash'],[{scope:'personal',id:'all'},'#personal/connect/all'],[null,'#personal/keys']]){

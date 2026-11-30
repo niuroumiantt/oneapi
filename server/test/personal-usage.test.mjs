@@ -58,5 +58,7 @@ test('SQL usage covers full history, cash across packs, time ranges and account 
 
 test('call detail rejects invalid pagination before executing SQL',async()=>{
  const db={query:()=>{throw Error('must not query');}};
- for(const options of [{period:'bad'},{size:'100'},{page:'-1'},{page:'1;DROP'}])await assert.rejects(readPersonalCalls(db,'owner',options),/分页无效/);
+ for(const options of [{period:'bad'},{size:'101'},{size:'200'},{page:'-1'},{page:'1;DROP'}])await assert.rejects(readPersonalCalls(db,'owner',options),/分页无效/);
+ const fake={query:async()=>({rows:[]})};
+ for(const size of ['20','50','100']){const result=await readPersonalCalls(fake,'owner',{period:'all',page:'0',size});assert.equal(result.items.length,0);assert.equal(result.has_more,false);}
 });

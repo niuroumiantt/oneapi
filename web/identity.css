@@ -1704,6 +1704,8 @@ td>.live-dot:first-child{margin-right:5px}
 .pu-pages{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:12px;color:var(--ph-muted)}
 .pu-pages button{display:flex;align-items:center;justify-content:center;min-height:28px;width:28px;background:transparent;border:1px solid var(--ph-line);border-radius:4px;cursor:pointer;color:var(--ph-ink)}
 .pu-pages button:disabled{opacity:.4;cursor:default}
+.pu-pages label{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
+.pu-pages select{min-height:28px;padding:2px 6px;border:1px solid var(--ph-line);border-radius:4px;background:transparent;color:var(--ph-ink);font:inherit}
 .pu-empty{padding:48px 0;color:var(--ph-muted);font-size:13px}.pu-empty h2{font-size:16px;color:var(--ph-ink);margin:0 0 8px}.pu-empty p{margin:0 0 16px}
 .pu-empty a,.pu-empty button{display:inline-flex;align-items:center;gap:6px;color:var(--ph-ink);min-height:32px;background:none;border:0;padding:0;font-size:13px;cursor:pointer}
 @media(max-height:760px){

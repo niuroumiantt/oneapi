@@ -16,7 +16,7 @@ test('company adapter maps only own endpoints and keeps shared quota separate fr
 });
 test('same personal key template renders company mode without payment flows',()=>{
  const {context:c}=context(),paidCredit=c.normalize(data);
- const html=vm.runInNewContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',{employeeApi:c,paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n)});
+ const html=vm.runInNewContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',{employeeApi:c,paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n),cleanYuan:n=>String(n??'')});
  assert.match(html,/class="personal-api api-key-manager"/);assert.match(html,/所有 Key 共用公司额度/);assert.match(html,/共用公司额度/);assert.match(html,/data-live="paid-limit"/);assert.doesNotMatch(html,/充值|购买|支付|退款|billing\/personal/);
 });
 test('shared overview uses company balance and preserves personal purchase affordance outside employee mode',()=>{

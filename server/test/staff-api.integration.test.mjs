@@ -54,7 +54,8 @@ test('staff API uses only preassigned company allowance and own keys',{skip:!url
   const all=await call('/api/staff/self-api/usage?period=all');assert.equal(all.data.totals.calls,'41');assert.equal(all.data.totals.cash_fen,'150');
   const other=await call('/api/staff/self-api/usage?period=all',null,b);assert.equal(other.data.totals.cash_fen,'900');
   const detail=await call('/api/staff/self-api/usage/calls?period=all&size=3&page=0');assert.equal(detail.status,200,JSON.stringify(detail.data));assert.equal(detail.data.items.length,3);assert.equal(detail.data.has_more,true);assert.equal(detail.data.items[0].cash_fen,'1');
-  assert.equal((await call('/api/staff/self-api/usage/calls?size=100')).status,400);
+  const large=await call('/api/staff/self-api/usage/calls?period=all&size=100');assert.equal(large.status,200,JSON.stringify(large.data));assert.equal(large.data.items.length,40);assert.equal(large.data.has_more,false);
+  assert.equal((await call('/api/staff/self-api/usage/calls?size=200')).status,400);
   await pool.query('UPDATE employee_api_keys SET revoked_at=now() WHERE id=$1',[another.data.key.id]);
   assert.equal((await call('/api/staff/self-api/usage?period=all',null,b)).data.totals.calls,'1');
   await pool.query('DELETE FROM employee_calls WHERE owner_id=ANY($1::text[])',[[a,b]]);
