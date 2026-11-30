@@ -916,7 +916,7 @@ let focusKeyId='';
  function redrawPasswordSettings(){
   if(panelOrg&&lastOrg)organizationV2(lastOrg);else securityPage();
  }
- let personalSettingsView='overview',personalSettingsPage=0;
+ let personalSettingsView='overview';
  function personalDeviceName(agent=''){
   const browser=/Edg\//.test(agent)?'Edge':/Firefox\//.test(agent)?'Firefox':/Chrome\//.test(agent)?'Chrome':/Safari\//.test(agent)?'Safari':'浏览器';
   const system=/Android/.test(agent)?'Android':/iPhone|iPad/.test(agent)?'iOS':/Macintosh|Mac OS/.test(agent)?'macOS':/Windows/.test(agent)?'Windows':/Linux/.test(agent)?'Linux':'';
@@ -2061,8 +2061,7 @@ let focusKeyId='';
     redrawPasswordSettings();
     host.querySelector('#live-phone-password-settings input,#live-password-form input')?.focus();
    }
-   else if(action==='settings-view'){personalSettingsView=['password','phone','devices'].includes(b.dataset.settingsView)?b.dataset.settingsView:'overview';personalSettingsPage=0;securityPage();}
-   else if(action==='settings-page'){personalSettingsPage=Math.max(0,Number(b.dataset.page)||0);securityPage();}
+   else if(action==='settings-view'){personalSettingsView=['password','phone','devices'].includes(b.dataset.settingsView)?b.dataset.settingsView:'overview';securityPage();}
    else if(action==='settings-retry'){const kind=b.dataset.kind;if(['sessions','smsBinding'].includes(kind)){panelData[kind]=null;panelData['loading:'+kind]=false;delete panelData['error:'+kind];securityPage();}}
    else if(action==='sms-bind'){
     form('绑定短信登录手机号',smsFields(true),'live-sms-bind','验证并绑定');
