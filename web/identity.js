@@ -617,15 +617,19 @@ function personalHomeContent(){
       ${base?`<div class="ph-endpoint"><span>API 地址</span><code>${esc(base)}</code><button type="button" class="ph-copy" data-live="copy-text" data-text="${esc(base)}" aria-label="复制 API 地址">${ico('copy')}<span>复制</span></button></div><div class="ph-key-row"><span>${keys.length?`${keys.length} 枚有效密钥`:'创建密钥，开始第一次调用'}</span>${tab('keys',keys.length?'管理密钥':'创建密钥')}</div>`:`<p class="ph-unavailable">公司尚未分配 API 额度，请联系老板开通。</p>`}
     </section>
   </section>`;
-  return `<section class="personal-home" data-compact-section="${personalCompactViews.home}" aria-labelledby="ph-title">
+  return `<section class="personal-home pd-overview-home" data-compact-section="${personalCompactViews.home}" aria-labelledby="ph-title">
     <h1 id="ph-title">工作台概览</h1>
     ${compactSections('home',[['trends','每日用量'],['activity','使用状态']])}
     <div class="pd-overview">
       <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>数据刷新 <b>${new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</b></span><span>所有模型共用 <b>同一额度池</b></span></div>
-      ${overviewBalanceBlock(available)}
-      ${overviewQuickCards(available)}
-      ${overviewRecentCalls()}
-      ${overviewModelPicker(available)}
+      <div class="pd-top-grid">
+        ${overviewBalanceBlock(available)}
+        ${overviewQuickCards(available)}
+      </div>
+      <div class="pd-mid-grid">
+        ${overviewRecentCalls()}
+        ${overviewModelPicker(available)}
+      </div>
       <div class="pd-overview-actions"><a class="ph-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}生成 API 密钥</a><a class="ph-link" href="#billing/personal">充值 / 账单 ${ico('arrow-right')}</a></div>
     </div>
   </section>`;

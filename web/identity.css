@@ -2238,7 +2238,10 @@ td>.live-dot:first-child{margin-right:5px}
 }
 
 /* Personal control-plane overview: balance, keys, recent calls and model multipliers. */
+.personal-home.pd-overview-home{width:100%;max-width:1440px}
 .personal-home .pd-overview{display:grid;gap:14px;color:var(--personal-ink);font-variant-numeric:tabular-nums}
+.personal-home .pd-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:14px;align-items:stretch}
+.personal-home .pd-mid-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
 .personal-home .pd-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:9px 14px;border:1px solid var(--personal-line);border-radius:6px;background:var(--personal-rail);font-size:12px;color:var(--personal-muted)}
 .personal-home .pd-strip b{color:var(--personal-ink);font-weight:600}
 .personal-home .pd-live{display:inline-flex;align-items:center;gap:6px;color:var(--personal-ink)}
@@ -2272,7 +2275,8 @@ td>.live-dot:first-child{margin-right:5px}
 .personal-home .pd-model-out small{display:block;color:var(--personal-muted);font-size:11px}
 .personal-home .pd-model-out b{display:block;margin-top:5px;font-size:19px}
 .personal-home .pd-overview-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-@media(max-width:900px){.personal-home .pd-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.personal-home .pd-top-grid,.personal-home .pd-mid-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.personal-home .pd-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.personal-home .pd-quick-grid{grid-template-columns:1fr}.personal-home .pd-model-out{grid-template-columns:1fr}.personal-home .pd-overview{gap:10px}.personal-home .pd-strip{gap:6px 14px}.personal-home .pd-balance-top b{font-size:26px}}
 
 .pb-estimate {
