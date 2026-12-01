@@ -599,10 +599,10 @@ function overviewModelPicker(available){
  const options=models.map(m=>`<option value="${esc(m.id)}" data-overview-price="${priceText(m.input)}" data-overview-official="${priceText(m.officialIn)} / ${priceText(m.officialOut)}" data-overview-tokens="${tokens(m.input)}" ${m.id===selected?'selected':''}>${esc(m.name)} · ${m.mult}x（${overviewRateLabel(m.mult)}）</option>`).join('');
  const current=models.find(m=>m.id===selected);
  const rows=models.map(m=>`<div class="pd-model-row"><span>${esc(m.name)}</span><span>${priceText(m.officialIn)} / ${priceText(m.officialOut)}</span><span>${m.mult}x</span><span>${priceText(m.input)} / ${priceText(m.output)}</span></div>`).join('');
- return `<section class="pd-card pd-model-pick" aria-labelledby="pd-model-pick-title"><div class="pd-card-head"><div><h2 id="pd-model-pick-title">模型官方价格与扣费倍率</h2><p>官方 Token 价 × 模型倍率 = 你的扣费价；所有模型共用同一额度池</p></div></div>
+ return `<section class="pd-card pd-model-pick" aria-labelledby="pd-model-pick-title"><div class="pd-card-head"><div><h2 id="pd-model-pick-title">模型价格与倍率</h2><p>官方 Token 价 × 倍率 = 扣费价；所有模型共用同一额度池</p></div></div>
   <label class="pd-model-select"><span>试算模型</span><select data-overview-model>${options}</select></label>
-  <div class="pd-model-out"><div><small>官方价（输入 / 输出，每百万 Token）</small><b data-overview-official>${priceText(current.officialIn)} / ${priceText(current.officialOut)}</b></div><div><small>你的扣费价（${current.mult}x）</small><b data-overview-price>${priceText(current.input)} / ${priceText(current.output)}</b></div></div>
-  <div class="pd-model-list" aria-label="各模型官方价格与折算价"><div class="pd-model-row pd-model-row-head"><span>模型</span><span>官方价 输入/输出</span><span>倍率</span><span>你的价 输入/输出</span></div>${rows}</div></section>`;
+  <div class="pd-model-out"><div><small>官方价：输入 / 输出（每百万 Token）</small><b data-overview-official>${priceText(current.officialIn)} / ${priceText(current.officialOut)}</b></div><div><small>你的扣费价（${current.mult}x）</small><b data-overview-price>${priceText(current.input)} / ${priceText(current.output)}</b></div></div>
+  <div class="pd-model-list" aria-label="各模型官方价格与折算价"><div class="pd-model-row pd-model-row-head"><span>模型</span><span>官方 入/出</span><span>倍率</span><span>你的 入/出</span></div>${rows}</div></section>`;
 }
 let overviewModelId='';
 function personalHomeContent(){

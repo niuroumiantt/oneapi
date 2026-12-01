@@ -2241,7 +2241,7 @@ td>.live-dot:first-child{margin-right:5px}
 .personal-home.pd-overview-home{width:100%;max-width:1440px}
 .personal-home .pd-overview{display:grid;gap:14px;color:var(--personal-ink);font-variant-numeric:tabular-nums}
 .personal-home .pd-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:14px;align-items:stretch}
-.personal-home .pd-mid-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+.personal-home .pd-mid-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
 .personal-home .pd-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:9px 14px;border:1px solid var(--personal-line);border-radius:6px;background:var(--personal-rail);font-size:12px;color:var(--personal-muted)}
 .personal-home .pd-strip b{color:var(--personal-ink);font-weight:600}
 .personal-home .pd-live{display:inline-flex;align-items:center;gap:6px;color:var(--personal-ink)}
@@ -2268,14 +2268,15 @@ td>.live-dot:first-child{margin-right:5px}
 .personal-home .pd-state-tag.ok{color:#187a58;border-color:#187a5844;background:#187a580f}
 .personal-home .pd-state-tag.bad{color:#c23b3b;border-color:#c23b3b44;background:#c23b3b0f}
 .personal-home .pd-empty{margin:0;padding:14px 0;color:var(--personal-muted);font-size:12px}
-.personal-home .pd-model-select{display:flex;align-items:center;gap:10px;margin-bottom:14px;font-size:12px;color:var(--personal-muted)}
-.personal-home .pd-model-select select{min-width:min(100%,360px);min-height:36px;padding:6px 10px;border:1px solid var(--personal-line);border-radius:5px;background:var(--personal-surface);color:var(--personal-ink);font:inherit}
-.personal-home .pd-model-out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.personal-home .pd-model-select{display:block;margin-bottom:12px;font-size:12px;color:var(--personal-muted)}
+.personal-home .pd-model-select span{display:block;margin-bottom:6px;white-space:nowrap}
+.personal-home .pd-model-select select{width:100%;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--personal-line);border-radius:5px;background:var(--personal-surface);color:var(--personal-ink);font:inherit}
+.personal-home .pd-model-out{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .personal-home .pd-model-out>div{padding:12px 14px;border-radius:6px;background:var(--personal-rail)}
 .personal-home .pd-model-out small{display:block;color:var(--personal-muted);font-size:11px}
 .personal-home .pd-model-out b{display:block;margin-top:5px;font-size:19px}
 .personal-home .pd-model-list{margin-top:14px;border:1px solid var(--personal-line);border-radius:6px;overflow:hidden}
-.personal-home .pd-model-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 52px minmax(0,1fr);gap:6px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--personal-line);font-size:12px}
+.personal-home .pd-model-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 40px minmax(0,1fr);gap:5px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--personal-line);font-size:11px}
 .personal-home .pd-model-row:last-child{border-bottom:0}
 .personal-home .pd-model-row-head{background:var(--personal-rail);color:var(--personal-muted);font-size:11px}
 .personal-home .pd-model-row span:first-child{font-weight:600;color:var(--personal-ink)}
