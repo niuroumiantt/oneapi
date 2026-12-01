@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const adapter=readFileSync(new URL('../../web/employee-api-context.js',import.meta.url),'utf8');
+const usageCss=readFileSync(new URL('../../web/personal-usage-charts.css',import.meta.url),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 const data={enabled:true,available_yuan:'37.25',spent_yuan:'12.35',models:[{id:'model',name:'Model'}],model_ids:['model'],base_url:'https://test.invalid/v1',keys:[{id:'own',label:'Own Key',model_ids:null,limit_yuan:null,used_yuan:'12.35'}]};
 function context(){const requests=[],window={};vm.runInNewContext(adapter,{window,fetch:async(path,options)=>{requests.push({path,options});return {ok:true,json:async()=>path.endsWith('/status')?data:{key:{id:'own'}}};}});return {context:window.EmployeeApiContext,requests};}
@@ -27,6 +28,13 @@ test('shared overview uses company balance and preserves personal purchase affor
  const personal=render();assert.match(personal,/billing\/personal/);assert.match(personal,/工作台概览/);
  assert.match(personal,/每日用量\|使用状态/);assert.doesNotMatch(personal,/额度\|API 接入/);
  assert.match(personal,/pd-strip/);assert.match(personal,/pd-balance/);assert.match(personal,/pd-quick-grid/);assert.match(personal,/最近调用/);assert.match(personal,/data-overview-model/);
+});
+
+test('injected personal usage charts do not put the new overview into a half-width grid cell',()=>{
+ const legacy=usageCss.indexOf('.personal-console[data-workspace-scope="personal"] .personal-home:has(.pd-usage) {');
+ const override=usageCss.lastIndexOf('.personal-console[data-workspace-scope="personal"] .personal-home.pd-overview-home{display:block;min-height:0;max-width:none}');
+ assert.ok(legacy>=0,'legacy chart grid rule is present');
+ assert.ok(override>legacy,'the overview-specific full-width override must come after the chart grid rule');
 });
 
 test('old company links land in the unified employee or owner workspaces without reclassifying outside organizations',()=>{

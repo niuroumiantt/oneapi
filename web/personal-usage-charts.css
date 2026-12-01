@@ -161,3 +161,9 @@
     max-width:clamp(260px,calc(73dvh - 200px),620px);
   }
 }
+
+/* Usage charts are injected into the home view at runtime. Keep the new overview full-width instead of placing it in a legacy half-width chart grid. */
+@media(min-width:1001px){
+  .personal-console[data-workspace-scope="personal"] .personal-home.pd-overview-home{display:block;min-height:0;max-width:none}
+  .personal-console[data-workspace-scope="personal"] .personal-home.pd-overview-home>.pd-usage{margin-top:14px}
+}
