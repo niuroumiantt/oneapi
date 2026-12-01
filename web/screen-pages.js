@@ -9,6 +9,8 @@
  const records=new Map();let pending=0;
  const selectors='main,aside,section,article,nav,pre,div,dialog';
  const nativeRechargeScroll=el=>el.matches('.pc-stage:has(#pb-recharge-estimate)');
+ // Personal workspace pages use ordinary mouse-wheel / trackpad scrolling, not page controls.
+ const nativeWorkspaceScroll=el=>!!el.closest?.('.personal-console');
  // Personal settings keep long lists scrollable instead of splitting them into pager pages.
  const nativeSettingsScroll=el=>el.matches('.pc-stage:has(.personal-settings)');
  // The registration/login canvas scrolls natively; never convert it into paged "上一页/下一页" controls.
@@ -75,14 +77,14 @@
  function scan(){
   pending=0;documentChapters();compactNavigation();fitPrimary();
   for(const [el,rec] of records){
-   if(!el.isConnected||nativeRechargeScroll(el)||nativeSettingsScroll(el)||authScroll(el)){
+   if(!el.isConnected||nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||authScroll(el)){
     rec.controls.remove();records.delete(el);
     el.classList.remove('sp-surface');el.style.paddingBottom=rec.oldPadding;
     el.removeEventListener('scroll',schedule);
    }else update(rec);
   }
   for(const el of document.querySelectorAll(selectors)){
-   if(records.has(el)||!visible(el)||nativeRechargeScroll(el)||nativeSettingsScroll(el)||authScroll(el)||el.closest('.sp-controls,.site-header,.account-popover,[role="listbox"],[data-screen-local]')||el.matches('.mx-story,.mx-watermark'))continue;
+   if(records.has(el)||!visible(el)||nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||authScroll(el)||el.closest('.sp-controls,.site-header,.account-popover,[role="listbox"],[data-screen-local]')||el.matches('.mx-story,.mx-watermark'))continue;
    const r=el.getBoundingClientRect();if(r.width<110||r.height<85)continue;
    const style=getComputedStyle(el);if(!/auto|scroll/.test(style.overflowY+style.overflowX))continue;
    if(el.scrollHeight<=el.clientHeight+3&&el.scrollWidth<=el.clientWidth+3)continue;
