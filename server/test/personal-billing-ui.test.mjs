@@ -24,11 +24,14 @@ test('personal key quota edits use increase/decrease amounts and call details of
  assert.match(credit,/最多可增加 ¥\$\{remaining\.toFixed\(2\)\}/);
  assert.match(credit,/最多可减少 ¥\$\{Math\.max\(0,current-used\)\.toFixed\(2\)\}/);
 });
-test('VIP identity applies a default discount and the cash progress bar hides gifts until a gift code is used',()=>{
+test('Recharge is 1:1 without a code and only a discount code creates gift credit',()=>{
  const pack=readFileSync(new URL('../../server/src/pack-ledger.mjs',import.meta.url),'utf8');
- assert.match(pack,/vip_default:true/);
- assert.match(pack,/status IN \('confirmed','active'\)/);
- assert.match(source,/VIP 身份已自动享受专属折扣/);
+ // VIP auto-50% and model-specific packs were retired 2026-12-01; no-code recharge is 1:1.
+ assert.doesNotMatch(pack,/vip_default:true/);
+ assert.match(pack,/Recharge is 1:1 by default/);
+ assert.match(pack,/charge N yuan, receive N yuan/);
+ assert.match(source,/充多少到账多少。持有折扣码/);
+ assert.doesNotMatch(source,/VIP 身份已自动享受专属折扣/);
  const estimate=source.slice(source.indexOf(' function refreshRechargeEstimate('),source.indexOf(' function personalRechargeCompact('));
  assert.match(estimate,/Math\.floor\(cash\*100\/percent\)/);
  assert.doesNotMatch(estimate,/face_fen:cash,appliedPromo:null/);
@@ -49,4 +52,41 @@ test('paid recharge resumes the selected model or universal Key instead of losin
   const html=vm.runInContext(code+";personalRechargeCompact({recharge:{channels:['alipay_f2f']}})",context);
   assert.ok(html.includes(`href="${target}"`));assert.match(html,/充值成功/);
  }
+});
+test('effective charge multiplier combines peak pricing with the fractional credit multiplier',async()=>{
+ const {effectiveMultiplier,holdYuan}=await import('../src/employee-credit.mjs');
+ const peak={peakPricing:true,creditMultiplier:0.5};
+ const peakTime=new Date('2026-12-01T01:00:00Z'); // Beijing 09:00, a weekday peak window
+ const weekend=new Date('2026-12-05T01:00:00Z');   // Beijing 09:00 Saturday
+ assert.equal(effectiveMultiplier(peak,peakTime),1);       // 2x peak x 0.5x credit = official price
+ assert.equal(effectiveMultiplier(peak,weekend),0.5);      // off-peak 1x x 0.5x credit
+ assert.equal(effectiveMultiplier({creditMultiplier:0.75},peakTime),0.75);
+ assert.equal(effectiveMultiplier({},peakTime),1);
+ // Fractional multipliers must stay in fixed-point arithmetic, not BigInt(0.5).
+ assert.equal(holdYuan({input:'2',output:'4'},{input:1000000,output:0},0.5),'1.000000000000');
+ assert.equal(holdYuan({input:'2',output:'4'},{input:1000000,output:0},0.75),'1.500000000000');
+});
+test('staff catalog can configure credit multipliers and the public feed exposes them',()=>{
+ const catalog=readFileSync(new URL('../../server/src/model-catalog.mjs',import.meta.url),'utf8');
+ assert.match(catalog,/credit-multiplier/);
+ assert.match(catalog,/UPDATE model_catalog SET credit_multiplier=\$2/);
+ assert.match(catalog,/catalog\.credit_multiplier_updated/);
+ assert.match(catalog,/verified,listed,credit_multiplier,/);
+ const feed=readFileSync(new URL('../../server/src/official-price-watch.mjs',import.meta.url),'utf8');
+ assert.match(feed,/credit_multiplier:/);
+ assert.match(feed,/SELECT id,credit_multiplier FROM model_catalog/);
+ const explorer=readFileSync(new URL('../../web/model-explorer.js',import.meta.url),'utf8');
+ assert.match(explorer,/credit_multiplier/);
+ assert.match(explorer,/Number\(m\.creditMultiplier\)>0/);
+});
+test('model-specific promotion codes and packs are retired from the active VIP paths',()=>{
+ const cw=readFileSync(new URL('../../server/src/cw-partners.mjs',import.meta.url),'utf8');
+ assert.match(cw,/模型专属优惠已停用/);
+ assert.doesNotMatch(cw,/modelPackOffer\(db,modelId/);
+ assert.doesNotMatch(cw,/model_pack_required/);
+ const ledger=readFileSync(new URL('../../server/src/cw-ledger.mjs',import.meta.url),'utf8');
+ assert.match(ledger,/该模型专属优惠已停用/);
+ const vipUi=readFileSync(new URL('../../web/cw.js',import.meta.url),'utf8');
+ assert.doesNotMatch(vipUi,/data\.model_pack_required/);
+ assert.doesNotMatch(vipUi,/model_code_form|modelCodeForm/);
 });

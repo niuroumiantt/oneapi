@@ -43,7 +43,17 @@ const tokens=v=>Number.isSafeInteger(v)&&v>=0?v:null;
 /** Price of a usage amount at the given time-of-day multiplier, rounded up to the ledger's precision. */
 export function holdYuan(rate,{input,cached=0,output},multiplier=1){
  const base=BigInt(input-cached)*units(rate.input)+BigInt(cached)*units(rate.cached??rate.input)+BigInt(output)*units(rate.output);
- return format((base*BigInt(multiplier)+999999n)/1000000n);
+ // Multiplier can now be fractional (0.5x / 0.75x); keep it in the same 12-decimal
+ // fixed-point scale as the rates instead of BigInt(multiplier), which rejects fractions.
+ return format((base*units(multiplier)+SCALE*1000000n-1n)/(SCALE*1000000n));
+}
+// Effective charge multiplier = peak time-of-day factor x the model's credit (point) rate.
+// creditMultiplier is persisted into price_snapshot via the multiplier field, so hold and
+// settlement use the same number. Kept as a helper so the gateway and the customer backend agree.
+export function effectiveMultiplier(model,date=new Date(),holidays){
+ const peak=priceMultiplier(model,date,holidays);
+ const credit=Number(model?.creditMultiplier);
+ return peak*(Number.isFinite(credit)&&credit>0?credit:1);
 }
 // Platform channel fee when KerAPI charged nothing (owner decision 2026-11-13, gateway settings #15): bandwidth cost ≈ ¥0.005 / M submitted tokens.
 export const CHANNEL_FEE_YUAN_PER_MILLION='0.005';
@@ -149,6 +159,14 @@ async function deepseekKey(cfg){
 
 /** Official models that currently have a working upstream route. */
 export async function employeeRoutes(db,cfg,{includePaused=false}={}){
+ // Credit multiplier (our price coefficient) is operational data in model_catalog:
+ // effective charge = official token price x peak multiplier x credit multiplier.
+ // Fall back to the code default when the column/table is not yet present.
+ let creditMultipliers=new Map();
+ try{
+  const cm=(await db.query('SELECT id,credit_multiplier FROM model_catalog')).rows;
+  creditMultipliers=new Map(cm.map(r=>[r.id,Number(r.credit_multiplier)]));
+ }catch{}
  const wanted=OFFICIAL_MODELS.filter(m=>m.upstream==='kerapi').map(m=>m.upstreamModel);
  const rows=(await db.query(`SELECT e.model_id,e.base_url,e.credential_id,c.credential_ciphertext,c.credential_fingerprint,c.priority
   FROM supplier_lab_endpoints e JOIN supplier_lab_credentials c ON c.id=e.credential_id JOIN supplier_lab_suppliers s ON s.id=e.supplier_id
@@ -162,7 +180,9 @@ export async function employeeRoutes(db,cfg,{includePaused=false}={}){
  const standby=(await db.query(`SELECT c.id,c.base_url,c.credential_ciphertext,c.standby_models FROM supplier_lab_credentials c JOIN supplier_lab_suppliers s ON s.id=c.supplier_id
   WHERE c.purpose='gateway_standby' AND c.disabled_at IS NULL AND s.disabled_at IS NULL ORDER BY c.created_at DESC`)).rows.filter(r=>{try{return STANDBY_ORIGINS.has(new URL(r.base_url).origin);}catch{return false;}});
  const paused=includePaused?new Set():new Set((await db.query('SELECT model_id FROM channel_states WHERE paused')).rows.map(r=>r.model_id));
- return OFFICIAL_MODELS.filter(m=>!paused.has(m.id)).flatMap(model=>{
+ return OFFICIAL_MODELS.filter(m=>!paused.has(m.id)).flatMap(m=>{
+  const cm=creditMultipliers.get(m.id);
+  const model=cm!==undefined&&Number.isFinite(cm)&&cm>0?{...m,creditMultiplier:cm}:m;
   if(model.upstream==='deepseek')return hasDeepseek?[{model,baseUrl:DEEPSEEK_BASE,credentialId:null}]:[];
   const [row,...rest]=byModel.get(model.upstreamModel)||[];
   const toRoute=r=>({model,baseUrl:r.base_url,credentialId:r.credential_id,ciphertext:r.credential_ciphertext,upstreamModel:model.upstreamModel});
@@ -178,7 +198,7 @@ export async function upstreamSecret(route,cfg){
  return secret;
 }
 
-const publicModel=model=>{const {id,name,family,tags,uses,rates,peakPricing}=model;return {id,name,family,tags,uses,capability_tags:capabilityTags(model),capabilities:publicCapabilities(model,MAX_OUTPUT),input_yuan:rates.input,cached_yuan:rates.cached,output_yuan:rates.output,peak_multiplier:peakPricing?2:1};};
+const publicModel=model=>{const {id,name,family,tags,uses,rates,peakPricing}=model;const credit=Number(model.creditMultiplier);return {id,name,family,tags,uses,capability_tags:capabilityTags(model),capabilities:publicCapabilities(model,MAX_OUTPUT),input_yuan:rates.input,cached_yuan:rates.cached,output_yuan:rates.output,peak_multiplier:peakPricing?2:1,credit_multiplier:Number.isFinite(credit)&&credit>0?credit:1};};
 
 async function activeMember(db,cfg,userId){
  return (await db.query("SELECT o.id,o.name FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.organization_id=$1 AND m.user_id=$2 AND m.status='active'",[cfg.employeeCredit.organizationId,userId])).rows[0];
@@ -522,7 +542,7 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   try{seatSlot=seat.admit(key.owner_id,estimate,SEAT_TPM);}catch(e){slot.cancel();if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
   const freeSlots=()=>{seatSlot?.release();slot.release();};
   res.once('close',freeSlots);if(res.destroyed)freeSlots();
-  const multiplier=priceMultiplier(model,new Date(),cfg.employeeCredit?.holidays),hold=holdYuan(model.rates,{input,output},multiplier);
+  const multiplier=effectiveMultiplier(model,new Date(),cfg.employeeCredit?.holidays),hold=holdYuan(model.rates,{input,output},multiplier);
   const summary=!backend&&key.purpose!=='compare'&&await summariesOn(pool,cfg)?callSummary(req.body.messages):null;
   const callId=await (backend?backend.reserve({key,model:{...model,multiplier},route,hold,origin}):transaction(pool,async db=>{
    // The row lock serialises reservations so concurrent calls cannot overspend.
@@ -540,7 +560,7 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
    if(key.limit_yuan!==null){const used=(await db.query(`SELECT ${USED_ON_KEY} AS used FROM ${calls} WHERE key_id=$1`,[key.key_id])).rows[0].used;if(units(used)+units(hold)>units(key.limit_yuan))throw new HttpError(402,`这把 Key 已接近消费上限 ¥${Number(key.limit_yuan)}（已用 ¥${Number(used).toFixed(4)}），可调小 max_tokens 或换一把 Key`,'key_limit_reached');}
    // gateway_instance: a restart releases the calls this process leaves open (gateway-instance.mjs).
    // estimated_input_tokens: used for channel fee when KerAPI's log says it charged nothing (H6 / #15).
-   return (await db.query(`INSERT INTO ${calls}(key_id,owner_id,model_id,credential_id,upstream,price_snapshot,status,hold_yuan,estimated_input_tokens,client,client_detail,summary,profile_signature,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[key.key_id,key.owner_id,model.id,route.credentialId,model.upstream,{...model.rates,multiplier},hold,estimate,origin.client,origin.detail,summary,signature,GATEWAY_INSTANCE])).rows[0].id;
+   return (await db.query(`INSERT INTO ${calls}(key_id,owner_id,model_id,credential_id,upstream,price_snapshot,status,hold_yuan,estimated_input_tokens,client,client_detail,summary,profile_signature,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[key.key_id,key.owner_id,model.id,route.credentialId,model.upstream,{...model.rates,multiplier,credit_multiplier:model.creditMultiplier??1},hold,estimate,origin.client,origin.detail,summary,signature,GATEWAY_INSTANCE])).rows[0].id;
   // Refused here (balance, key cap, this person's own limit): the call never reaches KerAPI, so it uses no tokens.
   })).catch(e=>{seatSlot.cancel();slot.cancel();throw e;});
   const call={id:callId,ownerId:key.owner_id,rates:model.rates,multiplier,slot,seatSlot};

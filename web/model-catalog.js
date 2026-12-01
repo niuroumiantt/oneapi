@@ -28,6 +28,7 @@ window.SemiflyModels=[
   "version": "DeepSeek-V4.1-Flash-1017",
   "context": "1M",
   "maxOutput": "384K",
+  "creditMultiplier": 1,
   "verification": "25 项功能与官方逐项对照，结果见「真实测试」页",
   "verified": true,
   "capabilities": {
@@ -97,6 +98,7 @@ window.SemiflyModels=[
   "version": "供应商标注 deepseek-v4.1-flash-0910",
   "context": "1M",
   "maxOutput": "384K",
+  "creditMultiplier": 1,
   "verification": "25 项功能与官方逐项对照，结果见「真实测试」页",
   "verified": true,
   "capabilities": {
@@ -162,6 +164,7 @@ window.SemiflyModels=[
   "version": "DeepSeek-V4-Pro-0813",
   "context": "1M",
   "maxOutput": "384K",
+  "creditMultiplier": 1,
   "verification": "线路尚未接通，未经实测",
   "verified": false,
   "capabilities": {
@@ -228,6 +231,7 @@ window.SemiflyModels=[
   "version": "以官方实际返回为准",
   "context": "1M",
   "maxOutput": "128K",
+  "creditMultiplier": 1,
   "verification": "25 项功能与官方逐项对照，结果见「真实测试」页",
   "verified": true,
   "capabilities": {
@@ -289,6 +293,7 @@ window.SemiflyModels=[
   "version": "以官方实际返回为准",
   "context": "1M",
   "maxOutput": "128K",
+  "creditMultiplier": 1,
   "verification": "25 项功能与官方逐项对照，结果见「真实测试」页",
   "verified": true,
   "capabilities": {
@@ -351,6 +356,7 @@ window.SemiflyModels=[
   "version": "以官方实际返回为准",
   "context": "1M",
   "maxOutput": "128K",
+  "creditMultiplier": 1,
   "verification": "25 项功能与官方逐项对照，结果见「真实测试」页",
   "verified": true,
   "capabilities": {

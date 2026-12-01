@@ -19,23 +19,29 @@ test('SQL billing includes gift-only and multi-pack settlements, excludes other 
  try{
   // Transaction-local tables exercise the real SQL without modifying application data.
   await db.query(`CREATE TEMP TABLE billing_accounts(id text,owner_id text,organization_id text);
-   CREATE TEMP TABLE customer_calls(id text,account_id text,key_id text,model_id text,status text,created_at timestamptz);
+   CREATE TEMP TABLE customer_calls(id text,account_id text,key_id text,model_id text,status text,created_at timestamptz,price_snapshot jsonb,client text);
    CREATE TEMP TABLE customer_api_keys(id text,account_id text,label text,key_hint text);
-   CREATE TEMP TABLE credit_consumptions(call_id text,face_fen numeric(30,10),cash_fen bigint);
+   CREATE TEMP TABLE credit_consumptions(call_id text,pack_id text,face_fen numeric(30,10),cash_fen bigint);
    CREATE TEMP TABLE credit_packs(id text,account_id text,source_kind text,source_id text,refund_id text,created_at timestamptz,cash_fen bigint,face_fen bigint);
-   CREATE TEMP TABLE payment_orders(id text,provider text,paid_at timestamptz);
+   CREATE TEMP TABLE payment_orders(id text,provider text,paid_at timestamptz,discount_snapshot jsonb);
+   CREATE TEMP TABLE discount_grants(id text,name text);
+   CREATE TEMP TABLE cw_codes(id text,name text);
+   CREATE TEMP TABLE vip_task_codes(id text,note text);
    CREATE TEMP TABLE credit_refund_requests(pack_id text,status text,created_at timestamptz);
    CREATE TEMP TABLE payment_refunds(id text,order_id text,pack_id text,status text,amount_fen bigint,created_at timestamptz,processing_at timestamptz,completed_at timestamptz);
    INSERT INTO billing_accounts VALUES('a','owner',NULL),('b','other',NULL);
    INSERT INTO customer_api_keys VALUES('key-a','a','工作 Key','AA'),('key-b','b','别人的 Key','BB');
    INSERT INTO customer_calls VALUES('gift','a','key-a','deepseek-flash','settled',now()),('mixed','a','key-a','glm-5.3','settled',now()-interval '1 second'),('pending','a','key-a','glm-5.3','pending',now()),('private','b','key-b','glm-5.3','settled',now());
-   INSERT INTO credit_consumptions VALUES('gift',0.125,0),('mixed',200,100),('mixed',300,200),('private',9999,9999);
-   INSERT INTO customer_calls SELECT 'old-'||n,'a','key-a','deepseek-flash','settled',now()-n*interval '1 day' FROM generate_series(1,102) n;
+   INSERT INTO credit_consumptions(call_id,pack_id,face_fen,cash_fen) VALUES('gift',NULL,0.125,0),('mixed','pack-1',200,100),('mixed','pack-2',300,200),('private','private-pack',9999,9999);
+   INSERT INTO customer_calls SELECT 'old-'||n,'a','key-a','deepseek-flash','settled',now()-n*interval '1 day',NULL,NULL FROM generate_series(1,102) n;
    INSERT INTO credit_packs SELECT 'pack-'||n,'a','payment','order-'||n,NULL,now()-n*interval '1 day',100,200 FROM generate_series(1,105) n;
    INSERT INTO credit_packs VALUES('private-pack','b','payment','private-order',NULL,now(),999,1998);
-   INSERT INTO payment_orders VALUES('order-1','alipay_f2f',now());`);
+   INSERT INTO payment_orders VALUES('order-1','alipay_f2f',now(),'{"promo_code":"CODE90","grant_id":"grant-1"}'::jsonb);
+   INSERT INTO discount_grants VALUES('grant-1','90 折新春活动');
+   UPDATE customer_calls SET price_snapshot='{"credit_multiplier":"1.75","multiplier":"3.5"}'::jsonb,client='Claude Code' WHERE id='mixed';`);
   await db.query('ALTER TABLE customer_calls ADD COLUMN input_tokens bigint DEFAULT 120, ADD COLUMN output_tokens bigint DEFAULT 30');
   const first=await readPersonalBillingRecords(db,'owner','usage','0');assert.equal(first.items.length,20);assert.equal(first.items[0].quota_fen,'0.1250000000');assert.equal(first.items[0].cash_fen,'0');assert.equal(first.items[1].quota_fen,'500.0000000000');assert.equal(first.items[1].cash_fen,'300');assert.equal(first.items[1].gift_fen,'200.0000000000');assert.equal(first.items[0].input_tokens,'120');
+  const mixed=first.items.find(r=>r.id==='mixed');assert.equal(mixed.client,'Claude Code');assert.equal(mixed.credit_multiplier,'1.75');assert.equal(mixed.charge_multiplier,'3.5');assert.equal(mixed.funding_label,'CODE90 · 90 折新春活动');
   const last=await readPersonalBillingRecords(db,'owner','usage','5');assert.equal(last.items.length,4);assert.equal(last.has_more,false);assert.ok(last.items.every(r=>r.key_label==='工作 Key'));
   const recharge=await readPersonalBillingRecords(db,'owner','recharge','0');assert.equal(recharge.items[0].payment_provider,'alipay_f2f');assert.equal(recharge.items[0].cash_fen,'100');
   const rechargeLast=await readPersonalBillingRecords(db,'owner','recharge','34');assert.equal(rechargeLast.items.length,3);assert.equal(rechargeLast.has_more,false);assert.equal(rechargeLast.items[2].id,'pack-105');

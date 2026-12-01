@@ -1,5 +1,6 @@
 import {HttpError} from './core.mjs';
 import {findOfficialModel} from './official-models.mjs';
+import {FUNDING_LABEL,FUNDING_LABEL_JOINS} from './funding-label.mjs';
 
 // Table choice is an internal option, never request input. Both identities share
 // periods, aggregation, pagination and the response contract used by identity.js.
@@ -63,17 +64,17 @@ export async function readPersonalCalls(pool,owner,{period='month',page='0',size
    WHEN 'week' THEN now()-interval '7 days' ELSE '-infinity'::timestamptz END AS start_at
  ) SELECT c.id,c.created_at,c.model_id,k.label AS key_label,k.key_hint,c.status,
   c.input_tokens::text,c.output_tokens::text,c.cached_input_tokens::text,c.charged_yuan::text,
+  c.client,
+  c.price_snapshot->>'credit_multiplier' AS credit_multiplier,
+  c.price_snapshot->>'multiplier' AS charge_multiplier,
   ${allocated?`'官价'`:`coalesce(funding.label,'官价')`} AS funding_label,
   CASE WHEN c.status='settled' THEN ${allocated?'floor(coalesce(c.charged_yuan,0)*100)':'coalesce(cash.fen,0)'}::text ELSE NULL END AS cash_fen
  ${usageSource(allocated)} CROSS JOIN bounds
  ${allocated?'':`LEFT JOIN LATERAL (SELECT sum(cc.cash_fen) AS fen FROM credit_consumptions cc WHERE cc.call_id=c.id) cash ON true
- LEFT JOIN LATERAL (SELECT string_agg(DISTINCT CASE
-   WHEN o.discount_snapshot->>'vip_default'='true' THEN 'VIP 折扣'
-   WHEN nullif(o.discount_snapshot->>'task_code','') IS NOT NULL THEN 'VIP 折扣码'
-   WHEN nullif(o.discount_snapshot->>'promo_code','') IS NOT NULL THEN upper(o.discount_snapshot->>'promo_code')
-   ELSE '官价' END, '、') AS label
+ LEFT JOIN LATERAL (SELECT ${FUNDING_LABEL} AS label
    FROM credit_consumptions cc JOIN credit_packs p ON p.id=cc.pack_id
    LEFT JOIN payment_orders o ON p.source_kind='payment' AND o.id=p.source_id
+   ${FUNDING_LABEL_JOINS}
    WHERE cc.call_id=c.id) funding ON true`}
  WHERE ${allocated?'c.owner_id':'a.owner_id'}=$1 AND k.purpose='api' AND c.created_at>=bounds.start_at
  ORDER BY c.created_at DESC,c.id DESC LIMIT $3 OFFSET $4`,[owner,period,limit+1,offset]);

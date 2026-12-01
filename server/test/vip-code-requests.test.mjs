@@ -41,10 +41,10 @@ test('one-click code form has no fields and posts an empty body',async()=>{
   assert.match(html,/走特批申请/);
   assert.doesNotMatch(html,/客户价格比例|推广码名称|每码仅限一个模型/);
   assert.match(html,/<form data-action="code">[^<]*<\/form>/); // no <input> fields inside
-  assert.match(submitSource,/action === 'code'[\s\S]{0,200}body = b\.model_id[\s\S]{0,120}: \{\}; \/\/ one-click/);
+  assert.match(submitSource,/action === 'code'[\s\S]{0,200}body = \{\}; \/\/ one-click/);
 });
 
-test('special request page offers model selection and shows two-stage approval progress',async()=>{
+test('special request page is all-model and shows two-stage approval progress',async()=>{
   const h=harness('active',{
     data:{contracts:[{expires_at:'2099-01-01'}],code_requests:[
       {id:'r1',status:'pending_boss',model_ids:['glm-5.3'],customer_price_percent:40,reason:'为指定模型申请特殊折扣',created_at:'2026-11-29',boss_name:null,owner_name:'销售小李'},
@@ -58,17 +58,17 @@ test('special request page offers model selection and shows two-stage approval p
   assert.match(html,/待老板审批/);
   assert.match(html,/已通过 · 推广码已生成/);
   assert.match(html,/data-action="code-request"/);
-  assert.match(html,/name="model_id"/);
+  assert.doesNotMatch(html,/name="model_id"/);
   assert.match(html,/name="reason"/);
   assert.match(html,/name="customer_price_percent"/);
   assert.match(html,/DeepSeek Flash/);
   assert.match(html,/GLM-5.3/);
 });
 
-test('special request submit posts model_ids array, percent and reason',()=>{
+test('special request submit posts percent and reason without a model scope',()=>{
   assert.match(submitSource,/action === 'code-request'/);
   assert.match(submitSource,/path = '\/api\/cw\/code-requests'/);
-  assert.match(submitSource,/model_ids:\[b\.model_id\]/);
+  assert.doesNotMatch(submitSource,/model_ids:\[b\.model_id\]/);
   assert.match(submitSource,/customer_price_percent:Number\(b\.customer_price_percent\)/);
   assert.match(submitSource,/reason:b\.reason/);
 });

@@ -26,6 +26,9 @@
  const money=n=>'¥'+Number(n).toLocaleString('zh-CN',{maximumFractionDigits:4});
  const rateItems=[['输入未命中','miss'],['缓存命中','hit'],['输出','output']];
  const observation=m=>feed?.models?.find(x=>x.id===m.id);
+ // DB-configured credit multiplier wins over the generated static catalog, so the public page
+ // always shows the same rate the gateway charges with.
+ const creditMultiplier=m=>{const live=Number(observation(m)?.credit_multiplier);return Number.isFinite(live)&&live>0?live:Number(m.creditMultiplier)>0?Number(m.creditMultiplier):1;};
  // Peak and off-peak prices are observed separately. The catalog peak is only a fallback for when the
  // official peak rows could not be read; nothing here derives a peak price by doubling another rate.
  const peakUnobserved=m=>m.price.kind==='timed'&&!observation(m)?.peak_rates;
@@ -36,20 +39,24 @@
   const atPeak=timed&&selected==='peak';
   const base=atPeak?(obs?.peak_rates||m.price.peak):(obs?.rates|| (timed?m.price.offpeak:m.price.standard));
   const rates=Object.fromEntries(rateItems.map(([,key])=>[key,base[key]]));
-  return {rates,selected};
+  return {rates,selected,creditMult:creditMultiplier(m)};
  }
  function pricePanel(m){
-  const {rates:r,selected}=pricing(m),obs=observation(m);
+  const {rates:r,selected,creditMult}=pricing(m),obs=observation(m);
   const atPeak=m.price.kind==='timed'&&selected==='peak';
+  // Our price multiplier: effective charge = official price x this rate.
+  const charge=r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Number(v)*creditMult]));
+  const charged=charge(r);
   const observed=atPeak?obs?.peak_rates:obs?.rates;
   const checked=observed&&obs.checked_at?new Date(obs.checked_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):null;
   const freshness=observed?(obs.status==='fresh'?'官网已核对':'快照已过期，请核对官网'):atPeak?'高峰价暂为目录参考价 · 官网自动核对暂不可用':'目录参考价 · 官网自动核对暂不可用';
   return `<aside class="mx-price" aria-label="官方 API 价格">
    <header><div class="mx-price-heading">${icon('receipt-text')}<div><h3>官方 API 价格</h3><span>元 / 百万 Token</span></div></div><span class="mx-price-brand">${brandLogo(m)}</span></header>
    <table class="mx-rate-table" data-nosort>
-    <thead><tr><th scope="col">计费项</th><th scope="col">官方 API 价</th></tr></thead>
-    <tbody>${rateItems.map(([label,key])=>`<tr><th scope="row">${label}</th><td>${money(r[key])}</td></tr>`).join('')}</tbody>
+    <thead><tr><th scope="col">计费项</th><th scope="col">官方 API 价</th><th scope="col">你的消耗</th></tr></thead>
+    <tbody>${rateItems.map(([label,key])=>`<tr><th scope="row">${label}</th><td>${money(r[key])}</td><td>${money(charged[key])}</td></tr>`).join('')}</tbody>
    </table>
+   <p class="mx-credit-note">算力倍率 ${creditMult}x${creditMult===1?'（按官价计费）':creditMult<1?`（约 ${Math.round(creditMult*100)} 折）`:'（高于官价）'} · 你的消耗 = 官价 × 倍率，从同一额度池扣除</p>
    <div class="mx-recharge"><p><strong>限时促销</strong></p><a href="#billing/personal">查看充值优惠 <span aria-hidden="true">→</span></a></div>
    ${m.price.kind==='timed'?`<div class="mx-period" aria-label="计价时段">${[['auto','当前时段'],['offpeak','空闲时段'],['peak','高峰时段']].map(([id,label])=>`<button data-mx-period="${id}" aria-pressed="${period===id}">${label}</button>`).join('')}</div><p class="mx-period-note">${period==='auto'?(selected?`北京时间 · 当前${selected==='peak'?'高峰':'空闲'}时段`:'当前时段未确认，暂列空闲参考价'):'正在查看'+(period==='peak'?'高峰':'空闲')+'时段价格'}</p>`:'<p class="mx-period-note">标准 API 价格 · 不分高峰 / 空闲</p>'}<div class="mx-price-source"><a href="${esc(m.price.source)}" target="_blank" rel="noopener noreferrer">官方计费文档 ↗</a><button data-mx-refresh ${loading?'disabled':''}>${loading?'刷新中…':'刷新价格'}</button></div><p class="mx-freshness">${freshness}${checked?`<br>最近核对 ${esc(checked)} · 北京时间`:''}</p></aside>`;
  }
@@ -74,8 +81,8 @@
   if(angle==='history')return `<div class="mx-history">${b.history.map(([date,title,body])=>`<section><small>${icon('clock')}${date}</small><h3>${title}</h3><p>${body}</p></section>`).join('')}</div><p class="mx-boundary">许可：${b.license} · 资料核对 2026-11-27。<a href="${b.historySource}" target="_blank" rel="noopener">官方版本资料 ↗</a></p>`;
   if(angle==='scenes')return `<nav class="mx-scene-tabs" aria-label="应用场景分页">${p.scenes.map(([title],i)=>`<button data-mx-scene="${i}" aria-pressed="${i===scene}">${title}</button>`).join('')}</nav><div class="mx-scenes">${p.scenes.map(([title,body,prompt],i)=>`<section class="${i===scene?'mx-scene-current':''}"><div class="mx-scene-art">${icon(['pencil-line','code-xml','layers'][i])}<span></span><span></span><span></span></div><h3>${title}</h3><p>${body}</p><small>试试这样提问</small><blockquote>${prompt}</blockquote></section>`).join('')}</div><p class="mx-boundary">${p.limit}</p>`;
   if(angle==='specs')return `<dl class="mx-specs">${[['官方上下文',m.context],['官方最大输出',m.maxOutput],['平台单次输出上限',c.max_output_tokens.toLocaleString()+' Token'],['思考模式',m.thinking==='switchable'?'默认开启，可关闭':'始终开启，可调整强度'],['平台输入 / 输出',c.input.includes('image')?'文本、图片 / 文本':'文本 / 文本'],['工具调用',c.tool_calling?'支持并行工具调用':'待确认'],['结构化输出',c.json_schema?'JSON / JSON Schema':'JSON'],['平台缓存能力',c.prompt_cache?'已支持':'未确认，勿按缓存价估算收益']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="mx-boundary">官方规格与平台调用上限分别列出。<a href="#realtesting">查看平台功能实测 ↗</a></p>`;
-  const r=pricing(m).rates;
-  return `<div class="mx-billing"><section><h3>按实际 Token 用量计费</h3><p>费用 = 未命中输入 × 输入单价 + 缓存命中 × 缓存单价 + 输出 × 输出单价；各项均除以 1,000,000。</p><p>${m.price.kind==='timed'?'北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰，中国法定节假日除外。其余时段为空闲。高峰与空闲单价分别以官网公布为准。':'官方缓存存储目前限时免费，免费期结束后的价格以官网为准。中断请求已产生的用量仍可能计费。'}</p><p>充值优惠及额度换算可在个人充值页查看。实际扣费以调用时适用费率与账单为准。官网自动核对约每 6 小时一次，页面每分钟更新当前时段。工具等附加服务需按官方规则另行核对。</p></section><section class="mx-calculator"><h3>估算一次任务</h3><div class="mx-inputs">${[['miss','未命中输入',100000],['hit','缓存命中',0],['output','输出',5000]].map(([key,label,value])=>`<label>${label} Token<input type="number" min="0" max="10000000" step="1" data-mx-tokens="${key}" value="${value}"></label>`).join('')}</div><output id="mx-cost">${money((100000*r.miss+5000*r.output)/1e6)}</output><small>此处按当前时段的官方单价估算，含思考的输出用量请计入。</small></section></div>`;
+  const {rates:r,creditMult}=pricing(m),charged=Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Number(v)*creditMult]));
+  return `<div class="mx-billing"><section><h3>按实际 Token 用量计费</h3><p>费用 = 未命中输入 × 输入单价 + 缓存命中 × 缓存单价 + 输出 × 输出单价；各项均除以 1,000,000，再乘模型算力倍率 ${creditMult}x。所有模型共用同一额度池。</p><p>${m.price.kind==='timed'?'北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰，中国法定节假日除外。其余时段为空闲。高峰与空闲单价分别以官网公布为准。':'官方缓存存储目前限时免费，免费期结束后的价格以官网为准。中断请求已产生的用量仍可能计费。'}</p><p>充值默认 1:1，输入有效折扣码才产生赠送额度。实际扣费 = 官价 × 高峰倍率 × 算力倍率，以调用时适用费率与账单为准。官网自动核对约每 6 小时一次，页面每分钟更新当前时段。</p></section><section class="mx-calculator"><h3>估算一次任务</h3><div class="mx-inputs">${[['miss','未命中输入',100000],['hit','缓存命中',0],['output','输出',5000]].map(([key,label,value])=>`<label>${label} Token<input type="number" min="0" max="10000000" step="1" data-mx-tokens="${key}" value="${value}"></label>`).join('')}</div><output id="mx-cost">${money((100000*charged.miss+5000*charged.output)/1e6)}</output><small>此处按当前时段官价 × ${creditMult}x 倍率估算，含思考的输出用量请计入。</small></section></div>`;
  }
  function draw(){
   const m=hasPage(current)?getModel(current):null;
@@ -109,12 +116,13 @@
   const out=document.getElementById('mx-cost'),m=getModel(current);
   if(!out||!m)return;
   let sum=0,invalid=false;
-  const r=pricing(m).rates;
+  const priced=pricing(m),rates=priced.rates,creditMult=Number(priced.creditMult)>0?Number(priced.creditMult):1;
+  const charged=Object.fromEntries(Object.entries(rates).map(([k,v])=>[k,Number(v)*creditMult]));
   for(const el of document.querySelectorAll('[data-mx-tokens]')){
    const count=Number(el.value),valid=!el.validity.badInput&&Number.isInteger(count)&&count>=0&&count<=1e7;
    el.setAttribute('aria-invalid',String(!valid));
    if(!valid)invalid=true;
-   else sum+=count*r[el.dataset.mxTokens];
+   else sum+=count*charged[el.dataset.mxTokens];
   }
   out.textContent=invalid?'请输入 0–10,000,000 的整数 Token 数':money(sum/1e6);
  }

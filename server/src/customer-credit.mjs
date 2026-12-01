@@ -16,7 +16,7 @@ function customerCatalogModelIds(cfg,personal){
 }
 export function customerUsagePrices(routes,cfg,{personal=false}={}){
  const visible=customerCatalogModelIds(cfg,personal);
- return routes.filter(({model})=>visible.includes(model.id)).map(({model})=>({id:model.id,name:model.name,price_bps:cfg.customerPaid.usagePrices?.[model.id]??10000})).sort((a,b)=>a.price_bps-b.price_bps);
+ return routes.filter(({model})=>visible.includes(model.id)).map(({model})=>{const credit=Number(model.creditMultiplier);return {id:model.id,name:model.name,price_bps:cfg.customerPaid.usagePrices?.[model.id]??10000,credit_multiplier:Number.isFinite(credit)&&credit>0?credit:1};}).sort((a,b)=>a.price_bps-b.price_bps);
 }
 export function paidBackend(pool,cfg){return {
  matches:req=>pattern.test(req.get('authorization')||''),table:'customer_calls',routes:()=>paidRoutes(pool,cfg),
@@ -41,7 +41,7 @@ export function paidBackend(pool,cfg){return {
    if(!enough)throw new HttpError(402,'该模型可用额度不足，请充值或调小 max_tokens');
    const spent=(await db.query("SELECT coalesce(sum(coalesce(charged_yuan,CASE WHEN status IN ('pending','awaiting_bill') THEN hold_yuan END)),0) AS n FROM customer_calls WHERE key_id=$1",[key.key_id])).rows[0].n;
    if(!(await db.query('SELECT $1::numeric+$2::numeric <= $3::numeric AS ok',[spent,hold,key.limit_yuan])).rows[0].ok)throw new HttpError(402,'这把 Key 的消费上限不足','key_limit_reached');
-   return (await db.query(`INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan,client,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9) RETURNING id`,[a.id,key.key_id,key.owner_id,model.id,route.credentialId,{...model.rates,multiplier:model.multiplier,shared_wallet_price_bps:walletPrice},hold,origin.client,GATEWAY_INSTANCE])).rows[0].id;
+   return (await db.query(`INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan,client,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9) RETURNING id`,[a.id,key.key_id,key.owner_id,model.id,route.credentialId,{...model.rates,multiplier:model.multiplier,credit_multiplier:model.creditMultiplier??1,shared_wallet_price_bps:walletPrice},hold,origin.client,GATEWAY_INSTANCE])).rows[0].id;
   });
  },
  async answered(call,requestId,usage,started){
@@ -104,7 +104,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
     throw new HttpError(409,'账户剩余额度已变化，请查看更新后的金额，再生成 Key');
    const limit=automatic?available:yuanToFen(b.limit_yuan);
    if(limit<=0n||limit>available)
-    throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余官价额度 ¥${fenToYuan(available)}，请调小或充值`);
+    throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余额度 ¥${fenToYuan(available)}，请调小或充值`);
    const k=(await db.query('INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,label,key_hint,model_ids,limit_yuan',[a.id,req.customer.id,text(b.label,'名称',50),hash(secret),secret.slice(-6),models,fenToYuan(limit)])).rows[0];
    await audit(db,req.actor,'customer.key_created',a.organization_id,k.id,{models});return k;
   });res.status(201).json({key,secret,base_url:cfg.origin+'/v1'});
@@ -114,7 +114,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
  app.post('/api/customer-credit/keys/:key/limit',requireCustomer,async(req,res)=>{
   const a=await account(req),b=req.body||{};
   const delta=typeof b.delta_yuan==='string'&&/^-?\d{1,6}(\.\d{1,2})?$/.test(b.delta_yuan)?b.delta_yuan:null;
-  if(delta===null&&(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0))throw new HttpError(400,'请输入新的官价额度消费上限');
+  if(delta===null&&(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0))throw new HttpError(400,'请输入新的额度消费上限');
   const kid=id(req.params.key);let nextLimit;
   const r=await transaction(pool,async db=>{
    const k=(await db.query('SELECT id,limit_yuan FROM customer_api_keys WHERE id=$1 AND account_id=$2 FOR UPDATE',[kid,a.id])).rows[0];if(!k)throw new HttpError(404,'Key 不存在');
@@ -128,7 +128,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
    }else{
     nextLimit=Number(b.limit_yuan);
     if(nextLimit<used-0.0001)throw new HttpError(409,'上限不能低于已用额度');
-    if(nextLimit>remaining+0.0001)throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余官价额度 ¥${remaining.toFixed(2)}；各 Key 上限共享同一额度池`);
+    if(nextLimit>remaining+0.0001)throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余额度 ¥${remaining.toFixed(2)}；各 Key 上限共享同一额度池`);
    }
    return await db.query('UPDATE customer_api_keys SET limit_yuan=$2 WHERE id=$1 RETURNING id',[kid,String(nextLimit)]);
   });

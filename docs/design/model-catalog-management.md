@@ -93,9 +93,10 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/staff/catalog/models` | 列候选模型（含检测结论、listed 状态） |
+| GET | `/api/staff/catalog/models` | 列候选模型（含检测结论、listed 状态、credit_multiplier 算力倍率） |
 | POST | `/api/staff/catalog/models/:id/list` | 上线（`listed=true`） |
 | POST | `/api/staff/catalog/models/:id/unlist` | 下线（`listed=false`） |
+| POST | `/api/staff/catalog/models/:id/credit-multiplier` | 设置算力倍率（0.0001–10，最多 4 位小数；1=官价，0.5=半价） |
 
 ### 读取点改造（目录下移 DB 后必须改）
 

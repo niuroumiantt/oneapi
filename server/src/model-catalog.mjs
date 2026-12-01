@@ -3,8 +3,15 @@
 //   Tab 1 接入并检测 — register a vendor endpoint, probe its /models list (latency), register discovered models as candidates.
 //   Tab 2 管理模型广场 — list candidates, flip the independent `listed` online/offline switch.
 // The catalog is now an operational table (model_catalog), seeded from the old hardcoded OFFICIAL_MODELS.
+import { randomUUID } from 'node:crypto';
 import { costSafeFetch } from './output-guard.mjs';
-import { HttpError, audit, id, text, vault } from './core.mjs';
+import { HttpError, audit, id, vault } from './core.mjs';
+// model_catalog ids are slugs (deepseek-flash, probe-...), not UUIDs. The generic id()
+// helper only accepts UUIDs, so catalog model routes need their own validator.
+const catalogId = value => {
+  if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(value)) throw new HttpError(404, '模型不存在');
+  return value;
+};
 import { requireTechnical } from './workspaces.mjs';
 import { validateLabBaseUrl } from './supplier-lab.mjs';
 
@@ -51,7 +58,7 @@ export function modelCatalogRoutes(app, pool, cfg, requireStaff, fetchImpl = fet
   // ---- Tab 2: list catalog models with their listed state + detection verdict ----
   app.get('/api/staff/catalog/models', requireStaff, async (req, res) => {
     access(req);
-    const rows = (await pool.query(`SELECT id,name,family,subtitle,description,version,upstream,upstream_model,aliases,rates,peak_pricing,tags,uses,caps,price_source,verified,listed,detection_verdict,detected_at,listed_at,listed_by,created_at,updated_at
+    const rows = (await pool.query(`SELECT id,name,family,subtitle,description,version,upstream,upstream_model,aliases,rates,peak_pricing,tags,uses,caps,price_source,verified,listed,credit_multiplier,detection_verdict,detected_at,listed_at,listed_by,created_at,updated_at
       FROM model_catalog ORDER BY family, id`)).rows;
     res.json({ models: rows.map(r => ({ ...r, rates: r.rates || {}, caps: r.caps || {} })) });
   });
@@ -59,7 +66,7 @@ export function modelCatalogRoutes(app, pool, cfg, requireStaff, fetchImpl = fet
   // ---- Tab 2: flip the online/offline switch ----
   async function setListed(req, listed) {
     access(req);
-    const modelId = id(req.params.id);
+    const modelId = catalogId(req.params.id);
     const row = (await pool.query('SELECT id,name FROM model_catalog WHERE id=$1', [modelId])).rows[0];
     if (!row) throw new HttpError(404, '模型不存在');
     await pool.query('UPDATE model_catalog SET listed=$2, listed_at=CASE WHEN $2 THEN now() ELSE listed_at END, listed_by=$3, updated_at=now() WHERE id=$1', [modelId, listed, req.staff.subject]);
@@ -68,6 +75,23 @@ export function modelCatalogRoutes(app, pool, cfg, requireStaff, fetchImpl = fet
   }
   app.post('/api/staff/catalog/models/:id/list', requireStaff, (req, res) => setListed(req, true));
   app.post('/api/staff/catalog/models/:id/unlist', requireStaff, (req, res) => setListed(req, false));
+
+  // ---- Tab 2: set the price multiplier for a listed model ----
+  // Effective charge = official token price x peak multiplier x credit_multiplier.
+  app.post('/api/staff/catalog/models/:id/credit-multiplier', requireStaff, async (req, res) => {
+    access(req);
+    const modelId = catalogId(req.params.id);
+    const raw = String(req.body?.creditMultiplier ?? req.body?.credit_multiplier ?? '').trim();
+    if (!/^\d+(?:\.\d{1,4})?$/.test(raw)) throw new HttpError(400, '算力倍率须为 0.0001–10 的数字，最多 4 位小数');
+    const multiplier = Number(raw);
+    if (!(multiplier > 0 && multiplier <= 10)) throw new HttpError(400, '算力倍率须在 0.0001 至 10 之间');
+    const value = multiplier.toFixed(4);
+    const row = (await pool.query('SELECT name,credit_multiplier FROM model_catalog WHERE id=$1', [modelId])).rows[0];
+    if (!row) throw new HttpError(404, '模型不存在');
+    await pool.query('UPDATE model_catalog SET credit_multiplier=$2, updated_at=now() WHERE id=$1', [modelId, value]);
+    await audit(pool, req.actor, 'catalog.credit_multiplier_updated', null, modelId, { name: row.name, from: row.credit_multiplier, to: value });
+    res.json({ ok: true, id: modelId, creditMultiplier: Number(value) });
+  });
 
   // ---- Tab 1: list probeable endpoints + probe history ----
   app.get('/api/staff/catalog/endpoints', requireStaff, async (req, res) => {
@@ -113,7 +137,7 @@ export function modelCatalogRoutes(app, pool, cfg, requireStaff, fetchImpl = fet
     const created = [];
     for (const mid of modelIds) {
       // A catalog id must be url/slug-safe; derive a slug from the upstream id when it is not already.
-      const slug = /^[a-z0-9][a-z0-9-]{0,79}$/.test(mid) ? mid : 'probe-' + id('x').slice(0, 60);
+      const slug = /^[a-z0-9][a-z0-9-]{0,79}$/.test(mid) ? mid : 'probe-' + randomUUID().replaceAll('-', '').slice(0, 60);
       const exists = (await pool.query('SELECT 1 FROM model_catalog WHERE id=$1', [slug])).rowCount;
       if (exists) continue;
       const row = (await pool.query(`INSERT INTO model_catalog(id,name,family,upstream,upstream_model,aliases,listed,verified,detection_verdict,detected_at)

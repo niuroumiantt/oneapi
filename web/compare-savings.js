@@ -35,7 +35,7 @@
   // Round percentage to two decimal places only after exact subtraction and division.
   const hundredths=bUnits===0n?null:(absolute*10000n+bUnits/2n)/bUnits;
   const percent=hundredths===null?null:hundredths===0n&&absolute>0n?'< 0.01':(Number(hundredths)/100).toLocaleString('zh-CN',{maximumFractionDigits:2});
-  return {...base,status:'compared',direction:difference>0n?'less':difference<0n?'more':'equal',actual_yuan:format(aUnits,scale),reference_estimate_yuan:format(bUnits,scale),difference_yuan:format(difference,scale),absolute_difference_yuan:format(absolute,scale),percentage:percent,percentage_unavailable_reason:bUnits===0n?'预估费用为 0，无法计算百分比。':null,funding_cost_basis:bill.funding_kind==='allocated'?'企业分配额度购入价为面额的 50%（企业确认）':'实际额度包成交比例',formula:'差额 = 参照预估费用 − 平台真实消费（按购包成交折扣折算）；节省比例 = 差额 ÷ 参照预估费用 × 100%。'};
+  return {...base,status:'compared',direction:difference>0n?'less':difference<0n?'more':'equal',actual_yuan:format(aUnits,scale),reference_estimate_yuan:format(bUnits,scale),difference_yuan:format(difference,scale),absolute_difference_yuan:format(absolute,scale),percentage:percent,percentage_unavailable_reason:bUnits===0n?'预估费用为 0，无法计算百分比。':null,funding_cost_basis:bill.funding_kind==='allocated'?'企业分配额度按模型倍率扣减，无额外购入折扣':'实际额度包成交比例',formula:'差额 = 参照预估费用 − 平台实际扣减；节省比例 = 差额 ÷ 参照预估费用 × 100%。'};
  }
  function discount(bill){
   if(bill?.status!=='settled')return null;
@@ -47,7 +47,7 @@
  function actualCost(bill){
   if(bill?.status!=='settled')return null;
   if(bill.funding_kind!=='allocated')return bill.paid_equivalent_yuan;
-  const amount=decimal(bill.charged_yuan);return amount?format(amount.units*5n,amount.scale+1):null;
+  return bill.charged_yuan;
  }
  return {compare,discount,actualCost};
 });

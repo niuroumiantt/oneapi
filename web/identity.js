@@ -231,9 +231,9 @@ function refreshResetLinkCooldown(){
   return query.size?'?'+query:'';
  };
  let cwOfferModel=null,cwOfferCode='',cwOfferKind='',cwInputCode=new URLSearchParams(location.search).get('cw')||'';
- const cwOfferHelp=()=>cwOfferModel?`模型优惠包 · ${cwOfferModel.name} · ${cwOfferModel.discount} 折，仅限该模型使用。`:cwOfferCode
-  ? (cwOfferKind==='direct'?'已识别员工直营折扣码。请填写实付金额，付款前核对到账额度。':cwOfferKind==='task'?'已填入专属 VIP 付款码。请填写实付金额，付款前核对到账额度。':'已识别 VIP 推广码，请填写实付金额。')
-  : (cwInputCode?'优惠码尚未确认，请在下一步核对适用模型与金额。':'通用充值适用于账号已开放模型；购买模型优惠包，请填写对应促销码。');
+ const cwOfferHelp=()=>cwOfferModel?`该模型专属优惠已停用，请改用全模型通用折扣码。`:cwOfferCode
+  ? (cwOfferKind==='direct'?'已识别员工直营折扣码。请填写实付金额，付款前核对实付与赠送额度。':cwOfferKind==='task'?'已填入专属 VIP 付款码。请填写实付金额，付款前核对实付与赠送额度。':'已识别 VIP 推广码，请填写实付金额。')
+  : (cwInputCode?'折扣码尚未确认，请在下一步核对实付与到账金额。':'充多少到账多少；输入有效折扣码后才会打折并产生赠送额度。');
 
  let alipayPay=null,alipayTimer=null,alipayFen=10000,payChannel='alipay_f2f',rechargeReview=null;
   const PAY_CHANNELS={alipay_f2f:{name:'支付宝',path:'alipay',chip:'支付宝电脑网站支付'},wechat_native:{name:'微信支付',path:'wechat',chip:'微信支付 Native'}};
@@ -242,7 +242,7 @@ function refreshResetLinkCooldown(){
  const wholeFen=value=>BigInt(String(value).split('.')[0]);
  const personalMoney=value=>{if(value===null||value===undefined)return '—';const cents=wholeFen(value),absolute=cents<0n?-cents:cents;return `${cents<0n?'-':''}¥${absolute/100n}.${String(absolute%100n).padStart(2,'0')}`;};
  const cleanYuan=value=>{if(value===null||value===undefined||value==='')return '';const n=Number(value);return Number.isFinite(n)?n.toFixed(2):String(value);};
- const employeeCatalog=()=>(employeeCredit.models||[]).map(m=>{const base={hit:Number(m.cached_yuan),miss:Number(m.input_yuan),output:Number(m.output_yuan)},peak={hit:base.hit*m.peak_multiplier,miss:base.miss*m.peak_multiplier,output:base.output*m.peak_multiplier};return {id:m.id,family:m.family,name:m.name,subtitle:m.tags.join('、'),tags:m.capability_tags||m.tags,uses:m.uses,upstreamId:m.id,price:m.peak_multiplier>1?{kind:'timed',offpeak:base,peak}:{kind:'standard',standard:base}};});
+ const employeeCatalog=()=>(employeeCredit.models||[]).map(m=>{const base={hit:Number(m.cached_yuan),miss:Number(m.input_yuan),output:Number(m.output_yuan)},peak={hit:base.hit*m.peak_multiplier,miss:base.miss*m.peak_multiplier,output:base.output*m.peak_multiplier},mult=Number(m.credit_multiplier)>0?Number(m.credit_multiplier):1;return {id:m.id,family:m.family,name:m.name,subtitle:m.tags.join('、'),tags:m.capability_tags||m.tags,uses:m.uses,upstreamId:m.id,creditMultiplier:mult,price:m.peak_multiplier>1?{kind:'timed',offpeak:base,peak}:{kind:'standard',standard:base}};});
  function personalCatalog(){
   if(employeeApi||creditActive())return employeeCatalog();
   const configured=paidCredit?.configured_model_ids;
@@ -288,14 +288,14 @@ function refreshResetLinkCooldown(){
  function personalScopedBalance(data,{compact=false}={}){
   const rows=personalScopeRows(data);if(!rows)return '<p class="scope-note">额度范围暂未加载，请刷新后查看。</p>';
   const common=rows.find(r=>!r.model_id),special=rows.filter(r=>r.model_id&&personalScopeAmount(r)>0);
-  return `<div class="scope-summary${compact?' scope-compact':''}" aria-label="额度适用范围"><div class="scope-common"><span>通用额度</span><b>${personalScopeMoney(personalScopeAmount(common))}</b><small>适用于账号已开放模型</small></div><div class="scope-special"><span>模型专属额度</span><b>${personalScopeMoney(special.reduce((n,r)=>n+personalScopeAmount(r),0n))}</b><small>仅供对应模型使用</small></div>${special.length?`<details class="scope-details"><summary>查看 ${special.length} 个模型的额度</summary><ul>${special.map(r=>`<li><span>${esc(r.name)}</span><b>${personalScopeMoney(personalScopeAmount(r))}</b><small>实付 ${personalMoney(r.paid_fen)}${BigInt(r.gift_code_fen||'0')>0n?` · 赠送 ${personalMoney(r.gift_code_fen)}${r.next_gift_expires_at?' · 最近赠送到期 '+new Date(r.next_gift_expires_at).toLocaleDateString('zh-CN'):''}`:''}</small></li>`).join('')}</ul>${btn('按购买批次查看','model-pack-balances','type="button"','quiet')}</details>`:''}</div>`;
+  return `<div class="scope-summary${compact?' scope-compact':''}" aria-label="额度适用范围"><div class="scope-common"><span>通用额度</span><b>${personalScopeMoney(personalScopeAmount(common))}</b><small>所有模型共用同一额度池</small></div><div class="scope-special"><span>历史专属余额</span><b>${personalScopeMoney(special.reduce((n,r)=>n+personalScopeAmount(r),0n))}</b><small>旧订单保留，不再新售；调用按同一额度池扣费</small></div>${special.length?`<details class="scope-details"><summary>查看 ${special.length} 个模型的历史余额</summary><ul>${special.map(r=>`<li><span>${esc(r.name)}</span><b>${personalScopeMoney(personalScopeAmount(r))}</b><small>实付 ${personalMoney(r.paid_fen)}${BigInt(r.gift_code_fen||'0')>0n?` · 赠送 ${personalMoney(r.gift_code_fen)}${r.next_gift_expires_at?' · 最近赠送到期 '+new Date(r.next_gift_expires_at).toLocaleDateString('zh-CN'):''}`:''}</small></li>`).join('')}</ul>${btn('按购买批次查看','model-pack-balances','type="button"','quiet')}</details>`:''}</div>`;
  }
  function personalModelBalance(id){
   const rows=personalScopeRows(personalBilling);if(!rows)return '<span class="scope-note">暂未加载</span>';
-  const shared=personalScopeAmount(rows.find(r=>!r.model_id)),own=personalScopeAmount(rows.find(r=>r.model_id===id));
-  const price=paidCredit?.models?.find(model=>model.id===id)?.price_bps??10000;
-  const common=shared*10000n/BigInt(price),total=common+own;
-  return `<b>${personalScopeMoney(total)}</b><small>${total>0?(own>0?'专属 '+personalScopeMoney(own)+' + 通用约 '+personalScopeMoney(common):price<10000?'按 '+price/1000+' 折换算':'使用通用额度'):'暂无额度'}</small>`;
+  const shared=personalScopeAmount(rows.find(r=>!r.model_id)),own=personalScopeAmount(rows.find(r=>r.model_id===id)),total=shared+own;
+  const model=paidCredit?.models?.find(model=>model.id===id),mult=Number(model?.credit_multiplier)>0?Number(model.credit_multiplier):1;
+  const legacy=own>0n?' · 含历史专属余额 '+personalScopeMoney(own):'';
+  return `<b>${personalScopeMoney(total)}</b><small>${total>0?`同一额度池 · 算力倍率 ${mult}x${legacy}`:'暂无额度'}</small>`;
  }
  let personalCompactViews={home:'trends',models:'available',billing:'payment'};
  const personalModelPages={selected:0,available:0};
@@ -318,7 +318,7 @@ function refreshResetLinkCooldown(){
    ${employeeApi?'':compactSections('models',[['available','备选模型'],['selected','已选模型']])}
    <section class="mm-section mm-selected" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title">已选模型 <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${available.length?`<button type="button" data-live="personal-model-add-all">${ico('list-plus')}全选</button>`:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}为已选模型生成 Key</button></div></div>${personalModelCollection(selected,true)}</section>
    ${(available.length||!employeeApi)?`<section class="mm-section mm-available" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title">备选模型 <span>${available.length}</span></h2><span class="mm-selection-note">加入清单，或直接接入</span></div>${personalModelCollection(available,false)}</section>`:''}
-   <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。先扣该模型专属包，再扣通用额度；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
+   <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;
  }
  // Green: answering. Red: failing or not connected. Amber: not measured yet or paused.
@@ -588,17 +588,21 @@ function overviewModelPicker(available){
  const models=(paidCredit?.models||[]).map(m=>{
   const meta=(typeof window!=='undefined'&&Array.isArray(window.SemiflyModels)?window.SemiflyModels:[]).find(x=>x.id===m.id);
   const price=meta?.price,rate=price?.kind==='timed'?price[personalPricePeriod]:price?.standard;
-  const mult=Number(m.credit_multiplier)>0?Number(m.credit_multiplier):1,official=Number(rate?.miss||0),unit=official*mult;
-  return {id:m.id,name:meta?.name||m.name||m.id,mult,unit};
- }).filter(m=>m.unit>0);
+  const mult=Number(m.credit_multiplier)>0?Number(m.credit_multiplier):1;
+  const officialIn=Number(rate?.miss||0),officialOut=Number(rate?.output||0);
+  return {id:m.id,name:meta?.name||m.name||m.id,mult,officialIn,officialOut,input:officialIn*mult,output:officialOut*mult};
+ }).filter(m=>m.officialIn>0);
  if(!models.length)return '';
  const selected=models.some(m=>m.id===overviewModelId)?overviewModelId:models[0].id;
  const yuan=Number(available??0n)/100,tokens=unit=>unit>0?Math.floor(yuan/unit).toLocaleString('zh-CN'):'—';
- const options=models.map(m=>`<option value="${esc(m.id)}" data-overview-price="${m.unit.toFixed(2)}" data-overview-tokens="${tokens(m.unit)}" ${m.id===selected?'selected':''}>${esc(m.name)} · ${m.mult}x（${overviewRateLabel(m.mult)}）</option>`).join('');
+ const priceText=value=>'¥'+Number(value||0).toFixed(2);
+ const options=models.map(m=>`<option value="${esc(m.id)}" data-overview-price="${priceText(m.input)}" data-overview-official="${priceText(m.officialIn)} / ${priceText(m.officialOut)}" data-overview-tokens="${tokens(m.input)}" ${m.id===selected?'selected':''}>${esc(m.name)} · ${m.mult}x（${overviewRateLabel(m.mult)}）</option>`).join('');
  const current=models.find(m=>m.id===selected);
- return `<section class="pd-card pd-model-pick" aria-labelledby="pd-model-pick-title"><div class="pd-card-head"><div><h2 id="pd-model-pick-title">选模型看扣费倍率</h2><p>官价 × 倍率 = 实际扣费；同一额度池，不改变余额口径</p></div></div>
-  <label class="pd-model-select"><span>模型</span><select data-overview-model>${options}</select></label>
-  <div class="pd-model-out"><div><small>你的输入价（每百万 Token）</small><b data-overview-price>¥${current.unit.toFixed(2)}</b></div><div><small>当前额度约可跑官方输入</small><b data-overview-tokens>${tokens(current.unit)} 百万</b></div></div></section>`;
+ const rows=models.map(m=>`<div class="pd-model-row"><span>${esc(m.name)}</span><span>${priceText(m.officialIn)} / ${priceText(m.officialOut)}</span><span>${m.mult}x</span><span>${priceText(m.input)} / ${priceText(m.output)}</span></div>`).join('');
+ return `<section class="pd-card pd-model-pick" aria-labelledby="pd-model-pick-title"><div class="pd-card-head"><div><h2 id="pd-model-pick-title">模型官方价格与扣费倍率</h2><p>官方 Token 价 × 模型倍率 = 你的扣费价；所有模型共用同一额度池</p></div></div>
+  <label class="pd-model-select"><span>试算模型</span><select data-overview-model>${options}</select></label>
+  <div class="pd-model-out"><div><small>官方价（输入 / 输出，每百万 Token）</small><b data-overview-official>${priceText(current.officialIn)} / ${priceText(current.officialOut)}</b></div><div><small>你的扣费价（${current.mult}x）</small><b data-overview-price>${priceText(current.input)} / ${priceText(current.output)}</b></div></div>
+  <div class="pd-model-list" aria-label="各模型官方价格与折算价"><div class="pd-model-row pd-model-row-head"><span>模型</span><span>官方价 输入/输出</span><span>倍率</span><span>你的价 输入/输出</span></div>${rows}</div></section>`;
 }
 let overviewModelId='';
 function personalHomeContent(){
@@ -727,7 +731,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const usage=personalBilling?.usage_by_model||[];
   const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
   const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
-  panelRedraw=null;mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>官价额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+  panelRedraw=null;mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
  }
  // 同一套页眉和目录：个人与企业只差权限，不差页面。
  let paidCredit=null;
@@ -868,7 +872,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   // 余额构成红绿条：与概览一致（虚线框=历史累计，左绿右红，已用实付透明露出）。
   const creditBar=s&&BigInt(s.max_face_fen||s.face_fen||0)?(f=>{const max=BigInt(f.max_face_fen||f.face_fen),green=BigInt(f.green_fen||0),red=BigInt(f.red_fen||0),spent=BigInt(f.spent_red_fen||0),pct=v=>Number(max)>0?Math.max(0,Math.min(100,Number(v)/Number(max)*100)):0,gw=pct(green),rw=pct(red),sw=pct(spent);return `<div class="credit-bar-block"><div class="credit-bar-head"><span>官价额度构成</span><b>可用 ${personalMoney(f.remaining_fen)} / 历史累计 ${personalMoney(f.max_face_fen||f.face_fen)}</b></div><div class="credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付剩余 ${personalMoney(String(red))}，已用实付 ${personalMoney(String(spent))}"><i class="seg-green" style="width:${gw}%">${gw>=18?personalMoney(String(green)):''}</i><i class="seg-red" style="width:${rw}%">${rw>=18?personalMoney(String(red)):''}</i><i class="seg-spent-red" style="width:${sw}%"></i></div></div><div class="credit-bar-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付剩余 ${personalMoney(String(red))}</span><span><i class="dot-spent"></i>已用实付 ${personalMoney(String(spent))}</span></div></div>`;})(s):'';
   const keyRows=p.keys.map(k=>{const used=Number(k.used_yuan||0),limit=Number(k.limit_yuan||0),pct=limit>0?Math.min(100,used/limit*100):0;return `<div class="paid-key-row"><div class="paid-key-main"><b>${esc(k.label)}</b><small>尾号 ${esc(k.key_hint)} · ${(k.model_ids||[]).map(esc).join(' / ')} · ${new Date(k.created_at).toLocaleDateString('zh-CN')}${k.revoked_at?' · 已停用':''}</small></div><div class="paid-key-meter"><div class="paid-key-meter-bar"><i style="width:${pct}%"></i></div><small>已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)} · ${k.calls||0} 次调用</small></div><div class="paid-key-actions">${k.revoked_at?'<span class="live-pill muted">已停用</span>':`<button type="button" data-live="paid-limit" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-limit="${limit}" data-used="${used}">调额度</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}">停用</button>`}</div></div>`;}).join('');
-  return `${purchaseEntry('keys')}<section class="personal-state-panel paid-keys-panel"><div class="paid-keys-head"><div><h2>我的付费 API Key</h2><p>调用按官网价扣官价额度；每把 Key 单独选模型、设消费上限，用到上限即停止。</p></div>${p.enabled?`<button class="live-button primary" data-live="paid-create">${ico('command')} 生成 Key</button>`:''}</div>${creditBar}<div class="paid-key-list">${keyRows||'<p class="personal-model-empty">还没有 Key。生成第一把 Key 后，这里会显示它的模型、消费上限和已用额度。</p>'}</div>${p.enabled?`<p class="live-small">最多保留 5 把有效 Key；Key 只在创建时显示一次。已停用的 Key 仍保留用量记录。</p>`:'<p class="live-small">付费调用尚未开放，生成 Key 的入口会在验收后开启。</p>'}<div class="paid-keys-foot"><a href="${bill}">${ico('receipt-text')} 购买额度 / 账单与退款</a><a href="#realtesting">${ico('arrow-left-right')} API 对比（我们与官方 API 逐项实测）</a></div></section>`; }
+  return `${purchaseEntry('keys')}<section class="personal-state-panel paid-keys-panel"><div class="paid-keys-head"><div><h2>我的付费 API Key</h2><p>调用按官方 Token 价 × 模型倍率扣同一额度池；每把 Key 单独选模型、设消费上限，用到上限即停止。</p></div>${p.enabled?`<button class="live-button primary" data-live="paid-create">${ico('command')} 生成 Key</button>`:''}</div>${creditBar}<div class="paid-key-list">${keyRows||'<p class="personal-model-empty">还没有 Key。生成第一把 Key 后，这里会显示它的模型、消费上限和已用额度。</p>'}</div>${p.enabled?`<p class="live-small">最多保留 5 把有效 Key；Key 只在创建时显示一次。已停用的 Key 仍保留用量记录。</p>`:'<p class="live-small">付费调用尚未开放，生成 Key 的入口会在验收后开启。</p>'}<div class="paid-keys-foot"><a href="${bill}">${ico('receipt-text')} 购买额度 / 账单与退款</a><a href="#realtesting">${ico('arrow-left-right')} API 对比（我们与官方 API 逐项实测）</a></div></section>`; }
  let personalUsagePeriod='month',personalUsageView='models',personalUsagePage=0,personalUsageRequest=0,personalUsageState=null;
 let focusKeyId='';
  for(const query of ['(max-width:700px)','(max-height:679px)'])window.matchMedia(query).addEventListener('change',()=>{if(personalTab==='usage'&&!panelOrg){personalUsagePage=0;if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}});
@@ -889,7 +893,7 @@ let focusKeyId='';
   personalCallsState={owner,period,page,size,loading:true};updatePersonalDashboard();
   try{const data=await api(`/api/customer-credit/usage/calls?period=${period}&page=${page}&size=${size}`);if(request===personalCallsRequest&&owner===me?.user?.id)personalCallsState={owner,period,page,size,data};}
   catch(error){if(request===personalCallsRequest)personalCallsState={owner,period,page,size,error:true};}
-  if(request===personalCallsRequest&&personalTab==='usage'&&!panelOrg)updatePersonalDashboard();
+  if(request===personalCallsRequest&&!panelOrg&&(personalTab==='usage'||personalTab==='overview'))updatePersonalDashboard();
  }
  function personalCallContent(){
   const state=personalCallsState?.owner===me?.user?.id&&personalCallsState.period===personalUsagePeriod&&personalCallsState.page===personalUsagePage&&personalCallsState.size===personalCallsPageSize?personalCallsState:null,data=state?.data;
@@ -1393,7 +1397,7 @@ const rechargeAmounts=data=>{
   const done=o?.status==='paid'?`<section class="alipay-result ok" aria-label="充值成功"><p role="status">充值成功</p>${rechargeBreakdown(o)}${o.paid_at?`<time datetime="${esc(o.paid_at)}">${billingTime(o.paid_at)}（北京时间）</time>`:''}</section>`:o?`<p class="alipay-result" role="status">上一笔付款订单已失效。可以在资金记录查看到账情况。</p>`:'';
   const presets=[5000,10000,50000,100000];
   const pick=channels.length>1?`<div class="alipay-presets pay-channels" role="radiogroup" aria-label="支付方式">${channels.map(c=>`<button type="button" role="radio" aria-checked="${c===payChannel}" class="alipay-preset ${c===payChannel?'active':''}" data-live="pay-channel" data-channel="${c}">${c==='wechat_native'?wechatLogo:alipayLogo}${PAY_CHANNELS[c].name}</button>`).join('')}</div>`:'';
-  return `${done}${pick}<div class="recharge-layout"><div class="recharge-entry"><label class="recharge-amount-label" for="alipay-yuan">实付金额（元）</label><div class="recharge-amount"><span aria-hidden="true">¥</span><input id="alipay-yuan" inputmode="decimal" autocomplete="off" maxlength="8" aria-describedby="recharge-amount-help" placeholder="最低 5 元" value="${(alipayFen/100).toFixed(2)}"></div><p id="recharge-amount-help" class="recharge-help">实付最低 ¥5，最高 ¥50,000。充值金额即到账官价额度，促销码按每个模型分别试算。</p><div class="alipay-presets recharge-presets" aria-label="常用充值额度">${presets.map(f=>`<button type="button" aria-pressed="${alipayFen===f}" class="alipay-preset ${alipayFen===f?'active':''}" data-live="alipay-amount" data-fen="${f}">¥${f/100}</button>`).join('')}</div><details class="recharge-promo" ${cwInputCode?'open':''}><summary>有促销码？</summary><label for="pack-promo">促销码${me?.user?.vip?'（VIP 已自动折扣，可不填）':'（可不填）'}</label><input id="pack-promo" autocomplete="off" maxlength="40" placeholder="输入促销码" value="${esc(cwInputCode)}"><p class="recharge-help" id="cw-offer-help">${cwOfferHelp()}</p></details><div id="live-form-message" role="status"></div></div><section class="recharge-payment" data-provider="${wechat?'wechat':'alipay'}" aria-label="付款方式"><div class="recharge-provider-row"><div class="recharge-provider">${wechat?wechatLogo:alipayLogo}<div><strong>${wechat?'微信支付':'支付宝'}</strong><span>已开通 · ${wechat?'本页扫码':'官方收银台付款'}</span></div></div><details class="recharge-filing"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>网站已完成 ICP 备案</span></summary><div class="recharge-filing-info"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" aria-label="${esc(filingNumber)}，打开工信部备案查询">${esc(filingNumber)}</a><p>备案域名：${esc(filingDomain)}<br>网站主办单位：上海艾泽可科技有限公司<br>支付收款方：深圳市格洛可半导体有限公司</p></div></details></div>${btn(wechat?'核对金额，继续微信付款':'核对金额，继续支付宝付款','alipay-create','type="button"','primary recharge-submit')}<details class="recharge-instructions"><summary>付款说明</summary><ol class="recharge-steps"><li>输入实付金额，核对赠送和到账额度</li><li>${wechat?'用微信扫描付款码':'在支付宝收银台扫码或登录付款'}</li><li>付款成功后返回，额度自动到账</li></ol></details><p class="recharge-help">点击后先确认金额，再进入付款。<br>收款方：深圳市格洛可半导体有限公司</p></section></div>`;
+  return `${done}${pick}<div class="recharge-layout"><div class="recharge-entry"><label class="recharge-amount-label" for="alipay-yuan">实付金额（元）</label><div class="recharge-amount"><span aria-hidden="true">¥</span><input id="alipay-yuan" inputmode="decimal" autocomplete="off" maxlength="8" aria-describedby="recharge-amount-help" placeholder="最低 5 元" value="${(alipayFen/100).toFixed(2)}"></div><p id="recharge-amount-help" class="recharge-help">实付最低 ¥5，最高 ¥50,000。默认充多少到账多少；输入有效折扣码后，实付与赠送额度会分别列出。</p><div class="alipay-presets recharge-presets" aria-label="常用充值额度">${presets.map(f=>`<button type="button" aria-pressed="${alipayFen===f}" class="alipay-preset ${alipayFen===f?'active':''}" data-live="alipay-amount" data-fen="${f}">¥${f/100}</button>`).join('')}</div><details class="recharge-promo" ${cwInputCode?'open':''}><summary>有促销码？</summary><label for="pack-promo">折扣码（可不填）</label><input id="pack-promo" autocomplete="off" maxlength="40" placeholder="输入促销码" value="${esc(cwInputCode)}"><p class="recharge-help" id="cw-offer-help">${cwOfferHelp()}</p></details><div id="live-form-message" role="status"></div></div><section class="recharge-payment" data-provider="${wechat?'wechat':'alipay'}" aria-label="付款方式"><div class="recharge-provider-row"><div class="recharge-provider">${wechat?wechatLogo:alipayLogo}<div><strong>${wechat?'微信支付':'支付宝'}</strong><span>已开通 · ${wechat?'本页扫码':'官方收银台付款'}</span></div></div><details class="recharge-filing"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>网站已完成 ICP 备案</span></summary><div class="recharge-filing-info"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" aria-label="${esc(filingNumber)}，打开工信部备案查询">${esc(filingNumber)}</a><p>备案域名：${esc(filingDomain)}<br>网站主办单位：上海艾泽可科技有限公司<br>支付收款方：深圳市格洛可半导体有限公司</p></div></details></div>${btn(wechat?'核对金额，继续微信付款':'核对金额，继续支付宝付款','alipay-create','type="button"','primary recharge-submit')}<details class="recharge-instructions"><summary>付款说明</summary><ol class="recharge-steps"><li>输入实付金额，核对赠送和到账额度</li><li>${wechat?'用微信扫描付款码':'在支付宝收银台扫码或登录付款'}</li><li>付款成功后返回，额度自动到账</li></ol></details><p class="recharge-help">点击后先确认金额，再进入付款。<br>收款方：深圳市格洛可半导体有限公司</p></section></div>`;
  }
  function alipayWatch(){
   clearInterval(alipayTimer);alipayTimer=null;
@@ -1538,11 +1542,13 @@ const rechargeAmounts=data=>{
   return `<div class="pb-credit${overview?' ph-credit':''}"><div class="pb-credit-track" role="img" aria-label="实付剩余 ${personalMoney(String(paid))}${giftCode?`，赠送剩余 ${personalMoney(String(gift))}`:''}">${giftCode?`<span class="pb-credit-gift" style="width:${width(gift)}%"></span>`:''}<span class="pb-credit-paid" style="width:${width(paid)}%"></span></div><div class="pb-credit-legend"><span><i class="pb-credit-paid"></i>实付 ${personalMoney(String(paid))}</span>${giftCode?`<span><i class="pb-credit-gift"></i>赠送 ${personalMoney(String(gift))}</span>`:''}${overview?`<span class="ph-credit-spent">累计实付消费 ${personalMoney(data.total_spent_fen)}</span>`:`<a href="#${refundRoute}">${refund==null?'查看可退金额':'当前可退 '+personalMoney(refund)} ${ico('arrow-right')}</a>`}</div></div>`;
  }
  let rechargeEstimateTimer, rechargeEstimateVersion=0, rechargeEstimatePage=0, rechargeEstimate=null;
- const personalPromoHelp=()=>me?.user?.vip?'VIP 身份已自动享受专属折扣，无需输入促销码。':cwInputCode?cwOfferHelp():'模型专属码到账后仅限对应模型。';
+ // Recharge is 1:1 unless a valid discount code is entered (owner decision 2026-12-01).
+ // VIP status no longer auto-applies a discount; model-specific promo packs were retired.
+ const personalPromoHelp=()=>cwInputCode?cwOfferHelp():'充多少到账多少。持有折扣码可在付款前输入，按折扣计入赠送额度。';
  function rechargeAllocationBar(paid,total,{model=false,gift=true}={}){
   if(!gift){
    const value=personalMoney(paid);
-   return `<div class="pb-allocation-labels"><span>充值金额<b>${value}</b></span><span>到账官价额度<b>${value}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充值 ${value}，到账官价额度 ${value}"><span class="pb-allocation-paid" style="width:100%"></span></div>`;
+   return `<div class="pb-allocation-labels"><span>充值金额<b>${value}</b></span><span>到账额度<b>${value}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充值 ${value}，到账额度 ${value}"><span class="pb-allocation-paid" style="width:100%"></span></div>`;
   }
   const extra=Math.max(0,total-paid),giftWidth=total>0?Math.min(100,extra/total*100):0;
   const label=model?'优惠折合增加':'赠送额度';
@@ -1550,7 +1556,7 @@ const rechargeAmounts=data=>{
  }
  function initRechargeEstimate(container){
   if(container.firstElementChild)return;
-  container.innerHTML=`<div class="pb-estimate-head"><h2>各模型可用官价额度</h2><p hidden>充值 <b>—</b> · 到账官价额度 <b>—</b></p></div>
+  container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>实付 <b>—</b> · 赠送 <b>—</b> · 到账 <b>—</b></p></div>
    <div class="pb-allocation-total" hidden></div>
    <div class="pb-estimate-models" hidden></div>
    <div class="pb-estimate-foot" hidden><p></p><nav aria-label="模型额度分页" hidden>
@@ -1567,58 +1573,42 @@ const rechargeAmounts=data=>{
   const quote=rechargeEstimate;
   if(!quote)return;
   const typedPromo=host.querySelector('#pack-promo')?.value.trim();
-  const vipDiscount=Boolean(quote.discount_snapshot?.vip_default);
-  const promotion=Boolean(vipDiscount||(quote.appliedPromo&&quote.appliedPromo===typedPromo));
-  const pack=promotion?quote.discount_snapshot?.model_pack:null;
+  const promotion=Boolean(quote.appliedPromo&&quote.appliedPromo===typedPromo);
   container.classList.toggle('pb-has-promotion',promotion);
-  const received=Number(quote.face_fen),paid=Number(quote.amount_fen);
-  const models=pack?[pack]:quote.models||[];
+  const received=Number(quote.face_fen),paid=Number(quote.amount_fen),gift=Math.max(0,received-paid);
+  const models=quote.models||[];
   const size=3,pages=Math.max(1,Math.ceil(models.length/size));
   rechargeEstimatePage=Math.min(rechargeEstimatePage,pages-1);
   const visibleModels=models.slice(rechargeEstimatePage*size,(rechargeEstimatePage+1)*size);
   const grid=container.querySelector('.pb-estimate-models');
   const period=personalPricePeriod==='peak'?'peak':'offpeak';
   const catalog=window.SemiflyModels||[];
-  const prices=visibleModels.map(({id})=>catalog.find(model=>model.id===id)?.price);
   const peakHours='高峰：工作日 9:00–12:00、14:00–18:00（北京时间，法定节假日除外）；其余为空闲。';
-  const layout=JSON.stringify(visibleModels.map(({id,name})=>[id,name]));
+  const layout=JSON.stringify(visibleModels.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
   if(grid.dataset.layout!==layout){
-   grid.innerHTML=visibleModels.map((model,index)=>`<section class="pb-estimate-model"><div class="pb-model-brand">${model.id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':model.id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':''}</div><h3>${esc(model.name)}</h3>${prices[index]?.kind==='timed'?`<div class="pb-estimate-period"><label>价格时段 <select aria-label="${esc(model.name)} 价格时段" data-recharge-period><option value="offpeak">空闲</option><option value="peak">高峰</option></select></label><small>${peakHours}</small></div>`:''}<div class="pb-model-quota"><span>本次可用官价额度</span><div class="pb-quota-value"><strong></strong><span class="pb-discount"></span></div><div class="pb-allocation-model"></div></div><div class="pb-estimate-rates"></div></section>`).join('');
+   grid.innerHTML=visibleModels.map(({id,name,credit_multiplier})=>{
+    const mult=Number(credit_multiplier)>0?Number(credit_multiplier):1;
+    const price=catalog.find(model=>model.id===id)?.price;
+    const timed=price?.kind==='timed';
+    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>你的消耗 = 官方 Token 价 × ${mult}x，从同一额度池扣除。${timed?peakHours:''}</small></section>`;
+   }).join('');
    grid.dataset.layout=layout;
   }
   grid.querySelectorAll('[data-recharge-period]').forEach(select=>{select.value=period;});
   grid.hidden=!visibleModels.length;
   const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
-  const formatRate=value=>'¥'+Number(value).toLocaleString('zh-CN',{maximumFractionDigits:6});
-  grid.querySelectorAll('.pb-estimate-model').forEach((element,index)=>{
-   const model=visibleModels[index],price=prices[index];
-   const quota=!promotion?paid:pack?received:Math.round(received*10000/model.price_bps);
-   const ratio=pack?paid/received:paid/received*model.price_bps/10000;
-   element.querySelector('.pb-model-quota').hidden=false;
-   setText(element.querySelector('.pb-model-quota>span'),'本次充值使用本模型，可用官价额度，');
-   element.querySelector('.pb-discount').hidden=!promotion;
-   element.querySelector('.pb-allocation-model').innerHTML=rechargeAllocationBar(paid,quota,{model:promotion});
-   setText(element.querySelector('strong'),'约 '+personalMoney(quota));
-   setText(element.querySelector('.pb-discount'),'约 '+(ratio*10).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 折');
-   const rates=price?.kind==='timed'?price[period]:price?.standard;
-   const details=element.querySelector('.pb-estimate-rates');
-   // Use the quote for actual cash/credit. A model pack already has its discount in face_fen.
-   const rateKey=JSON.stringify([rates,ratio,promotion]);
-   if(details.dataset.rateKey===rateKey)return;
-   details.dataset.rateKey=rateKey;
-   details.innerHTML=rates?`<table data-nosort aria-label="${esc(model.name)} 单价"><thead><tr><th scope="col">用量</th><th scope="col">官方价</th>${promotion?`<th scope="col" class="pb-promo-rate">优惠价<small class="pb-price-ratio">官价的 ${(ratio*100).toLocaleString('zh-CN',{maximumFractionDigits:2})}%</small></th>`:''}</tr></thead><tbody>${[['未命中输入','miss'],['缓存命中','hit'],['输出','output']].map(([label,key])=>`<tr><th scope="row">${label}</th><td>${formatRate(rates[key])}</td>${promotion?`<td class="pb-promo-rate"><b>${formatRate(rates[key]*ratio)}</b></td>`:''}</tr>`).join('')}</tbody></table>`:'';
-  });
-  setText(container.querySelector('h2'),!promotion?'我的额度':pack?'本次充值的模型专属官价额度':'本次充值折合的官价额度');
+  setText(container.querySelector('h2'),'本次到账额度');
   const totals=container.querySelector('.pb-estimate-head p');
   totals.hidden=false;
   const allocation=container.querySelector('.pb-allocation-total');
   allocation.hidden=false;
-  allocation.innerHTML=rechargeAllocationBar(paid,paid,{gift:false});
-  totals.querySelectorAll('b').forEach((element,index)=>setText(element,personalMoney([paid,paid][index])));
+  // Left is gift, right is actually paid, matching the overview balance bar.
+  allocation.innerHTML=rechargeAllocationBar(paid,received);
+  totals.querySelectorAll('b').forEach((element,index)=>setText(element,personalMoney([paid,gift,received][index])));
   const foot=container.querySelector('.pb-estimate-foot');
   foot.hidden=false;
-  const note=!promotion?'输入有效促销码后，即可查看本次充值的优惠价与折合额度。':pack?`仅限 ${pack.name} 使用，已按促销折扣换算。`:models.length?'本次充值的官价额度按每个模型分别试算，额度不可相加。':'当前没有已开放的可用模型。';
-  setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示无促销码的试算。':''));
+  const note=promotion?`折扣码已应用：实付 ${personalMoney(paid)}，赠送 ${personalMoney(gift)}，全部进入同一额度池，所有模型共用。`:'充值 1:1：充多少到账多少，全部记为实付；输入有效折扣码后才会产生赠送额度。';
+  setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示 1:1 试算。':''));
   const nav=foot.querySelector('nav');
   nav.hidden=pages<=1;
   setText(nav.querySelector('span'),`${rechargeEstimatePage+1} / ${pages}`);
@@ -1631,7 +1621,7 @@ const rechargeAmounts=data=>{
   const help=host.querySelector('#cw-offer-help');
   if(help){
    const promo=host.querySelector('#pack-promo')?.value.trim();
-   setText(help,vipDiscount?(quote.previewError?'促销码未应用，已按 VIP 身份折扣试算。':'VIP 身份折扣已自动应用，无需输入促销码。'):quote.previewError?'促销码未应用。':promotion?(pack?'促销码已应用，仅限该模型。':'促销码已应用，可核对到账金额。'):promo?(container.getAttribute('aria-busy')==='true'?'正在验证促销码…':'促销码未应用。'):personalPromoHelp());
+   setText(help,quote.previewError?'折扣码未应用，已按 1:1 试算。':promotion?'折扣码已应用：实付与赠送已分别列出。':promo?(container.getAttribute('aria-busy')==='true'?'正在验证折扣码…':'折扣码未应用。'):personalPromoHelp());
   }
  }
  function refreshRechargeEstimate(immediate=false){
@@ -1651,7 +1641,7 @@ const rechargeAmounts=data=>{
   if(cash<500||cash>5000000){showUnavailable('输入 ¥5–¥50,000 的实付金额后查看换算。');return;}
   if(rechargeEstimate){
    const snapshot=rechargeEstimate.discount_snapshot,percent=Number(snapshot?.percent);
-   const knownDiscount=snapshot?.vip_default||snapshot?.promo_code||snapshot?.task_code;
+   const knownDiscount=snapshot?.promo_code||snapshot?.task_code;
    const face=knownDiscount&&percent>0&&percent<100?Math.floor(cash*100/percent):cash;
    rechargeEstimate={...rechargeEstimate,amount_fen:cash,face_fen:face,appliedPromo:null};drawRechargeEstimate(container);
   }
@@ -1688,7 +1678,7 @@ const rechargeAmounts=data=>{
   const intent=readModelIntent(),next=intent?.scope==='personal'?'#personal/connect/'+esc(intent.id):'#personal/keys';
   if(o?.status==='pending'&&!o.expired&&(o.qr_svg||o.pay_url))return alipayPanel('personal',channels);
   if(o?.status==='paid')return `<div class="pb-paid"><h2>${ico('check')} 充值成功</h2>${rechargeBreakdown(o)}<p>${o.discount?.model_pack?`额度已到账，仅限 ${esc(o.discount.model_pack.name)} 使用。`:'额度已到账，可继续配置模型和 Key。'}</p><div><a class="live-button primary" href="${next}">继续接入</a>${btn('继续充值','alipay-reset')}</div></div>`;
-  return `<div class="pb-checkout"><div class="pb-amount-entry"><label for="alipay-yuan">实付金额（元）</label><div class="recharge-amount"><span aria-hidden="true">¥</span><input id="alipay-yuan" inputmode="decimal" autocomplete="off" maxlength="8" aria-describedby="pb-amount-help" value="${esc(billingAmountDraft)}"></div><div class="alipay-presets recharge-presets" aria-label="常用充值金额">${[5000,10000,50000,100000].map(f=>`<button type="button" aria-pressed="${Number(billingAmountDraft)*100===f}" class="alipay-preset ${Number(billingAmountDraft)*100===f?'active':''}" data-live="alipay-amount" data-fen="${f}">¥${f/100}</button>`).join('')}</div><p id="pb-amount-help" class="pb-muted">实付 ¥5–¥50,000，下一步核对到账额度。</p><label class="pb-promo" for="pack-promo">促销码 <span>${me?.user?.vip?'VIP 已自动折扣 · 选填':'选填'}</span><input id="pack-promo" autocomplete="off" maxlength="40" placeholder="有促销码可在此填写" value="${esc(cwInputCode)}" aria-describedby="cw-offer-help"></label><p id="cw-offer-help" class="pb-muted" role="status">${esc(personalPromoHelp())}</p></div><div class="pb-pay-action"><span id="pb-channel-label">付款方式</span><div class="pb-payment-methods" role="group" aria-labelledby="pb-channel-label">${channels.map(c=>`<button type="button" class="pb-payment-method" data-live="pay-channel" data-channel="${c}" aria-label="${PAY_CHANNELS[c].name}" aria-pressed="${payChannel===c}">${c==='wechat_native'?'<img class="pb-wechat-logo" src="/assets/payments/wechat-pay.svg" alt="微信支付">':'<img class="pb-alipay-logo" src="/assets/payments/alipay.ico" alt="">支付宝'}<span class="pb-payment-check" aria-hidden="true">${payChannel===c?ico('check'):''}</span></button>`).join('')}</div><p class="pb-muted">充值金额即到账官价额度</p>${btn('核对金额，继续付款','alipay-create','type="button"','primary')}<p class="pb-payee">收款方：深圳市格洛可半导体有限公司</p><div id="live-form-message" role="status"></div></div></div>`;
+  return `<div class="pb-checkout"><div class="pb-amount-entry"><label for="alipay-yuan">实付金额（元）</label><div class="recharge-amount"><span aria-hidden="true">¥</span><input id="alipay-yuan" inputmode="decimal" autocomplete="off" maxlength="8" aria-describedby="pb-amount-help" value="${esc(billingAmountDraft)}"></div><div class="alipay-presets recharge-presets" aria-label="常用充值金额">${[5000,10000,50000,100000].map(f=>`<button type="button" aria-pressed="${Number(billingAmountDraft)*100===f}" class="alipay-preset ${Number(billingAmountDraft)*100===f?'active':''}" data-live="alipay-amount" data-fen="${f}">¥${f/100}</button>`).join('')}</div><p id="pb-amount-help" class="pb-muted">实付 ¥5–¥50,000，下一步核对到账额度。</p><label class="pb-promo" for="pack-promo">促销码 <span>${me?.user?.vip?'VIP 已自动折扣 · 选填':'选填'}</span><input id="pack-promo" autocomplete="off" maxlength="40" placeholder="有促销码可在此填写" value="${esc(cwInputCode)}" aria-describedby="cw-offer-help"></label><p id="cw-offer-help" class="pb-muted" role="status">${esc(personalPromoHelp())}</p></div><div class="pb-pay-action"><span id="pb-channel-label">付款方式</span><div class="pb-payment-methods" role="group" aria-labelledby="pb-channel-label">${channels.map(c=>`<button type="button" class="pb-payment-method" data-live="pay-channel" data-channel="${c}" aria-label="${PAY_CHANNELS[c].name}" aria-pressed="${payChannel===c}">${c==='wechat_native'?'<img class="pb-wechat-logo" src="/assets/payments/wechat-pay.svg" alt="微信支付">':'<img class="pb-alipay-logo" src="/assets/payments/alipay.ico" alt="">支付宝'}<span class="pb-payment-check" aria-hidden="true">${payChannel===c?ico('check'):''}</span></button>`).join('')}</div><p class="pb-muted">充值金额即到账额度</p>${btn('核对金额，继续付款','alipay-create','type="button"','primary')}<p class="pb-payee">收款方：深圳市格洛可半导体有限公司</p><div id="live-form-message" role="status"></div></div></div>`;
  }
  const billingTabs=[['recharge','充值'],['usage','消费账单'],['history','充值记录'],['codes','优惠码明细']];
  let personalBillingNavigation=null;
@@ -1790,7 +1780,8 @@ const rechargeAmounts=data=>{
    }else{
     const usage=billingView==='usage',rows=records?.items||[],giftVisible=rows.some(isGiftRecharge);
     const cell=(label,value)=>`<td data-label="${label}">${value}</td>`;
-    body=rows.length?`<table class="pb-table${usage?' pb-usage-table':''}" data-nosort><thead><tr><th>${usage?'模型 / Key':'充值时间 / 方式'}</th><th>${usage?'扣减额度':'实付金额'}</th>${usage?'<th>实付 / 赠送扣减</th><th>资金来源</th>':giftVisible?'<th>赠送额度</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr>${cell(usage?'模型 / Key':'充值时间 / 方式',usage?`<strong>${esc(r.model_name)}</strong><small title="${esc(r.key_label)} · ${esc(r.key_hint)}">${esc(r.key_label)} · ${esc(r.key_hint)}</small><time>${billingTime(r.created_at)}</time><small>${r.input_tokens==null?'Token 未记录':Number(r.input_tokens).toLocaleString()+' 输入 / '+Number(r.output_tokens||0).toLocaleString()+' 输出 Token'}</small>`:`<strong>${billingTime(r.paid_at||r.created_at)}</strong><small>${esc(refundChannelName(r))} · ${esc(r.model_name||'通用额度')}${r.refund_status==='succeeded'?' · 已退款':r.refund_id?' · 退款处理中':''}</small>`)}${usage?[['扣减额度',r.quota_fen],['实付 / 赠送扣减',r.cash_fen],['资金来源',r.funding_label||'官价']].map(([label,value])=>cell(label,label==='资金来源'?esc(value):esc(billingQuotaMoney(value))+(label==='实付 / 赠送扣减'?`<small>赠送 ${r.gift_fen==null?'—':esc(billingQuotaMoney(r.gift_fen))}</small>`:''))).join(''):[['实付金额',r.cash_fen],...(giftVisible?[['赠送额度',isGiftRecharge(r)?String(BigInt(r.face_fen)-BigInt(r.cash_fen)):'—']]:[])].map(([label,value])=>cell(label,label==='赠送额度'&&value==='—'?'—':personalMoney(value))).join('')}</tr>`).join('')}</tbody></table>`:`<div class="pb-empty"><h2>${usage?'还没有消费记录':'还没有充值记录'}</h2><p>${usage?'模型调用结算后，扣减额度与实付费用会显示在这里。':'完成充值后，可在这里核对每笔到账金额。'}</p></div>`;
+    const fmtMult=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?n.toFixed(2).replace(/\.00$/,'').replace(/0$/,'')+'x':'—';};
+    body=rows.length?`<table class="pb-table${usage?' pb-usage-table':''}" data-nosort><thead><tr>${usage?'<th>模型 / Key</th><th>调用来源</th><th>扣减额度</th><th>实付 / 赠送扣减</th><th>倍率</th><th>资金来源</th>':`<th>充值时间 / 方式</th><th>实付金额</th>${giftVisible?'<th>赠送额度</th>':''}`}</tr></thead><tbody>${rows.map(r=>`<tr>${cell(usage?'模型 / Key':'充值时间 / 方式',usage?`<strong>${esc(r.model_name)}</strong><small title="${esc(r.key_label)} · ${esc(r.key_hint)}">${esc(r.key_label)} · ${esc(r.key_hint)}</small><time>${billingTime(r.created_at)}</time><small>${r.input_tokens==null?'Token 未记录':Number(r.input_tokens).toLocaleString()+' 输入 / '+Number(r.output_tokens||0).toLocaleString()+' 输出 Token'}</small>`:`<strong>${billingTime(r.paid_at||r.created_at)}</strong><small>${esc(refundChannelName(r))} · ${esc(r.model_name||'通用额度')}${r.refund_status==='succeeded'?' · 已退款':r.refund_id?' · 退款处理中':''}</small>`)}${usage?[['调用来源',esc(r.client||'未记录')],['扣减额度',esc(billingQuotaMoney(r.quota_fen))],['实付 / 赠送扣减',esc(billingQuotaMoney(r.cash_fen))+`<small>赠送 ${r.gift_fen==null?'—':esc(billingQuotaMoney(r.gift_fen))}</small>`],['倍率',`${fmtMult(r.credit_multiplier)}${fmtMult(r.charge_multiplier)!=='—'&&fmtMult(r.charge_multiplier)!==fmtMult(r.credit_multiplier)?`<small>实扣 ${fmtMult(r.charge_multiplier)}</small>`:''}`],['资金来源',esc(r.funding_label||'官价')]].map(([label,value])=>cell(label,value)).join(''):[['实付金额',r.cash_fen],...(giftVisible?[['赠送额度',isGiftRecharge(r)?String(BigInt(r.face_fen)-BigInt(r.cash_fen)):'—']]:[])].map(([label,value])=>cell(label,label==='赠送额度'&&value==='—'?'—':personalMoney(value))).join('')}</tr>`).join('')}</tbody></table>`:`<div class="pb-empty"><h2>${usage?'还没有消费记录':'还没有充值记录'}</h2><p>${usage?'模型调用结算后，扣减额度与实付费用会显示在这里。':'完成充值后，可在这里核对每笔到账金额。'}</p></div>`;
     foot=`<span>${usage?'实付费用按分累计结算，赠送不计费。仅列已结算消费。':'记录每笔实际付款；当前剩余额度见上方余额。'} 时间为北京时间。</span>${billingPager(billingRecordPage,records?.has_more)}`;
    }
    const filters=billingView==='usage'?`<div class="usage-filters" aria-label="消费明细筛选"><label>开始日期<input type="date" data-usage-from value="${esc(usageFrom)}"></label><label>结束日期<input type="date" data-usage-to value="${esc(usageTo)}"></label><button type="button" class="live-button quiet" data-live="usage-filter">查询</button><button type="button" class="live-button quiet" data-live="usage-filter-clear">全部时间</button><button type="button" class="live-button primary" data-live="usage-export">导出 CSV</button><small>按北京时间筛选，包含结束当天；导出所选时间内全部已结算明细。</small></div>`:'';
@@ -1857,7 +1848,7 @@ const rechargeAmounts=data=>{
    const invoiceNote=data.invoice?.policy||'充值即可按实付价格开票，已开票部分不可自助退款；未开票部分按退款约定处理，已用的实付仍可开票；付款后 30 天内均可申请。';
    const invoice=!invoiceData?panelLoading:invoiceData.failed?note(invoiceData.failed,true):`<div class="billing-pay-head"><div><h2 class="panel-title">申请发票</h2><p class="live-small">可开票金额 ${money(invoiceData.available_fen)}，按<strong>实际付款</strong>扣除退款和已申请/已开具发票计算（不是官价额度）。充值即可开票，已开票部分不可自助退款；付款后 30 天内均可申请。财务开具后发到收票邮箱。</p><p class="live-small">${esc(invoiceNote)}</p><p class="live-small">${esc(refundNote)}</p></div><span class="billing-chip">电子发票</span></div><form id="live-invoice" class="live-form panel-form" data-path="${esc(invoicePath)}"><label>发票类型<select name="invoice_type"><option value="general">增值税普通发票</option>${org?'<option value="special">增值税专用发票</option>':''}</select></label><label>发票抬头<input name="title" required maxlength="160" value="${org?esc(name):''}"></label><label>纳税人识别号${org?'':'（个人抬头可不填）'}<input name="tax_number" maxlength="20" ${org?'required':''}></label><label>开票金额（元）<input name="amount_yuan" required inputmode="decimal" placeholder="0.00"></label><label>收票邮箱<input name="email" type="email" required maxlength="254" value="${esc(me.user.email)}"></label><label>备注<input name="note" maxlength="500"></label><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit" ${BigInt(invoiceData.available_fen)>0n?'':'disabled'}>提交开票申请</button></form>${invoiceData.items.length?`<div class="personal-table-wrap" style="margin-top:18px"><table><thead><tr><th>申请时间</th><th>抬头</th><th>金额</th><th>状态</th><th>发票号码</th></tr></thead><tbody>${invoiceData.items.map(item=>`<tr><td>${new Date(item.created_at).toLocaleString('zh-CN')}</td><td>${esc(item.title)}</td><td>${money(item.amount_fen)}</td><td>${invoiceStates[item.status]||esc(item.status)}${item.status==='rejected'&&item.note?' · '+esc(item.note):''}</td><td>${item.invoice_number?esc(item.invoice_number)+' · '+esc(item.issued_day):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="personal-model-empty">还没有开票申请。</p>'}`;
    const cell=(cls,icon,label,value)=>`<div class="${cls}">${ico(icon)}<span>${label}</span><strong>${value}</strong></div>`;
-   const stats=`<div class="personal-console-stats">${cell('pc-stat-balance','server','官价额度',money(data.list_credit_fen??data.cash_balance_fen))}${cell('pc-stat-spent','receipt-text','累计已用',((data.usage_by_model||[]).some(x=>Number(x.charged_yuan)>0)&&BigInt(data.total_spent_fen||0)===0n?'不足 ¥0.01':money(data.total_spent_fen)))}${cell('pc-stat-calls','chart-no-axes-combined','累计实付',money(data.total_recharged_fen))}${cell('pc-stat-budget','building-2','资金账户',org?esc(name):'个人账户')}<span></span></div><details class="billing-policy"><summary>额度、发票与退款说明</summary><p>面板展示官价额度（按官网价可消费）。发票按实付金额申请。${esc(refundNote)}</p></details>`;
+   const stats=`<div class="personal-console-stats">${cell('pc-stat-balance','server','可用额度',money(data.list_credit_fen??data.cash_balance_fen))}${cell('pc-stat-spent','receipt-text','累计已用',((data.usage_by_model||[]).some(x=>Number(x.charged_yuan)>0)&&BigInt(data.total_spent_fen||0)===0n?'不足 ¥0.01':money(data.total_spent_fen)))}${cell('pc-stat-calls','chart-no-axes-combined','累计实付',money(data.total_recharged_fen))}${cell('pc-stat-budget','building-2','资金账户',org?esc(name):'个人账户')}<span></span></div><details class="billing-policy"><summary>额度、发票与退款说明</summary><p>面板展示官价额度（按官网价可消费）。发票按实付金额申请。${esc(refundNote)}</p></details>`;
    const transferStates={submitted:'待核对到账',registered:'待财务复核',approved:'已入账',rejected:'已退回'};
    const transfer=`<div class="billing-pay-head"><div><h2 class="panel-title">对公转账</h2><p class="live-small">企业付款 → 提交转账信息 → 财务核对后入账。</p></div><button class="live-button" data-live="bank-refresh">刷新进度</button></div>${bank?.enabled?`<div class="billing-bank-fields"><div><span>收款户名</span><strong>${esc(bank.account_name)}</strong></div><div><span>开户银行及支行</span><strong>${esc(bank.bank_name)}</strong></div><div><span>银行账号</span><strong class="billing-bank-number">${esc(bank.account_number)}</strong><button class="live-button" data-live="copy-text" data-text="${esc(bank.account_number)}">复制账号</button></div></div><p class="billing-transfer-note">请使用企业账户付款，备注「${esc(name)}」及登录邮箱。保留银行回单；以财务核实的到账金额为准。</p><details class="billing-transfer-submit"><summary>我已转账，提交信息</summary><form id="live-bank-transfer" class="live-form panel-form" data-path="/api/billing/organizations/${esc(orgId)}/bank-transfers" data-key="${crypto.randomUUID()}"><label>付款户名<input name="payer_name" required maxlength="160" value="${esc(name)}" placeholder="与银行回单上的付款户名一致"></label><label>转账金额（元）<input name="cash_yuan" required inputmode="decimal" placeholder="0.00"></label><label>转账日期<input name="paid_on" type="date" required max="${new Date(Date.now()+8*3600000).toISOString().slice(0,10)}"></label><label>付款流水号<input name="payer_reference" required maxlength="120" placeholder="银行电子回单上的交易流水号"></label><label>备注（可选）<input name="note" maxlength="500" placeholder="如合同编号、付款说明"></label><p class="live-small">提交信息不代表到账，财务核对通过后才增加企业余额。</p><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">提交转账信息</button></form></details>`:'<p class="billing-transfer-pending">收款账户尚未核实，请暂勿转账。</p>'}<h3 class="billing-transfer-history">转账处理进度</h3>${bank?.notices?.length?`<div class="personal-table-wrap"><table><thead><tr><th>转账日期 / 付款户名</th><th>提交金额</th><th>付款流水号</th><th>处理进度</th></tr></thead><tbody>${bank.notices.map(n=>`<tr><td>${esc(n.paid_day)}<br>${esc(n.payer_name)}</td><td>${money(n.cash_fen)}</td><td>${esc(n.payer_reference)}</td><td>${esc(transferStates[n.status]||n.status)}${n.status==='approved'?`<br>实付 ${money(n.credited_cash_fen)} · 官价额度 ${money(n.credited_face_fen)}`:''}${n.review_note?'<br>'+esc(n.review_note):''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="personal-model-empty">还没有转账信息。付款后可在上方提交，入账后也会显示在「资金记录」中。</p>'}`;
    const channels=(data.recharge?.channels||[]).filter(c=>PAY_CHANNELS[c]),alipayOn=channels.length>0,scopeKey=org?'org:'+org.id:'personal';
@@ -1871,7 +1862,7 @@ const rechargeAmounts=data=>{
     <p><strong>最近一笔充值</strong> <time datetime="${esc(recent.paid_at)}">${billingTime(recent.paid_at)}（北京时间）</time></p>
     ${rechargeBreakdown(recent)}
    </section>`:'';
-   const recharge=`<section class="recharge-checkout${org?'':' personal-recharge-flow'}"><div class="billing-pay-head"><div><h2 class="panel-title">充值到${org?esc(name):'个人'}账户</h2><p class="recharge-help">${alipayOn?'付款前可核对充值金额与到账官价额度。':limited?'在线支付已接入，当前账户暂未开放充值。':'当前暂无可用的在线支付方式。'}</p></div></div>${!org?personalRechargeNext(data):''}${alipayOn?alipayPanel(scopeKey,channels):`<p class="billing-pay-status" role="status">如需充值，请通过<a href="${org?'#organization/'+esc(org.id)+'/support':'#support'}">支持与工单</a>联系平台。</p>`}${unavailableMethods?`<p class="recharge-unavailable">${unavailableMethods}</p>`:''}${lastReceipt}</section>`;
+   const recharge=`<section class="recharge-checkout${org?'':' personal-recharge-flow'}"><div class="billing-pay-head"><div><h2 class="panel-title">充值到${org?esc(name):'个人'}账户</h2><p class="recharge-help">${alipayOn?'付款前可核对充值金额与到账额度。':limited?'在线支付已接入，当前账户暂未开放充值。':'当前暂无可用的在线支付方式。'}</p></div></div>${!org?personalRechargeNext(data):''}${alipayOn?alipayPanel(scopeKey,channels):`<p class="billing-pay-status" role="status">如需充值，请通过<a href="${org?'#organization/'+esc(org.id)+'/support':'#support'}">支持与工单</a>联系平台。</p>`}${unavailableMethods?`<p class="recharge-unavailable">${unavailableMethods}</p>`:''}${lastReceipt}</section>`;
    const packGiftVisible=(data.packs||[]).some(isGiftRecharge);
    const packs=`<div class="personal-table-wrap"><table><thead><tr><th>充值时间</th><th>实付</th>${packGiftVisible?'<th>赠送额度</th><th>赠送余额</th>':''}<th>实付剩余</th></tr></thead><tbody>${(data.packs||[]).map(p=>`<tr><td>${refundDate(p)}</td>${rechargeAmounts(p).map(([,value])=>`<td>${value}</td>`).join('')}${packGiftVisible?`<td>${money(p.refund_id?'0':p.bonus_fen)}</td>`:''}<td>${money(p.refund_id?'0':p.red_fen??p.net_fen)}</td></tr>`).join('')}</tbody></table></div>`;
    const history=data.entries.length?`<div class="personal-table-wrap"><table><thead><tr><th>时间</th><th>事项</th><th>金额</th><th>结余</th></tr></thead><tbody>${data.entries.map(entry=>`<tr><td>${new Date(entry.created_at).toLocaleString('zh-CN')}</td><td>${({recharge:'购包实付',usage:'模型使用',refund:'退款',reversal:'冲正'}[entry.kind]||'资金变动')}</td><td>${BigInt(entry.amount_fen)>0n?'+':''}${money(entry.amount_fen)}</td><td>${money(entry.balance_after_fen)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="personal-model-empty">还没有真实资金记录。完成首次充值后，每笔付款和使用会列在这里。</p>';
@@ -1994,12 +1985,6 @@ const rechargeAmounts=data=>{
     }
     location.replace('#'+(query.has('cw')?'billing/personal':workspaceTarget(view,true)));
     return;
-document.addEventListener('change',e=>{
- if(!e.target.matches('[data-overview-model]'))return;
- overviewModelId=e.target.value;
- const option=e.target.selectedOptions[0],root=e.target.closest('.pd-model-pick');
- if(root&&option){const price=root.querySelector('[data-overview-price]'),tokens=root.querySelector('[data-overview-tokens]');if(price)price.textContent='¥'+option.dataset.overviewPrice;if(tokens)tokens.textContent=option.dataset.overviewTokens+' 百万';}
-});
    }
    const companyTarget=companyWorkspaceTarget(view);
    if(companyTarget){location.replace('#'+companyTarget);return;}
@@ -2013,6 +1998,17 @@ document.addEventListener('change',e=>{
  }
  document.addEventListener('change',e=>{if(!e.target.matches('[data-recharge-period]'))return;personalPricePeriod=e.target.value;const root=e.target.closest('.pb-estimate');root?.querySelectorAll('[data-recharge-period]').forEach(select=>{select.value=personalPricePeriod;});drawRechargeEstimate(root);});
  document.addEventListener('change',e=>{if(e.target.matches('[data-personal-price-period]')){personalPricePeriod=e.target.value==='peak'?'peak':'offpeak';updatePersonalDashboard();}});
+document.addEventListener('change',e=>{
+ if(!e.target.matches('[data-overview-model]'))return;
+ overviewModelId=e.target.value;
+ const option=e.target.selectedOptions[0],root=e.target.closest('.pd-model-pick');
+ if(root&&option){
+  const official=root.querySelector('[data-overview-official]'),price=root.querySelector('[data-overview-price]');
+  if(official)official.textContent=option.dataset.overviewOfficial;
+  if(price)price.textContent=option.dataset.overviewPrice;
+  root.querySelectorAll('.pd-model-out small').forEach((small,index)=>{if(index===1)small.textContent=`你的扣费价（${option.textContent.match(/·\s*([\d.]+)x/)?.[1]||'1'}x）`;});
+ }
+});
  document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-live]');if(!b)return;const action=b.dataset.live;let message=host?.querySelector('#live-form-message');b.disabled=true;
   try{

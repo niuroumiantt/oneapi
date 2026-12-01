@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { HttpError, audit } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { OFFICIAL_MODELS, officialPeak } from './official-models.mjs';
+import { DEFAULT_CREDIT_MULTIPLIER, OFFICIAL_MODELS, officialPeak } from './official-models.mjs';
 import { holidayYearsMeta, CHINA_HOLIDAYS } from './china-holidays.mjs';
 
 export const PRICE_WATCH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -268,8 +268,12 @@ export async function officialPriceWatchView(pool) {
 export function officialPriceWatchRoutes(app, pool, requireStaff, { fetchImpl = fetch } = {}) {
   let running = null;
   app.get('/api/public/official-prices', async (req, res) => {
-    const sources = (await pool.query('SELECT source_id,http_status,fetched_at,parsed,comparisons,error FROM official_price_watch_sources')).rows;
-    res.set('Cache-Control', 'no-store').json(publicOfficialPrices(sources));
+    const [sources, multipliers] = await Promise.all([
+      pool.query('SELECT source_id,http_status,fetched_at,parsed,comparisons,error FROM official_price_watch_sources'),
+      pool.query('SELECT id,credit_multiplier FROM model_catalog').catch(() => ({ rows: [] }))
+    ]);
+    const map = new Map(multipliers.rows.filter(r => Number(r.credit_multiplier) > 0).map(r => [r.id, Number(r.credit_multiplier)]));
+    res.set('Cache-Control', 'no-store').json(publicOfficialPrices(sources.rows, new Date(), map));
   });
   app.get('/api/staff/lab/official-prices', requireStaff, async (req, res) => {
     requireTechnical(req);
@@ -285,7 +289,7 @@ export function officialPriceWatchRoutes(app, pool, requireStaff, { fetchImpl = 
 }
 
 // A public observation feed, never a billing-rate mutation. Only explicitly featured models.
-export function publicOfficialPrices(sources, now = new Date()) {
+export function publicOfficialPrices(sources, now = new Date(), multipliers = new Map()) {
   const ids = ['deepseek-flash', 'glm-5.3', 'glm-5.3-flash'];
   return {
     server_time: now.toISOString(), interval_hours: PRICE_WATCH_INTERVAL_MS / 3600000,
@@ -298,10 +302,12 @@ export function publicOfficialPrices(sources, now = new Date()) {
       const age = now.getTime() - new Date(source?.fetched_at).getTime();
       // Peak is reported only when it was read from the official page; otherwise it is null and the page
       // falls back to the catalog snapshot while saying so.
+      const configured = Number(multipliers.get(m.id));
       return { id: m.id, source: m.priceSource, checked_at: source?.fetched_at || null,
         status: valid ? (age >= 0 && age <= PRICE_WATCH_INTERVAL_MS * 2 ? 'fresh' : 'stale') : 'unavailable',
         rates: valid ? publicRates(raw) : null,
-        peak_rates: valid && m.peakPricing && validRates(raw.peak) ? publicRates(raw.peak) : null };
+        peak_rates: valid && m.peakPricing && validRates(raw.peak) ? publicRates(raw.peak) : null,
+        credit_multiplier: Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_CREDIT_MULTIPLIER };
     })
   };
 }

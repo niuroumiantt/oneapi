@@ -192,27 +192,15 @@
   let vipStatementItems=[],vipStatementHistory=null,activityCode=null,createdCode=null,activeCodeDetail=null;
   let vipMetricView='promotion';
   const codeDiscount = code => code.model_price_bps == null ? discount(code.customer_price_percent) : (code.model_price_bps / 1000) + ' 折';
-  function modelCodeForm() {
-    const offers = data.model_pack_offers || [];
-    if (!offers.length) return '<p>暂时没有可推广的模型。</p>';
-    const options = offers.map(o => `<option value="${esc(o.model_id)}" data-floor="${o.min_price_bps}">${esc(o.name)} · ${o.min_price_bps / 1000}–10 折</option>`).join('');
-    return form('code', field('name','促销码名称','text','maxlength="60"') +
-      `<label>适用模型<select name="model_id" required>${options}</select></label>` +
-      field('model_discount','客户折扣（折）','number',`min="${offers[0].min_price_bps / 1000}" max="10" step="0.001" value="${offers[0].min_price_bps / 1000}" required`),
-      '生成促销码');
-  }
   function codeRequestsPanel(eligible){
     const statusText={pending_boss:'待老板审批',pending_owner:'待负责员工审批',approved:'已通过 · 推广码已生成',rejected:'未通过'};
     const reqs=data.code_requests||[];
-    const modelNames=(ids=[]) => ids.map(mid=>((data.available_models||[]).find(m=>m.id===mid)?.name)||((data.model_pack_offers||[]).find(o=>o.model_id===mid)?.name)||mid).join('、');
+    const modelNames=(ids=[]) => ids.map(mid=>((data.available_models||[]).find(m=>m.id===mid)?.name)||mid).join('、');
     return `<h2>推广码特批申请</h2>
-      <p>标准推广码请直接在「推广码」页一键生成。若需为指定模型、特殊情况设置不同折扣，请在此提交申请：老板审批通过后，再由你的负责员工最终审批并发码。</p>
+      <p>标准推广码请直接在「推广码」页一键生成。若需特殊折扣，请在此提交申请：老板审批通过后，再由你的负责员工最终审批并发码。特批码同样全模型通用，不再设置模型专属折扣。</p>
       ${eligible ? `<details open><summary>提交特批申请</summary>${form('code-request',
-        `<label>适用模型<select name="model_id" required>${(data.available_models||[]).length
-          ? data.available_models.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
-          : '<option value="">暂未开放可选模型</option>'}</select></label>` +
         field('customer_price_percent','客户价格比例（50 表示五折）','number','min="1" max="99" value="50"') +
-        '<label>特批说明（至少 5 个字）<textarea name="reason" maxlength="500" rows="3" required placeholder="请说明适用的模型、客户情况与申请原因"></textarea></label>',
+        '<label>特批说明（至少 5 个字）<textarea name="reason" maxlength="500" rows="3" required placeholder="请说明客户情况与申请原因"></textarea></label>',
         '提交特批申请')}</details>`
       : '<p>请联系负责销售完成合同与实名核验后再提交特批申请。</p>'}
       <h3>我的申请记录</h3>
@@ -335,9 +323,9 @@
       c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>推广码 <small>${codes.length} / 50</small></h2>${eligible&&codes.length<50?go('new-code','一键生成推广码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。</p>${!eligible?'<p>完成合同与实名核验后，可生成推广码。</p>':''}${personalList(['促销码 / 状态','推广业绩（累计）','操作'],rows,false,innerWidth<700||innerHeight<550?1:innerHeight<740?2:3)}</div>`;return;
     }
     if(tab==='new-code'){
-      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚 <strong>8 位推广码</strong>，默认五折，适用全部模型，生成后立即生效。如需为指定模型或特殊情况设置不同折扣，请走特批申请。</p>'
+      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚 <strong>8 位推广码</strong>，默认五折，适用全部模型，生成后立即生效。如需特殊折扣，请走特批申请；特批码同样全模型通用。</p>'
         +(eligible&&codes.length<50
-          ? (data.model_pack_required?modelCodeForm():form('code','','一键生成推广码'))
+          ? form('code','','一键生成推广码')
           : '<p>当前未具备生成条件。</p>')
         +`<p class="cw-muted">${go('code-requests','走特批申请 →')}</p>`+go('codes','返回推广码');return;
     }
@@ -444,9 +432,9 @@
             <td>${money(k.paid_fen)}</td><td>${money(k.used_fen)}</td><td>${money(k.expected_fen)} / ${money(k.unlocked_fen)} / ${money(k.available_fen)}</td>
             <td>${status === '已生效' ? `<button data-copy="${esc(location.origin + payLink(k.code))}">复制推广链接</button><details><summary>推广二维码</summary><img class="cw-qr" src="/api/cw/codes/${k.id}/qr" alt="推广码 ${esc(k.code)} 的二维码" loading="lazy"></details>` : '—'}</td></tr>`;
         }).join(''))}
-        ${eligible && data.codes.length < 50 ? data.model_pack_required
-          ? `<details><summary>生成模型促销码</summary>${modelCodeForm()}</details>`
-          : `<div class="cw-one-click"><p>点击即可生成一枚通用推广码：系统自动发放 8 位推广码，默认五折，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要为指定模型或特殊情况设置不同折扣？<button data-tab="code-requests">走特批申请 →</button></p></div>` : ''}`;
+        ${eligible && data.codes.length < 50
+          ? `<div class="cw-one-click"><p>点击即可生成一枚通用推广码：系统自动发放 8 位推广码，默认五折，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要特殊折扣？<button data-tab="code-requests">走特批申请 →</button>（特批码同样全模型通用）</p></div>`
+          : ''}`;
     }
     if (tab === 'code-requests') { c.innerHTML = codeRequestsPanel(eligible); }
     if (tab === 'events') {
@@ -980,13 +968,11 @@
       }
       if (action === 'code') {
         path = '/api/cw/codes';
-        body = b.model_id
-          ? { name:b.name, model_id:b.model_id, model_price_bps:Math.round(Number(b.model_discount)*1000) }
-          : {}; // one-click: system picks the code, default discount and all-model scope
+        body = {}; // one-click: system picks the code, default discount and all-model scope
       }
       if (action === 'code-request') {
         path = '/api/cw/code-requests';
-        body = { model_ids:[b.model_id], customer_price_percent:Number(b.customer_price_percent), reason:b.reason };
+        body = { customer_price_percent:Number(b.customer_price_percent), reason:b.reason };
       }
       if (action === 'bank') {
         path = '/api/cw/bank';

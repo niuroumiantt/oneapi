@@ -396,6 +396,9 @@ html body.catalog-active{height:100dvh;overflow:hidden}
 #market-view .mx-rate-table th { font-size: 12px; font-weight: 600; }
 #market-view .mx-rate-table th:first-child { text-align: left; }
 #market-view .mx-rate-table td { font-size: clamp(15px, 1.3vw, 22px); font-weight: 650; }
+#market-view .mx-rate-table thead th:nth-child(2) { color: #7d8699; font-weight: 500; }
+#market-view .mx-rate-table td:nth-child(3) { font-size: clamp(14px, 1.15vw, 19px); color: #7c2fd6; }
+#market-view .mx-credit-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: #f3ebfd; color: #6a24b8; font-size: 12px; line-height: 1.6; }
 .mx-recharge { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #market-view .mx-recharge p { margin: 0; font-size: 12px; line-height: 1.5; color: #435875; }
 #market-view .mx-recharge a { flex: none; padding: 7px 11px; border-radius: 6px; background: #94360d; color: #fff; font-size: 12px; font-weight: 650; text-decoration: none; }

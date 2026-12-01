@@ -1,6 +1,6 @@
 import {availableForModel} from './model-packs.mjs';
 import {createHash} from 'node:crypto';
-import {quoteCW,consumeCW,VIP_SELF_PERCENT} from './cw-ledger.mjs';
+import {quoteCW,consumeCW} from './cw-ledger.mjs';
 import {HttpError,transaction} from './core.mjs';
 // All decimal arithmetic stays in PostgreSQL. Cash is recognised cumulatively per pack,
 // so repeated sub-cent calls neither disappear nor round up into overcharging.
@@ -21,19 +21,10 @@ export async function quotePack(db,account,faceFen,promo='',options={}){
  if(!Number.isSafeInteger(faceFen)||faceFen<500||faceFen>5000000)throw new HttpError(400,'额度包面额须为 ¥5 至 ¥50,000');
  promo=String(promo||'').normalize('NFKC').trim().toUpperCase();if(!/^(?:[A-Z0-9_-]{0,40}|\p{Script=Han}{8})$/u.test(promo))throw new HttpError(400,'促销码格式不正确');
  const cw=await quoteCW(db,account,faceFen,promo,options);if(cw)return cw;
+ // Recharge is 1:1 by default: charge N yuan, receive N yuan of credit. A discount applies
+ // only when the customer supplies a valid code. The old no-code VIP auto-50% rule was removed
+ // (owner decision 2026-12-01): VIP status no longer silently halves the price.
  const cashInput=options.cashFen??null;
- // A recognised VIP carries the discount identity. They never need to type a code;
- // the snapshot stays on the order so historical attribution survives code changes.
- if(!promo&&options.cwEnabled&&!account.organization_id&&account.owner_id){
-  const partner=(await db.query("SELECT id FROM cw_partners WHERE user_id=$1 AND status IN ('confirmed','active') LIMIT 1",[account.owner_id])).rows[0];
-  if(partner){
-   const face=cashInput===null?faceFen:Number((BigInt(cashInput)*100n)/BigInt(VIP_SELF_PERCENT));
-   const cash=cashInput===null?Number((BigInt(face)*BigInt(VIP_SELF_PERCENT)+99n)/100n):cashInput;
-   if(!Number.isSafeInteger(face)||face<500||face>5000000||cash<500||cash>5000000)throw new HttpError(400,'本次实付或到账额度超出范围');
-   return {face_fen:face,amount_fen:cash,discount_snapshot:{percent:VIP_SELF_PERCENT,promo_code:'VIP',vip_default:true,cw:{partner_id:partner.id,is_self_code:true,rate_bps:0,percent:VIP_SELF_PERCENT},...(cashInput!==null?{requested_cash_fen:cashInput}:{})}};
-  }
- }
-
  const cashSnapshot=cashInput===null?{}:{requested_cash_fen:cashInput};
  const grants=(await db.query(`SELECT d.* FROM discount_grants d LEFT JOIN customers c ON c.id=d.customer_id
  WHERE d.status='active' AND now()>=d.starts_at AND now()<d.ends_at AND d.model_id IS NULL

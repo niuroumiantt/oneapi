@@ -2274,10 +2274,15 @@ td>.live-dot:first-child{margin-right:5px}
 .personal-home .pd-model-out>div{padding:12px 14px;border-radius:6px;background:var(--personal-rail)}
 .personal-home .pd-model-out small{display:block;color:var(--personal-muted);font-size:11px}
 .personal-home .pd-model-out b{display:block;margin-top:5px;font-size:19px}
+.personal-home .pd-model-list{margin-top:14px;border:1px solid var(--personal-line);border-radius:6px;overflow:hidden}
+.personal-home .pd-model-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 52px minmax(0,1fr);gap:6px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--personal-line);font-size:12px}
+.personal-home .pd-model-row:last-child{border-bottom:0}
+.personal-home .pd-model-row-head{background:var(--personal-rail);color:var(--personal-muted);font-size:11px}
+.personal-home .pd-model-row span:first-child{font-weight:600;color:var(--personal-ink)}
 .personal-home .pd-overview-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 @media(max-width:1100px){.personal-home .pd-top-grid,.personal-home .pd-mid-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.personal-home .pd-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.personal-home .pd-quick-grid{grid-template-columns:1fr}.personal-home .pd-model-out{grid-template-columns:1fr}.personal-home .pd-overview{gap:10px}.personal-home .pd-strip{gap:6px 14px}.personal-home .pd-balance-top b{font-size:26px}}
+@media(max-width:700px){.personal-home .pd-quick-grid{grid-template-columns:1fr}.personal-home .pd-model-out{grid-template-columns:1fr}.personal-home .pd-overview{gap:10px}.personal-home .pd-strip{gap:6px 14px}.personal-home .pd-balance-top b{font-size:26px}.personal-home .pd-model-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.personal-home .pd-model-row-head{display:none}.personal-home .pd-model-row span:first-child{grid-column:1;grid-row:1}.personal-home .pd-model-row span:nth-child(2){grid-column:1;grid-row:2}.personal-home .pd-model-row span:nth-child(3){grid-column:2;grid-row:1}.personal-home .pd-model-row span:nth-child(4){grid-column:2;grid-row:2}}
 
 .pb-estimate {
   grid-column:1/-1;

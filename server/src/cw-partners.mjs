@@ -1,4 +1,4 @@
-import { modelPackOffers, modelPackOffer, modelPackName, MODEL_COMMISSION_BPS } from './model-packs.mjs';
+import { modelPackName } from './model-packs.mjs';
 import { vipMetrics } from './vip-metrics.mjs';
 import { vipStatementRoutes, vipMonthlySummary } from './vip-statements.mjs';
 import { vipActivationProgress, qualifyingVipRecharge, rechargeFields, rechargeLedger, verifiedExceptionOrder } from './vip-recharges.mjs';
@@ -335,11 +335,8 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       partner: publicPartner(p),
       totals,
       activity: await vipMetrics(pool,p.id,p.user_id),
-      model_pack_required: Boolean(cfg.cw?.modelPacks),
-      model_commission_bps: MODEL_COMMISSION_BPS,
       available_models: (saleModels.length ? saleModels : OFFICIAL_MODELS.map(m=>m.id))
         .map(mid=>({id:mid,name:OFFICIAL_MODELS.find(m=>m.id===mid)?.name||mid})),
-      model_pack_offers: p.status==='active'&&cfg.cw?.modelPacks ? await modelPackOffers(pool,saleModels) : [],
       monthly: await vipMonthlySummary(pool,p.id),
       codes,
       code_requests: (await pool.query(
@@ -417,16 +414,12 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
   const saleModels = cfg.customerPaid?.enabled ? cfg.customerPaid.models : [];
   app.post('/api/cw/codes', requireCustomer, enabled, async (req, res) => {
     const b = req.body || {};
-    const modelId = b.model_id ?? null;
-    // One-click mode: no form fields. The system always issues an eight-letter,
-    // all-models code at the uniform default discount decided by the back office.
-    const oneClick = !cfg.cw.modelPacks && !modelId;
-    const name = oneClick ? '通用推广码' : text(b.name, '推广码名称', 60);
-    if (cfg.cw.modelPacks && !modelId) throw new HttpError(400,'请为促销码选择一个模型');
-    if (modelId && !cfg.cw.modelPacks) throw new HttpError(409,'模型促销暂未开放');
-    // Preserve the legacy percent column for old readers. Model sale math uses basis points.
-    const percent = modelId ? Math.max(50,Math.ceil(b.model_price_bps/100)) :
-      oneClick ? 50 : integer(b.customer_price_percent ?? 50, 50, 100, '客户价格比例');
+    // One-click only: the system issues an eight-letter, all-models code at the default
+    // discount. Model-specific promo codes/packs were retired by owner decision 2026-12-01.
+    if (b.model_id || b.model_price_bps) throw new HttpError(409, '模型专属优惠已停用，请使用全模型通用推广码');
+    const name = '通用推广码';
+    // Preserve the legacy percent column for old readers. Special discounts go through approval.
+    const percent = 50;
     const c = await transaction(pool, async (db) => {
       const p = await partner(db, req.customer.id, true);
       if (p.status !== 'active') throw new HttpError(403, '请先开通正式 VIP');
@@ -442,13 +435,12 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
         50
       )
         throw new HttpError(409, '每名 VIP 最多 50 个推广码，停用码也保留在记录中');
-      if (modelId) await modelPackOffer(db,modelId,saleModels,b.model_price_bps);
       const r = (
         await db.query(
           `INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id,model_price_bps)
-           VALUES($1,$2,$3,$4,$5,'active',statement_timestamp(),$6,$7,$8)
+           VALUES($1,$2,$3,$4,$5,'active',statement_timestamp(),$6,NULL,NULL)
            RETURNING id,code,name,status,customer_price_percent,commission_bps,starts_at,ends_at,model_id,model_price_bps`,
-          [p.id, await uniqueCode(db), name, percent, modelId?MODEL_COMMISSION_BPS:commissionBps(percent), expiresAt, modelId,modelId?b.model_price_bps:null],
+          [p.id, await uniqueCode(db), name, percent, commissionBps(percent), expiresAt],
         )
       ).rows[0];
       await audit(db, req.actor, 'cw.code_created', null, r.id, {
@@ -456,7 +448,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       });
       return r;
     });
-    res.status(201).json({ ...c, model_name: c.model_id ? modelPackName(c.model_id) : null });
+    res.status(201).json(c);
   });
   // A VIP asks for a special code (custom models / discount). No code is issued until
   // the boss approves and then the VIP's own account manager approves. Submission emails
@@ -465,10 +457,8 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     const b = req.body || {},
       reason = text(b.reason, '申请说明', 500);
     if (reason.length < 5) throw new HttpError(400, '请写清楚特批说明（至少 5 个字）');
-    const modelIds = Array.isArray(b.model_ids)
-      ? [...new Set(b.model_ids.map((v) => String(v).trim()).filter(Boolean))].slice(0, 50)
-      : [];
-    if (!modelIds.length) throw new HttpError(400, '请至少选择一个适用模型');
+    // Special approval is for a one-off all-model discount only. Model-specific codes were retired.
+    const modelIds = [];
     const percent = integer(b.customer_price_percent ?? 50, 1, 99, '客户价格比例');
     const created = await transaction(pool, async (db) => {
       const p = await partner(db, req.customer.id, true);
@@ -584,36 +574,15 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     });
     res.status(201).json(payout);
   });
-  // Internal pricing only. VIPs cannot read procurement costs or lower their floor.
-  app.get('/api/staff/cw/model-pack-offers', requireStaff, async (req,res) => {
+  // Retired 2026-12-01: model-specific promo packs and discounts are no longer sold.
+  // The endpoints stay to fail fast for stale clients; historical orders remain queryable.
+  app.get('/api/staff/cw/model-pack-offers', requireStaff, async (req) => {
     admin(req);
-    const {rows} = await pool.query(`
-      SELECT o.id, m.model_id, o.min_price_bps, o.cost_bps
-      FROM unnest($1::text[]) AS m(model_id)
-      LEFT JOIN model_pack_offers o ON o.model_id=m.model_id AND o.enabled
-      ORDER BY m.model_id`, [[...new Set(saleModels)]]);
-    res.json({
-      commission_bps: MODEL_COMMISSION_BPS,
-      offers: rows.map(row => ({...row, name: modelPackName(row.model_id)})),
-    });
+    throw new HttpError(409, '模型专属优惠已停用，请使用全模型通用折扣码');
   });
-  app.post('/api/staff/cw/model-pack-offers', requireStaff, async (req,res) => {
+  app.post('/api/staff/cw/model-pack-offers', requireStaff, async (req) => {
     admin(req);
-    const b=req.body||{}, modelId=b.model_id;
-    if (!saleModels.includes(modelId)) throw new HttpError(400,'请选择已开放的模型');
-    const floor=integer(b.min_price_bps,1,10000,'最低客户折扣'), cost=integer(b.cost_bps,0,10000,'采购成本');
-    if (floor*(10000-MODEL_COMMISSION_BPS)<cost*10000) throw new HttpError(400,'最低售价须覆盖采购成本与 10% 提成');
-    const offer=await transaction(pool,async db=>{
-      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['model-pack-offer:'+modelId]);
-      const current=(await db.query('SELECT * FROM model_pack_offers WHERE model_id=$1 AND enabled FOR UPDATE',[modelId])).rows[0];
-      if(current?.min_price_bps===floor&&current.cost_bps===cost)return current;
-      await db.query('UPDATE model_pack_offers SET enabled=false WHERE model_id=$1 AND enabled',[modelId]);
-      // settlement_bps is retained only for schema compatibility with legacy releases.
-      const row=(await db.query('INSERT INTO model_pack_offers(model_id,min_price_bps,settlement_bps,cost_bps) VALUES($1,$2,$3,$3) RETURNING *',[modelId,floor,cost])).rows[0];
-      await audit(db,req.actor,'cw.model_offer_updated',null,row.id,{model_id:modelId,min_price_bps:floor,cost_bps:cost,previous_id:current?.id??null,commission_bps:MODEL_COMMISSION_BPS});
-      return row;
-    });
-    res.json({id:offer.id,model_id:modelId,min_price_bps:floor,cost_bps:cost,commission_bps:MODEL_COMMISSION_BPS});
+    throw new HttpError(409, '模型专属优惠已停用，请使用全模型通用折扣码');
   });
   app.get('/api/staff/cw', requireStaff, async (req, res) => {
     business(req);

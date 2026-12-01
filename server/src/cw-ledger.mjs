@@ -1,4 +1,3 @@
-import { quoteModelPack } from './model-packs.mjs';
 import { HttpError } from './core.mjs';
 // VIP base cost is 40% of list price; a VIP's commission is whatever they sell above that.
 // commission_bps = (customer_price_percent - 40) * 100. Sell at 50% -> 10%, at 80% -> 40%.
@@ -190,7 +189,10 @@ export async function quoteCW(
     ).rowCount
   )
     throw new HttpError(400, '不能使用自己的推广码购买额度');
-  if (c.model_id) return quoteModelPack(db,c,account,cashFen,models);
+  // Model-specific promo packs were retired 2026-12-01: all models now share one
+  // credit pool priced by the model's credit multiplier. Legacy model-bound codes
+  // are rejected instead of creating a second, dual-priced credit track.
+  if (c.model_id) throw new HttpError(409, '该模型专属优惠已停用，请使用通用折扣码或按标准价格充值');
   const percent = c.customer_price_percent;
   const face =
     cashFen === null ? faceFen : Number((BigInt(cashFen) * 100n) / BigInt(percent));
