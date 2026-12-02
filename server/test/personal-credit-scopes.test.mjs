@@ -19,6 +19,10 @@ test('scope totals cover all batches, protect account boundaries and exclude ref
   assert.equal(rows.length,3);assert.equal(rows[0].model_id,null);assert.equal(rows[0].paid_fen,'10500');
   const ds=rows.find(r=>r.model_id==='deepseek-flash');assert.equal(ds.paid_fen,'3000');assert.equal(ds.gift_fen,'3000.0000000001');assert.ok(ds.next_gift_expires_at);
   const glm=rows.find(r=>r.model_id==='glm-5.3');assert.equal(glm.paid_fen,'900');assert.equal(Number(glm.gift_fen),0);assert.equal(glm.next_gift_expires_at,null);
+  await db.query("INSERT INTO credit_packs(account_id,cash_fen,consumed_cash_fen,refunded_cash_fen,remaining_fen) VALUES('fractional',1000,88,0,911.145236)");
+  const [fractional]=await readCreditScopes(db,'fractional');
+  assert.equal(fractional.paid_fen,'912');
+  assert.equal(fractional.paid_credit_fen,'911.1452360000');
   assert.deepEqual(await readCreditScopes(db,'missing'),[]);
  }finally{await db.query('ROLLBACK');await db.end();}
 });

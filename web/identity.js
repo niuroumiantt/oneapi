@@ -289,7 +289,7 @@ function refreshResetLinkCooldown(){
 
  // Scope is independent of Key permissions. Values stay decimal until display.
  function personalScopeRows(data){return data?.credit_scopes??null;}
- function personalScopeAmount(row){const units=v=>{const [a,b='']=String(v||0).split('.');return BigInt(a)*10000000000n+BigInt(b.padEnd(10,'0').slice(0,10));};return units(row?.paid_fen)+units(row?.gift_fen);}
+ function personalScopeAmount(row){const units=v=>{const [a,b='']=String(v||0).split('.');return BigInt(a)*10000000000n+BigInt(b.padEnd(10,'0').slice(0,10));};return units(row?.paid_credit_fen??row?.paid_fen)+units(row?.gift_fen);}
  const personalScopeMoney=units=>personalMoney(String(units/10000000000n));
  function personalScopedBalance(data,{compact=false}={}){
   const rows=personalScopeRows(data);if(!rows)return '<p class="scope-note">额度范围暂未加载，请刷新后查看。</p>';
@@ -1545,7 +1545,7 @@ const rechargeAmounts=data=>{
   return `<ol class="refund-progress" aria-label="退款进度（北京时间）">${stages}</ol>`;
  }
 
- function personalRefundContent(packs,compact=false){
+ function personalRefundContent(packs,compact=false,{ordersControl="",availableOnly=false}={}){
   const total=refundableTotal(packs);
   const rows=packs.map(pack=>{
    const amount=refundableAmount(pack),available=canRefundPack(pack);
@@ -1566,9 +1566,9 @@ const rechargeAmounts=data=>{
   return `<section class="billing-refunds" aria-labelledby="refund-heading">
    <div class="refund-heading">
     <div><h2 id="refund-heading" class="panel-title" tabindex="-1">申请退款</h2><p>选择一笔充值，只退红色实付剩余、不收手续费；绿色赠送整条收回并关闭该额度包。用量先扣红再扣绿；激活款、已开票、在途调用及约定不可退部分按规则处理。退款进度按北京时间显示。</p></div>
-    <div class="refund-total"><span>${compact?'本笔可自助退款':packs.length>=100?'所列订单可自助退款':'当前可自助退款'}</span><strong>${yuanText(total)}</strong></div>
+    <div class="refund-total"><span>${availableOnly?'当前可自助退款':compact?'本页可自助退款':packs.length>=100?'所列订单可自助退款':'当前可自助退款'}</span><strong>${yuanText(total)}</strong></div>
    </div>
-   <div class="refund-list-heading"><h3>充值订单</h3><button type="button" class="live-button quiet" data-live="refund-refresh">刷新进度</button></div>
+   <div class="refund-list-heading"><h3>${availableOnly?"可退款订单":"充值订单"}</h3><div>${ordersControl}<button type="button" class="live-button quiet" data-live="refund-refresh">刷新进度</button></div></div>
    ${rows?`<ul class="refund-orders">${rows}</ul>`:'<p class="refund-empty">还没有充值订单。</p>'}
   </section>`;
  }
@@ -1576,11 +1576,11 @@ const rechargeAmounts=data=>{
  // Personal billing keeps money paid, spendable credit and settled usage distinct.
  let usageFrom='',usageTo='';
  const billingRowsPerPage=()=>window.innerWidth<=700?2:window.innerHeight<760?3:window.innerHeight<1000?5:8;
- let billingView='recharge',billingRecordPage=0,billingInvoicePage=0,billingAmountDraft='100.00';
+ let billingView='recharge',billingRecordPage=0,billingInvoicePage=0,billingRefundHistory=false,billingAmountDraft='100.00';
  const billingRoutesByView={recharge:'billing/personal',usage:'billing/personal/usage',history:billingHistoryRoute,codes:billingCodesRoute,refund:refundRoute,invoice:'billing/personal/invoices'};
- const billingQuotaMoney=value=>{
+ const billingQuotaMoney=(value,precision=6)=>{
   const [whole='0',fraction='']=String(value??0).split('.'),cents=BigInt(whole),negative=cents<0n,abs=negative?-cents:cents;
-  const tail=(String(abs%100n).padStart(2,'0')+fraction).slice(0,6).replace(/0+$/,'').padEnd(2,'0');
+  const tail=(String(abs%100n).padStart(2,'0')+fraction).slice(0,precision).replace(/0+$/,'').padEnd(2,'0');
   if(abs===0n&&fraction.replace(/0/g,'')&&tail==='00')return '< ¥0.000001';
   return `${negative?'-':''}¥${abs/100n}.${tail}`;
  };
@@ -1632,7 +1632,7 @@ const rechargeAmounts=data=>{
   const max=split?(giftCode?BigInt(split.max_face_fen||split.face_fen||'0'):BigInt(split.paid_fen||split.face_fen||'0')):total,scale=max>total?max:total;
   const width=v=>scale>0n?Number(v*10000n/scale)/100:0;
   const refund=split?.refundable_fen;
-  return `<div class="pb-credit${overview?' ph-credit':''}"><div class="pb-credit-track" role="img" aria-label="实付剩余 ${personalMoney(String(paid))}${giftCode?`，赠送剩余 ${personalMoney(String(gift))}`:''}">${giftCode?`<span class="pb-credit-gift" style="width:${width(gift)}%"></span>`:''}<span class="pb-credit-paid" style="width:${width(paid)}%"></span></div><div class="pb-credit-legend"><span><i class="pb-credit-paid"></i>实付 ${personalMoney(String(paid))}</span>${giftCode?`<span><i class="pb-credit-gift"></i>赠送 ${personalMoney(String(gift))}</span>`:''}${overview?`<span class="ph-credit-spent">累计实付消费 ${personalMoney(data.total_spent_fen)}</span>`:`<a href="#${refundRoute}">${refund==null?'查看可退金额':'当前可退 '+personalMoney(refund)} ${ico('arrow-right')}</a>`}</div></div>`;
+  return `<div class="pb-credit${overview?' ph-credit':''}"><div class="pb-credit-track" role="img" aria-label="实付剩余 ${personalMoney(String(paid))}${giftCode?`，赠送剩余 ${personalMoney(String(gift))}`:''}">${giftCode?`<span class="pb-credit-gift" style="width:${width(gift)}%"></span>`:''}<span class="pb-credit-paid" style="width:${width(paid)}%"></span></div><div class="pb-credit-legend"><span><i class="pb-credit-paid"></i>实付 ${personalMoney(String(paid))}</span>${giftCode?`<span><i class="pb-credit-gift"></i>赠送 ${personalMoney(String(gift))}</span>`:''}${overview?`<span class="ph-credit-spent">累计实付消费 ${personalMoney(data.total_spent_fen)}</span>`:`<a href="#${refundRoute}">${refund==null?'查看可退金额':'可退实付 '+personalMoney(refund)} ${ico('arrow-right')}</a>`}</div></div>`;
  }
  let rechargeEstimateTimer, rechargeEstimateVersion=0, rechargeEstimatePage=0, rechargeEstimate=null;
  // Recharge is 1:1 unless a valid discount code is entered (owner decision 2026-12-01).
@@ -1793,7 +1793,7 @@ const rechargeAmounts=data=>{
  }
  async function personalBillingPage(ticket,data){
   billingView=Object.keys(billingRoutesByView).find(k=>billingRoutesByView[k]===current)||'recharge';
-  const billingRecordCache={};billingRecordPage=0;billingInvoicePage=0;
+  const billingRecordCache={};billingRecordPage=0;billingInvoicePage=0;billingRefundHistory=false;
   let invoiceData=null,invoiceLoading=false,shell,codeListError,loadingCodes=false;
   const codeState={code:'',month:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit'}).format(new Date()),type:'paid',page:0,size:window.innerWidth<=700?2:3};
   const codeCache=new Map();
@@ -1846,8 +1846,10 @@ const rechargeAmounts=data=>{
   const draw=()=>{
    const sub=['refund','invoice','invoice-history'].includes(billingView),kind=billingView==='history'?'recharge':billingView,pageSize=kind==='usage'||kind==='recharge'?billingRowsPerPage():20,cacheKey=kind+':'+billingRecordPage+':'+pageSize+':'+usageFrom+':'+usageTo;
    const requestedView=billingView,requestedPage=billingRecordPage;
+   const refundablePacks=billingView==='refund'?(data.packs||[]).filter(canRefundPack):[];
+   const showRefundOrders=refundablePacks.length>0&&!billingRefundHistory;
    let records=billingRecordCache[cacheKey];
-   if(['usage','recharge','refund'].includes(kind)&&billingView!=='recharge'&&!records){
+   if(['usage','recharge','refund'].includes(kind)&&billingView!=='recharge'&&!showRefundOrders&&!records){
     records=billingRecordCache[cacheKey]={loading:true};
     api(`/api/billing/personal/records?kind=${kind}&page=${billingRecordPage}&page_size=${pageSize}&from=${encodeURIComponent(usageFrom)}&to=${encodeURIComponent(usageTo)}`).then(r=>{billingRecordCache[cacheKey]=r;if(kind==='refund'&&valid())for(const p of r.items){data.packs=[...(data.packs||[]).filter(x=>x.id!==p.id),p];}},error=>{billingRecordCache[cacheKey]={failed:error.message};}).finally(()=>{if(valid()&&billingView===requestedView&&billingRecordPage===requestedPage)draw();});
    }
@@ -1865,10 +1867,12 @@ const rechargeAmounts=data=>{
     }else{
      body=`<div class="pb-subhead"><h2>申请发票</h2>${btn('开票记录','billing-subview','data-billing-view="invoice-history"','quiet')}</div><p class="pb-muted">可开票 ${personalMoney(invoiceData.available_fen)} · 按实付金额开票，付款后 30 天内可申请。</p><form id="live-invoice" class="live-form pb-invoice-form" data-path="/api/billing/personal/invoices"><input type="hidden" name="invoice_type" value="general"><label>发票抬头<input name="title" required maxlength="160" autocomplete="off"></label><label>税号（个人抬头可不填）<input name="tax_number" maxlength="20" autocomplete="off"></label><label>开票金额（元）<input name="amount_yuan" required inputmode="decimal" placeholder="0.00"></label><label>收票邮箱<input name="email" type="email" required maxlength="254" value="${esc(me.user.email||'')}"></label><div class="pb-invoice-submit"><p class="pb-muted">电子普通发票发送至邮箱。已申请或已开票部分不可自助退款。</p><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit" ${BigInt(invoiceData.available_fen||0)>0n?'':'disabled'}>提交开票申请</button></div></form>`;
     }
+   }else if(showRefundOrders){
+    body=personalRefundContent(refundablePacks,false,{availableOnly:true,ordersControl:btn('查看全部充值','billing-refund-history','type="button"','quiet')});
    }else if(records?.loading)body='<p class="pb-empty" role="status">正在读取账单…</p>';
    else if(records?.failed)body=`<div class="pb-empty" role="alert"><p>账单读取失败，请重试。</p>${btn('重新读取','billing-retry')}</div>`;
    else if(billingView==='refund'){
-    body=personalRefundContent(records?.items||[],true);
+    body=personalRefundContent(records?.items||[],true,{ordersControl:refundablePacks.length?btn('返回可退款订单','billing-refund-available','type="button"','quiet'):''});
     foot=`<span>每页一笔充值，退款前可核对明细。</span>${billingPager(billingRecordPage,records?.has_more)}`;
    }else{
     const usage=billingView==='usage',rows=records?.items||[],giftVisible=rows.some(isGiftRecharge);
@@ -1881,7 +1885,10 @@ const rechargeAmounts=data=>{
    const balance=data.list_credit_exact_fen??data.list_credit_fen??data.cash_balance_fen??'0';
    const header=`<header class="pb-heading"><h1>充值与账单</h1><nav aria-label="账单服务"><a href="#${refundRoute}">退款</a><a href="#billing/personal/invoices">发票</a></nav></header>`;
    const activeOrder=billingView==='recharge'&&alipayPay?.scope==='personal'&&['pending','paid'].includes(alipayPay.order?.status)&&!alipayPay.order?.expired;
-   const summary=`<div class="pb-balance"><div><span>额度合计</span><strong>${personalMoney(balance)}</strong></div></div>${personalBalanceBar(data)}${personalScopedBalance(data,{compact:true})}<p class="pb-explainer">退款按原订单只退剩余实付、不收手续费；折扣兑换的额度按购买时的订单口径使用。</p>`;
+   const balanceNote=BigInt(data.credit_split?.refundable_fen??0)>wholeFen(balance)
+    ?`实际可调用额度 ${esc(billingQuotaMoney(balance,12))}。模型按小数分扣额度，实付消费累计到整分记账，因此可退实付可能高于显示的可调用额度。`
+    :'退款按原订单退还剩余实付，手续费为零。';
+   const summary=`<div class="pb-balance"><div><span>可调用额度</span><strong>${personalMoney(balance)}</strong></div></div>${personalBalanceBar(data)}${personalScopedBalance(data,{compact:true})}<p class="pb-explainer">${balanceNote}</p>`;
    const tabs=`<nav class="pu-tabs pb-tabs" aria-label="充值与账单">${billingTabs.map(([key,label])=>`<a href="#${billingRoutesByView[key]}" data-billing-tab="${key}">${label}</a>`).join('')}</nav>`;
    if(!shell?.isConnected){
     mount(panelPage(null,'billing',panelBody(`<section class="personal-api personal-billing pb-stable">${header}${tabs}<div class="pb-billing-grid"><aside class="pb-account-summary">${summary}</aside><div class="pb-view"></div></div></section>`)));
@@ -2148,7 +2155,13 @@ document.addEventListener('change',e=>{
    }
    else if(action==='paid-rename'){form('重命名 Key',`<input type="hidden" name="key_id" value="${esc(b.dataset.id)}"><label>Key 名称<input name="label" required maxlength="50" value="${esc(b.dataset.label)}" autocomplete="off"></label><p class="live-small">名称仅用于辨认，不影响调用。原 Key 与额度、用量保持不变。</p>`,'live-paid-rename','保存名称');}
    else if(action==='usage-key-open'){focusKeyId=b.dataset.id||'';location.hash='personal/keys';}
-   else if(action==='refund-refresh'){await route(current);}
+   else if(action==='billing-refund-history'||action==='billing-refund-available'){
+    billingRefundHistory=action==='billing-refund-history';
+    billingRecordPage=0;
+    panelRedraw?.();
+    host?.querySelector('#refund-heading')?.focus();
+   }
+   else if(action==='refund-refresh'){navigationData.clear();await route(current);}
    else if(action==='pack-refund'){
     const pack=personalBilling?.packs?.find(p=>p.id===b.dataset.id);
     if(current!==refundRoute||!pack||!canRefundPack(pack))return;

@@ -27,6 +27,7 @@ function disabled(account,entries,scope,totalRecharged,channels=[]){
 export async function readCreditScopes(pool,accountId){
  return (await pool.query(`SELECT model_id,
    sum(greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen))::text paid_fen,
+   sum(least(remaining_fen,greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen)))::text paid_credit_fen,
    sum(CASE WHEN gift_expires_at IS NULL OR gift_expires_at>=now()
     THEN greatest(0,remaining_fen-greatest(0,cash_fen-consumed_cash_fen-refunded_cash_fen)) ELSE 0 END)::text gift_fen,
    sum(CASE WHEN o.discount_snapshot->>'gift_code'='true' AND (gift_expires_at IS NULL OR gift_expires_at>=now())
