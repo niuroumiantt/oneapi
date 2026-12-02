@@ -306,24 +306,35 @@ function refreshResetLinkCooldown(){
  let personalCompactViews={home:'trends',models:'available',billing:'payment'};
  const personalModelPages={selected:0,available:0};
  const compactSections=(group,items)=>`<nav class="personal-compact-sections" aria-label="页面分区">${items.map(([key,text])=>`<button type="button" data-live="personal-compact-section" data-group="${group}" data-section="${key}" aria-pressed="${personalCompactViews[group]===key}">${text}</button>`).join('')}</nav>`;
+ const personalModelLibraryTitle=selected=>(selected?'已选模型':'备选模型')+(employeeApi?'':'库');
  function personalModelCollection(models,selected){
-  if(!models.length)return `<p class="mm-empty">${selected?'在备选模型中加入模型，再为已选模型生成 Key。':'全部模型都已加入。'}</p>`;
+  if(!models.length){
+   const message=selected
+    ? (employeeApi?'在备选模型中加入模型，再为已选模型生成 Key。':'从备选模型库加入模型，即可用所选模型生成一把 Key。')
+    : (personalCatalog().length?'全部模型都已加入。':'暂无备选模型。');
+   return `<p class="mm-empty">${message}</p>`;
+  }
   const group=selected?'selected':'available';
   const size=employeeApi?models.length:window.innerWidth<=700?2:window.innerHeight<800?4:6;
   const pages=Math.ceil(models.length/size),page=Math.min(personalModelPages[group],pages-1);
   personalModelPages[group]=page;
-  const useLabel=employeeApi||selected?'一键接入':'一键生成',addLabel=employeeApi?'加入':'加入模型库';
-  return `<table class="mm-table${employeeApi?'':' mm-scoped'}" data-nosort aria-label="${selected?'已选模型':'备选模型'}"><thead><tr><th>模型</th><th>能力</th><th>开放状态</th><th>输入 / 输出</th>${employeeApi?'':'<th>该模型额度</th>'}<th><span class="mm-sr-only">操作</span></th></tr></thead><tbody>${models.slice(page*size,(page+1)*size).map(m=>{
+  const useLabel=employeeApi?'一键接入':'生成单模型 Key',addLabel=employeeApi?'加入':'加入模型库';
+  return `<table class="mm-table${employeeApi?'':' mm-scoped'}" data-nosort aria-label="${personalModelLibraryTitle(selected)}"><thead><tr><th>模型</th><th>能力</th><th>开放状态</th><th>输入 / 输出</th>${employeeApi?'':'<th>该模型额度</th>'}<th><span class="mm-sr-only">操作</span></th></tr></thead><tbody>${models.slice(page*size,(page+1)*size).map(m=>{
    const rate=personalBaseRate(m),access=personalModelAccess(m),tags=[m.capabilities?.input?.includes('image')?'图文':'文本',m.uses.includes('coding')?'编程':'推理'];
-   return `<tr><td>${Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name)}</td><td><div class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div></td><td class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</td><td class="mm-price"><span>${personalPrice(rate.miss)}</span><em>/</em><span>${personalPrice(rate.output)}</span></td>${employeeApi?'':`<td class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</td>`}<td><div class="mm-actions">${access.action?`<button type="button" class="mm-use" data-live="personal-model-use" data-id="${esc(m.id)}" aria-label="${useLabel} ${esc(m.name)}" title="为此模型生成独立 Key 并查看设置方法">${ico('key-round')}${useLabel}</button>`:'<span class="mm-wait">待开放</span>'}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></td></tr>`;
-  }).join('')}</tbody></table>${pages>1?`<nav class="pu-pages mm-pages" aria-label="${selected?'已选':'备选'}模型分页"><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}`;
+   const useAction=selected&&!employeeApi?'':access.action
+    ? `<button type="button" class="mm-use" data-live="personal-model-use" data-id="${esc(m.id)}" aria-label="${useLabel} ${esc(m.name)}" title="为此模型生成独立 Key 并查看设置方法">${ico('key-round')}${useLabel}</button>`
+    : employeeApi?'<span class="mm-wait">待开放</span>':'';
+   return `<tr><td>${Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name)}</td><td><div class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div></td><td class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</td><td class="mm-price"><span>${personalPrice(rate.miss)}</span><em>/</em><span>${personalPrice(rate.output)}</span></td>${employeeApi?'':`<td class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</td>`}<td><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></td></tr>`;
+  }).join('')}</tbody></table>${pages>1?`<nav class="pu-pages mm-pages" aria-label="${personalModelLibraryTitle(selected)}分页"><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}`;
  }
  function personalModelsContent(){
   const chosen=new Set(personalChosenModels()),catalog=personalCatalog(),selected=catalog.filter(m=>chosen.has(m.id)),available=catalog.filter(m=>!chosen.has(m.id)),callable=(paidCredit?.models||[]).filter(m=>chosen.has(m.id));
+  const [selectedTitle,availableTitle]=[personalModelLibraryTitle(true),personalModelLibraryTitle(false)];
+  const addAll=`<button type="button" data-live="personal-model-add-all" title="将全部备选模型加入已选模型库" ${available.length?'':'disabled'}>${ico('list-plus')}全选</button>`;
   return `<section class="personal-models my-models" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
-   ${employeeApi?'':compactSections('models',[['available','备选模型'],['selected','已选模型']])}
-   <section class="mm-section mm-selected" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title">已选模型 <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${available.length?`<button type="button" data-live="personal-model-add-all">${ico('list-plus')}全选</button>`:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}为已选模型生成 Key</button></div></div>${personalModelCollection(selected,true)}</section>
-   ${(available.length||!employeeApi)?`<section class="mm-section mm-available" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title">备选模型 <span>${available.length}</span></h2><span class="mm-selection-note">加入清单，或直接接入</span></div>${personalModelCollection(available,false)}</section>`:''}
+   ${employeeApi?'':compactSections('models',[['available',availableTitle],['selected',selectedTitle]])}
+   <section class="mm-section mm-selected" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}</section>
+   ${(available.length||!employeeApi)?`<section class="mm-section mm-available" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title" tabindex="-1">${availableTitle} <span>${available.length}</span></h2>${employeeApi?'<span class="mm-selection-note">加入清单，或直接接入</span>':addAll}</div>${personalModelCollection(available,false)}</section>`:''}
    <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;
  }
@@ -685,7 +696,7 @@ function overviewCallsPanel(){
   row.calls++;row.tokens+=BigInt(call.input_tokens||0)+BigInt(call.output_tokens||0);row.yuan+=Number(call.charged_yuan||0);byModel.set(id,row);
  }
  const rows=[...byModel.values()].sort((a,b)=>b.calls-a.calls||a.name.localeCompare(b.name));
- if(!rows.length)return `<div class="ov-calls-empty">${ico('chart-no-axes-combined')}<b>选中时间范围还没有调用</b><p>生成 API Key 并发起第一次调用后，这里会按模型统计次数。</p><a href="#personal/connect/all">去接入 ${ico('arrow-right')}</a></div>`;
+ if(!rows.length)return `<div class="ov-calls-empty">${ico('chart-no-axes-combined')}<b>选中时间范围还没有调用</b><p>生成 API Key 并发起第一次调用后，这里会按模型统计次数。</p><a href="#personal/connect/all" data-live="connect-unified">去接入 ${ico('arrow-right')}</a></div>`;
  const label=OVERVIEW_RANGES.find(([key])=>key===overviewRange)?.[1]||'24小时';
  if(overviewAnalysisTab==='calls-ranking'){
   return `<div class="ov-calls-panel"><div class="ov-calls-head"><div><h3>调用次数排行</h3><p>${label} · 最近 100 笔调用</p></div><b>${rows.reduce((n,r)=>n+r.calls,0).toLocaleString('zh-CN')} 次</b></div><div class="ov-rank"><div class="ov-rank-row ov-rank-head"><span>排名</span><span>模型</span><span>调用</span><span>Token</span></div>${rows.map((r,i)=>`<div class="ov-rank-row"><span class="ov-rank-index ${i<3?'ov-rank-top':''}">${i+1}</span><span>${esc(r.name)}</span><b>${r.calls.toLocaleString('zh-CN')}</b><span>${overviewShort(r.tokens)}</span></div>`).join('')}</div></div>`;
@@ -874,16 +885,37 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  const personalConnectDrafts=new Map();
  let personalUnifiedConfigModel='';
  const personalUnifiedSelections=new Map();
+ const personalLibraryKeyScopes=new Map();
  function prepareSelectedModelKey(){
   const chosen=new Set(personalChosenModels());
   const ids=(paidCredit?.enabled?paidCredit.models||[]:[]).filter(m=>chosen.has(m.id)).map(m=>m.id);
   if(!ids.length)return false;
-  personalUnifiedSelections.set(personalConnectDraftKey('all'),ids);
+  const key=personalConnectDraftKey('all');
+  personalUnifiedSelections.set(key,ids);
+  if(!employeeApi){personalLibraryKeyScopes.set(key,ids);saveLibraryKeySelection(key);}
   return true;
+ }
+ function saveLibraryKeySelection(key){
+  const scope=personalLibraryKeyScopes.get(key);
+  if(scope)try{
+   sessionStorage.setItem('semifly.model-library-key:'+key,JSON.stringify({scope,selected:personalUnifiedSelections.get(key)}));
+  }catch{}
+ }
+ function personalUnifiedRestorableModels(){
+  const models=paidCredit?.models||[];
+  const scope=personalLibraryKeyScopes.get(personalConnectDraftKey('all'));
+  return scope?models.filter(m=>scope.includes(m.id)):models;
  }
  function personalUnifiedSelectedModels(){
   const key=personalConnectDraftKey('all');
-  if(!personalUnifiedSelections.has(key))personalUnifiedSelections.set(key,(paidCredit?.models||[]).map(m=>m.id));
+  if(!personalUnifiedSelections.has(key)){
+   let draft=null;
+   try{draft=JSON.parse(sessionStorage.getItem('semifly.model-library-key:'+key));}catch{}
+   if(Array.isArray(draft?.scope)&&Array.isArray(draft.selected)){
+    personalLibraryKeyScopes.set(key,draft.scope);
+    personalUnifiedSelections.set(key,draft.selected.filter(id=>draft.scope.includes(id)));
+   }else personalUnifiedSelections.set(key,(paidCredit?.models||[]).map(m=>m.id));
+  }
   const selected=new Set(personalUnifiedSelections.get(key));
   return (paidCredit?.models||[]).filter(m=>selected.has(m.id));
  }
@@ -908,9 +940,13 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const model=unified?(allowed.find(m=>m.id===personalUnifiedConfigModel)||allowed[0]):personalCatalog().find(m=>m.id===id);
   if(!unified&&!model)return '<section class="personal-api personal-connect"><a href="#personal/models">返回我的模型</a><h1>没有找到这个模型</h1></section>';
   const title=unified?'通用 Key':model.name+' 模型专属 Key';
+  const fromLibrary=unified&&personalLibraryKeyScopes.has(personalConnectDraftKey('all'));
+  const restoreLabel=fromLibrary?'恢复库内模型':'恢复全部';
   const access=unified?{action:p?.enabled&&p.models?.length?'paid-create':null,label:'暂未开放'}:personalModelAccess(model),paid=access.action==='paid-create',keys=(p?.keys||[]).filter(k=>!k.revoked_at),available=wholeFen(p?.unallocated_fen||0),balance=wholeFen(p?.list_credit_fen||0);
   const draft=personalConnectDrafts.get(personalConnectDraftKey(id))||{label:unified?'通用 Key':model.name,limit:(Number(available)/100).toFixed(2)};
-  const scope=unified?`<div class="mc-scope"><div class="mc-scope-heading"><span>${issued?'可调用模型':'包含模型'} · ${allowed.length}</span>${!issued&&allowed.length<(p?.models||[]).length?`<button type="button" data-live="connect-model-restore" ${personalConnectBusy?'disabled':''}>恢复全部</button>`:''}</div><ul class="mc-model-list">${allowed.map(m=>`<li><span>${esc(m.name)}</span>${issued?'':`<button type="button" data-live="connect-model-remove" data-id="${esc(m.id)}" aria-label="从通用 Key 移除 ${esc(m.name)}" title="移除此模型" ${personalConnectBusy?'disabled':''}>${ico('x')}</button>`}</li>`).join('')}</ul>${allowed.length?'':'<p class="mc-selection-empty">至少保留一个模型，请恢复全部后重新选择。</p>'}</div>`:'';
+  const restorable=unified?personalUnifiedRestorableModels():[];
+  const emptyScope=restorable.length?`至少保留一个模型。请点击「${restoreLabel}」后重新选择。`:'所选模型当前无法用于创建 Key。请返回重新选择。';
+  const scope=unified?`<div class="mc-scope"><div class="mc-scope-heading"><span>${issued?'可调用模型':'包含模型'} · ${allowed.length}</span>${!issued&&allowed.length<restorable.length?`<button type="button" data-live="connect-model-restore" ${personalConnectBusy?'disabled':''}>${restoreLabel}</button>`:''}</div><ul class="mc-model-list">${allowed.map(m=>`<li><span>${esc(m.name)}</span>${issued?'':`<button type="button" data-live="connect-model-remove" data-id="${esc(m.id)}" aria-label="从通用 Key 移除 ${esc(m.name)}" title="移除此模型" ${personalConnectBusy?'disabled':''}>${ico('x')}</button>`}</li>`).join('')}</ul>${allowed.length?'':`<p class="mc-selection-empty">${emptyScope}</p>`}</div>`:'';
   let keyContent='';
   if(issued){keyContent=`<div class="mc-success">${ico('check')}Key 已生成</div><div class="mc-secret-label"><label for="mc-secret-value">API Key</label><div class="mc-secret"><input id="mc-secret-value" type="password" readonly value="${esc(issued.secret)}" aria-label="${esc(title)}" autocomplete="off" spellcheck="false"><button type="button" data-live="connect-secret-toggle" aria-controls="mc-secret-value" aria-label="显示密钥" title="显示密钥" aria-pressed="false">${ico('eye')}</button><button type="button" data-live="copy-text" data-text="${esc(issued.secret)}" aria-label="复制 Key">${ico('copy')}</button></div></div><dl class="mc-issued-meta">${unified?'':`<div><dt>允许模型</dt><dd>${esc(model.name)}</dd></div>`}<div><dt>${unified?'共用消费上限':'消费上限'}</dt><dd>¥${Number(issued.key.limit_yuan).toFixed(2)}</dd></div></dl><p class="mc-note">完整 Key 仅在本页显示，离开前请复制保存。</p><button type="button" class="pm-primary mc-mobile-next" data-live="connect-step" data-step="config">查看设置方法${ico('arrow-right')}</button>`;}
   else if(!paid){keyContent=`<p class="mc-message">${unified?'当前尚无已开放模型，开放后可创建通用 Key。':access.action==='pilot-create'?'此模型目前仅开放限量测试，可生成只调用此型号的测试 Key。':'此模型尚未开放调用，开放后可在这里生成专属 Key。'}</p>${access.action==='pilot-create'?'<button type="button" class="pm-primary" data-live="pilot-create">生成测试 Key</button>':'<a class="mc-text-link" href="#personal/models">返回我的模型</a>'}`;}
@@ -919,7 +955,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   else if(keys.length>=10){keyContent='<p class="mc-message">已达 10 把有效 Key 上限。停用一把不再使用的 Key 后，可继续创建。</p><a class="pm-primary" href="#personal/keys">管理已有 Key</a>';}
   else if(available<=0n){keyContent='<p class="mc-message">账户额度已用完。充值后即可继续创建 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值</a><a class="mc-text-link" href="#personal/keys">管理已有 Key</a>';}
   else{keyContent=`<form id="live-model-key" class="mc-form"><div class="mc-form-fields"><label>用途名称<input name="label" value="${esc(draft.label)}" required maxlength="50" autocomplete="off"></label><label>消费上限（元）<input name="limit_yuan" value="${esc(draft.limit)}" required inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" maxlength="9"></label></div><p class="mc-note">${employeeApi?'公司可用额度':'账户剩余额度'} ${personalMoney(p.unallocated_fen)}。${employeeApi?'所有 Key 共用此额度，上限不代表额外分配。':'每把 Key 的上限只是自己的消费封顶，可设为全额；各 Key 共用同一额度池，用完即一起停止。'}${unified?'所有模型共用此上限，按实际调用计费。':`此 Key 仅允许 ${esc(model.name)}。`}</p><div role="status" aria-live="polite"></div><button type="submit" class="pm-primary" ${personalConnectBusy||(unified&&!allowed.length)?'disabled':''}>${ico('key-round')}${personalConnectBusy?'正在生成…':unified?'一键生成通用 Key':'生成专属 Key'}</button>${unified?'<span class="mc-generate-note">可调用以上模型</span>':''}</form>`;}
-  return `<section class="personal-api personal-connect ${unified?'mc-unified':''}" data-step="${personalConnectStep}" aria-labelledby="mc-title"><header class="mc-heading"><div><a class="mc-back" href="${unified?'#personal/keys':'#personal/models'}">${ico('arrow-left')}${unified?'API 密钥':'我的模型'}</a><h1 id="mc-title">${esc(title)}</h1><p>${unified?(issued?'一把 Key，调用以下模型。':(allowed.length<(p?.models||[]).length?'包含你选中的已开放模型，可继续移除或恢复全部。':'包含全部已开放模型，可移除不需要的型号。')):`只调用这个模型。<a class="mc-unified-link" href="#personal/connect/all" data-live="connect-unified">多模型共用？创建通用 Key ${ico('arrow-right')}</a>`}</p></div><a class="mc-manage" href="#personal/keys">管理 Key${ico('arrow-up-right')}</a></header><nav class="mc-tabs" aria-label="接入步骤"><button type="button" data-live="connect-step" data-step="key" aria-pressed="${personalConnectStep==='key'}">${unified?'通用 Key':'专属 Key'}</button><button type="button" data-live="connect-step" data-step="config" aria-pressed="${personalConnectStep==='config'}">设置方法</button></nav><div class="mc-layout"><section class="mc-key" aria-labelledby="mc-key-title"><div class="mc-section-title"><h2 id="mc-key-title">密钥与额度</h2><span>${paid?'可用额度 '+personalMoney(p.list_credit_fen):access.label}</span></div>${scope}${keyContent}</section>${personalConnectConfig(model,allowed)}</div></section>`;
+  return `<section class="personal-api personal-connect ${unified?'mc-unified':''}" data-step="${personalConnectStep}" aria-labelledby="mc-title"><header class="mc-heading"><div><a class="mc-back" href="${unified&&!fromLibrary?'#personal/keys':'#personal/models'}">${ico('arrow-left')}${unified&&!fromLibrary?'API 密钥':'我的模型'}</a><h1 id="mc-title">${esc(title)}</h1><p>${unified?(issued?'一把 Key，调用以下模型。':(fromLibrary?'可调用范围来自已选模型库。你可以在下方移除模型。':allowed.length<(p?.models||[]).length?'包含你选中的已开放模型，可继续移除或恢复全部。':'包含全部已开放模型，可移除不需要的型号。')):`只调用这个模型。<a class="mc-unified-link" href="#personal/connect/all" data-live="connect-unified">多模型共用？创建通用 Key ${ico('arrow-right')}</a>`}</p></div><a class="mc-manage" href="#personal/keys">管理 Key${ico('arrow-up-right')}</a></header><nav class="mc-tabs" aria-label="接入步骤"><button type="button" data-live="connect-step" data-step="key" aria-pressed="${personalConnectStep==='key'}">${unified?'通用 Key':'专属 Key'}</button><button type="button" data-live="connect-step" data-step="config" aria-pressed="${personalConnectStep==='config'}">设置方法</button></nav><div class="mc-layout"><section class="mc-key" aria-labelledby="mc-key-title"><div class="mc-section-title"><h2 id="mc-key-title">密钥与额度</h2><span>${paid?'可用额度 '+personalMoney(p.list_credit_fen):access.label}</span></div>${scope}${keyContent}</section>${personalConnectConfig(model,allowed)}</div></section>`;
  }
  async function createPersonalModelKey(id,label,limit,selectedModels){
   if(id!=='all'&&!personalCatalog().some(m=>m.id===id))throw Error('请选择有效模型。');
@@ -2231,15 +2267,33 @@ document.addEventListener('change',e=>{
     updatePersonalDashboard();
     host.querySelector(`[data-live="personal-model-page"][data-group="${b.dataset.group}"]:not(:disabled)`)?.focus({preventScroll:true});
    }
-   else if(action==='personal-model-add-all'||action==='personal-model-clear'){setAllPersonalModels(action==='personal-model-add-all');updatePersonalDashboard();showToast(action==='personal-model-add-all'?'已加入全部模型。':'已清除模型清单，已有 Key 不受影响。');}
-   else if(action==='connect-model-remove'||action==='connect-model-restore'){if(personalConnectBusy||personalConnectIssued||personalConnectModelId()!=='all')return;savePersonalConnectDraft();const selected=personalUnifiedSelectedModels();personalUnifiedSelections.set(personalConnectDraftKey('all'),action==='connect-model-restore'?(paidCredit?.models||[]).map(m=>m.id):selected.filter(m=>m.id!==b.dataset.id).map(m=>m.id));updatePersonalDashboard();host?.querySelector('[data-live=connect-model-restore]')?.focus({preventScroll:true});}
+   else if(action==='personal-model-add-all'||action==='personal-model-clear'){
+    const addAll=action==='personal-model-add-all';
+    setAllPersonalModels(addAll);
+    if(addAll&&!employeeApi)personalCompactViews.models='selected';
+    updatePersonalDashboard();
+    host?.querySelector('#mm-selected-title')?.focus({preventScroll:true});
+    showToast(addAll?'已加入全部模型。':'已清空选择，已有 Key 不受影响。');
+   }
+   else if(action==='connect-model-remove'||action==='connect-model-restore'){if(personalConnectBusy||personalConnectIssued||personalConnectModelId()!=='all')return;savePersonalConnectDraft();const selected=personalUnifiedSelectedModels(),key=personalConnectDraftKey('all');personalUnifiedSelections.set(key,action==='connect-model-restore'?personalUnifiedRestorableModels().map(m=>m.id):selected.filter(m=>m.id!==b.dataset.id).map(m=>m.id));saveLibraryKeySelection(key);updatePersonalDashboard();host?.querySelector('[data-live=connect-model-restore]')?.focus({preventScroll:true});}
    else if(action==='connect-selected'){if(!prepareSelectedModelKey()){showToast('请先加入至少一个已开放模型。');return;}personalConnectStep='key';chooseModelIntent('all','personal');location.hash='personal/connect/all';}
-   else if(action==='connect-unified'){savePersonalConnectDraft();personalUnifiedSelections.delete(personalConnectDraftKey('all'));personalConnectStep='key';chooseModelIntent('all','personal');location.hash='personal/connect/all';}
+   else if(action==='connect-unified'){savePersonalConnectDraft();personalUnifiedSelections.delete(personalConnectDraftKey('all'));personalLibraryKeyScopes.delete(personalConnectDraftKey('all'));try{sessionStorage.removeItem('semifly.model-library-key:'+personalConnectDraftKey('all'));}catch{}personalConnectStep='key';chooseModelIntent('all','personal');location.hash='personal/connect/all';}
    else if(action==='connect-recharge'){if(chooseModelIntent(personalConnectModelId(),'personal'))location.hash='billing/personal';}
    else if(action==='connect-secret-toggle'){const input=host?.querySelector('#mc-secret-value');if(input){const visible=input.type==='password';input.type=visible?'text':'password';b.setAttribute('aria-pressed',String(visible));b.setAttribute('aria-label',visible?'隐藏密钥':'显示密钥');b.title=visible?'隐藏密钥':'显示密钥';b.innerHTML=ico(visible?'eye-off':'eye');}}
    else if(action==='connect-step'){savePersonalConnectDraft();personalConnectStep=b.dataset.step;updatePersonalDashboard();}
    else if(action==='personal-model-manage'){try{localStorage.removeItem(modelIntentKey);}catch{}location.hash='personal/keys';}
-   else if(action==='personal-model-add'||action==='personal-model-remove'){if(setPersonalModelChoice(b.dataset.id,action==='personal-model-add')){updatePersonalDashboard();const selector=action==='personal-model-add'?'personal-model-use':'personal-model-add';host?.querySelector(`[data-live="${selector}"][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus({preventScroll:true});}}
+   else if(action==='personal-model-add'||action==='personal-model-remove'){
+    const adding=action==='personal-model-add';
+    if(setPersonalModelChoice(b.dataset.id,adding)){
+     updatePersonalDashboard();
+     const modelId=CSS.escape(b.dataset.id);
+     const next=employeeApi
+      ? host?.querySelector(`[data-live="${adding?'personal-model-use':'personal-model-add'}"][data-id="${modelId}"]`)
+      : host?.querySelector(adding?'[data-live="personal-model-add"]':'[data-live="personal-model-remove"]');
+     (next||host?.querySelector(adding?'#mm-available-title':'#mm-selected-title'))?.focus({preventScroll:true});
+     if(!employeeApi)showToast(adding?'已加入已选模型库。':'已从模型库移除。');
+    }
+   }
    else if(action==='personal-model-use'){if(employeeApi)setPersonalModelChoice(b.dataset.id,true);if(chooseModelIntent(b.dataset.id,'personal')){personalSelected=b.dataset.id;personalConnectStep='key';location.hash='personal/connect/'+b.dataset.id;}}
    else if(action==='api-config'){host?.querySelector('.api-connection')?.scrollIntoView({block:'start'});}
    else if(action==='clear-model-intent'){try{localStorage.removeItem(modelIntentKey);}catch{}updatePersonalDashboard();}

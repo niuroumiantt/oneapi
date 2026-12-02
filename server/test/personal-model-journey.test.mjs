@@ -37,7 +37,7 @@ test('personal and embedded employee workspaces only link to public model profil
  for(const employeeApi of [null,{}]){
   const context=vm.createContext({window,employeeApi,catalog,esc,ico:()=>'',personalModelPages:{selected:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({}),personalModelBalance:()=>''});
   vm.runInContext(background,context);
-  const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
+  const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
   assert.match(html,/<a href="#market\/glm-5\.3"/);
   assert.match(html,/<td>GLM-5\.3-FlashX<\/td>/);
   assert.doesNotMatch(html,/#market\/glm-5\.3-flashx/);
@@ -46,13 +46,16 @@ test('personal and embedded employee workspaces only link to public model profil
  assert.match(entry,/model-background\.js[\s\S]*identity\.js/);
 });
 
-test('available model action is short and capability tags never wrap',()=>{
+test('direct Key action is offered in the candidate library and capability tags never wrap',()=>{
  const window={innerWidth:1500,innerHeight:900};
  const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:()=>'',personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
  vm.runInContext(readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8'),context);
- const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
- assert.match(html,/一键生成<\/button>/);
- assert.doesNotMatch(html,/一键生成 Key/);
+ const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
+ assert.match(html,/生成单模型 Key<\/button>/);
+ assert.doesNotMatch(html,/一键生成/);
+ const selected=vm.runInContext('personalModelCollection(catalog,true)',context);
+ assert.doesNotMatch(selected,/personal-model-use/);
+ assert.match(selected,/personal-model-remove/);
  assert.match(html,/<div class="mm-tags"><span>图文<\/span><span>编程<\/span><\/div>/);
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
  assert.match(css,/\.mm-tags\{display:flex;flex-wrap:nowrap;gap:6px\}/);
@@ -60,7 +63,7 @@ test('available model action is short and capability tags never wrap',()=>{
  assert.doesNotMatch(css,/\.mm-available th:nth-child\(2\) \{ width:56px; \}/);
  assert.match(css,/\.mm-available td:first-child a \{[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
  assert.doesNotMatch(css,/\.mm-available td:first-child a \{ overflow-wrap:anywhere; \}/);
- assert.match(css,/\.mm-available th:last-child \{ width:176px; \}/);
+ assert.match(css,/\.mm-available th:last-child \{ width:200px; \}/);
 });
 
 test('public market displays an observed peak price or labels the catalog fallback',async()=>{
@@ -227,17 +230,22 @@ test('model key creation accepts decimal-fen balances and still blocks zero cred
 test('selected collection scopes a new shared key to only chosen open models',async()=>{
  const open=[catalog[0],catalog[3],catalog[4]],calls=[],me={user:{id:'selected-owner'}};
  let chosen=[open[0].id,open[2].id,catalog[2].id];
+ const saved=new Map(),sessionStorage={getItem:key=>saved.get(key)||null,setItem:(key,value)=>saved.set(key,value)};
  const credit={enabled:true,models:open,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
- const context=vm.createContext({me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
+ const context=vm.createContext({employeeApi:null,sessionStorage,me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
  vm.runInContext(section(' const personalUnifiedSelections=new Map();',' function personalConnectModelId()')+section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  assert.equal(vm.runInContext('prepareSelectedModelKey()',context),true);
  await vm.runInContext("createPersonalModelKey('all','selected','10',personalUnifiedSelectedModels().map(m=>m.id))",context);
  assert.deepEqual(Array.from(calls[0].models),[open[0].id,open[2].id]);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedRestorableModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
+ vm.runInContext(`personalUnifiedSelections.set('selected-owner:all',['${open[0].id}']);saveLibraryKeySelection('selected-owner:all');personalUnifiedSelections.clear();personalLibraryKeyScopes.clear();`,context);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id]);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedRestorableModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
  chosen=[catalog[2].id];assert.equal(vm.runInContext('prepareSelectedModelKey()',context),false);
  chosen=[];assert.equal(vm.runInContext('prepareSelectedModelKey()',context),false);
  chosen=[open[1].id];me.user.id='other-owner';assert.equal(vm.runInContext('prepareSelectedModelKey()',context),true);
  assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[1].id]);
- me.user.id='selected-owner';assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
+ me.user.id='selected-owner';assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id]);
 });
 
 

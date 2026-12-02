@@ -2085,7 +2085,7 @@ td>.live-dot:first-child{margin-right:5px}
 @media (min-width: 1450px) {
   .personal-console[data-workspace-scope="personal"] .my-models {
     display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-columns:minmax(0,2fr) minmax(0,3fr);
     gap:0 var(--workspace-gap);
     align-items:start;
   }
@@ -2151,6 +2151,16 @@ td>.live-dot:first-child{margin-right:5px}
   .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped td { padding-block:2px; }
 }
 
+.personal-console[data-workspace-scope="personal"] .my-models .mm-available [data-live="personal-model-add-all"] {
+  padding-inline:12px;
+  border:1px solid var(--personal-line);
+  border-radius:6px;
+  background:var(--personal-surface);
+  color:var(--personal-ink);
+}
+.personal-console[data-workspace-scope="personal"] .my-models .mm-available [data-live="personal-model-add-all"]:hover:not(:disabled) {
+  background:var(--personal-hover);
+}
 .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions {
   flex-wrap:nowrap;
   gap:10px;
@@ -2207,7 +2217,6 @@ td>.live-dot:first-child{margin-right:5px}
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(3) { width:60px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(4) { width:84px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:nth-child(5) { width:78px; }
-  .personal-console[data-workspace-scope="personal"] .my-models .mm-available th:last-child { width:176px; }
 }
 
 @media (min-width:701px) and (max-width:1000px) {
