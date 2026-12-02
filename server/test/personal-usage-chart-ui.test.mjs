@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../../web/personal-usage-charts.js',import.meta.url),'utf8');
-const boot=source.slice(0,source.indexOf('const fmt'))+'window.PersonalUsageCharts={mount,clear};})();';
+const boot=source.slice(0,source.indexOf('const fmt'))+'window.PersonalUsageCharts={mount,clear,setOptions,getSnapshot};})();';
 const fixture=()=>({models:[{id:'deepseek-flash',name:'DeepSeek Flash'}],days:Array.from({length:92},()=>({date:'2026-11-26',values:['9007199254740993'],total:'9007199254740993'}))});
 function harness(){
  const requests=[],renders=[],window={};
@@ -26,3 +26,10 @@ test('chart failure stays separate from empty data, and unmount aborts pending w
 });
 
 test('employee charts reuse the renderer with their own authorized endpoint',()=>{const h=harness();h.ui.mount(h.home(),'employee','/api/staff/self-api/usage/chart');assert.equal(h.requests[0].url,'/api/staff/self-api/usage/chart');h.ui.clear();});
+test('overview mount passes range and tab options and publishes its snapshot',async()=>{
+ const h=harness(),payload=fixture(),onData=[];
+ h.ui.mount(h.home(),'owner',undefined,{range:'7d',tab:'trend',onData:data=>onData.push(data)});
+ h.requests[0].resolve({ok:true,json:async()=>payload});await tick();
+ assert.equal(onData.length,1);assert.equal(h.ui.getSnapshot().days.length,payload.days.length);
+ h.ui.clear();assert.equal(h.ui.getSnapshot(),null);
+});

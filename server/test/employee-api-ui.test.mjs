@@ -26,7 +26,8 @@ test('shared overview uses company balance and preserves personal purchase affor
  assert.match(render(),/公司可用额度/);assert.doesNotMatch(render(),/billing\/personal|充值|查看账单/);
  ctx.employeeApi=null;
  const personal=render();assert.match(personal,/billing\/personal/);assert.match(personal,/工作台概览/);
- assert.match(personal,/每日用量\|使用状态/);assert.doesNotMatch(personal,/额度\|API 接入/);
+ assert.match(personal,/ov-hero/);assert.match(personal,/ov-metric-card/);assert.match(personal,/ov-analysis/);
+ assert.match(personal,/24小时/);assert.match(personal,/消耗分布/);assert.match(personal,/调用次数排行/);assert.doesNotMatch(personal,/额度\|API 接入/);
  assert.match(personal,/pd-strip/);assert.match(personal,/pd-balance/);assert.match(personal,/pd-quick-grid/);assert.match(personal,/最近调用/);assert.match(personal,/data-overview-model/);
 });
 

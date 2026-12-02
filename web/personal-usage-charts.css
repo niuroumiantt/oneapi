@@ -66,6 +66,15 @@
 @media(prefers-reduced-motion:reduce){.pd-usage *{transition:none!important;scroll-behavior:auto!important}}
 .pd-usage{margin-top:12px}.pd-unreported{margin:12px 0 0;color:var(--pd-muted);font-size:12px;line-height:1.6}.pd-model-legend span{overflow-wrap:anywhere;max-width:100%}.pd-tip-row>span{min-width:0;overflow-wrap:anywhere}.pd-tooltip{max-height:min(360px,calc(100dvh - 24px));overflow-y:auto}.pd-loading div{width:100%;height:120px;border-radius:4px;background:repeating-linear-gradient(to top,#f5f7fa 0,#f5f7fa 1px,transparent 1px,transparent 30px)}
 
+/* Embedded in the overview analytics panel. */
+.ov-analysis-view{min-height:220px}
+.ov-analysis-view .pd-state{min-height:220px}
+.ov-analysis-view .pd-chart-note{margin-top:12px}
+.ov-analysis-view .pd-model-legend{margin-top:16px}
+.personal-home .ov-analysis-body :is(.pd-card,.pd-tooltip){border-color:var(--personal-line);background:var(--personal-surface,#fff);color:var(--personal-ink,var(--ph-ink))}
+.personal-home .ov-analysis-body .pd-card-head p{color:var(--personal-muted,var(--ph-muted))}
+.personal-home .ov-analysis-body .pd-tooltip{color:var(--personal-ink,var(--ph-ink))}
+
 /* Switch the month into the same chart area, keeping the overview in one viewport. */
 .pd-panels[hidden]{display:none}
 .pd-month{margin-top:0}
@@ -163,6 +172,7 @@
 }
 
 /* Usage charts are injected into the home view at runtime. Keep the new overview full-width instead of placing it in a legacy half-width chart grid. */
+.personal-home.pd-overview-home:has(.pd-usage){display:block;min-width:0;min-height:0;margin:0;max-width:none}
 @media(min-width:1001px){
   .personal-console[data-workspace-scope="personal"] .personal-home.pd-overview-home{display:block;min-height:0;max-width:none}
   .personal-console[data-workspace-scope="personal"] .personal-home.pd-overview-home>.pd-usage{margin-top:14px}

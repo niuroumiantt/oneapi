@@ -107,7 +107,13 @@
   syncPersonalUsageCharts();
   refreshSmsCountdown();
  }
- function syncPersonalUsageCharts(){window.PersonalUsageCharts?.mount(host?.querySelector('.personal-home'),me?.user?.id,employeeApi?'/api/staff/self-api/usage/chart':undefined);}
+ function syncPersonalUsageCharts(){
+  const home=host?.querySelector('[data-overview-analysis]')||host?.querySelector('.personal-home');
+  window.PersonalUsageCharts?.mount(home,me?.user?.id,employeeApi?'/api/staff/self-api/usage/chart':undefined,{
+   range:overviewRange,tab:overviewAnalysisTab,useCache:true,
+   onData:()=>{const metrics=host?.querySelector('.ov-metrics');if(metrics)metrics.innerHTML=overviewMetrics(overviewAvailable());}
+  });
+ }
  async function staffContext(ticket){if(!staff){const info=await api('/api/staff/me');if(ticket!==generation)return false;staff=info.staff;}me=null;return true;}
  const note=(message,error=false)=>`<div class="live-notice ${error?'error':''}" role="${error?'alert':'status'}">${esc(message)}</div>`;
  let phoneLoginAvailable=false,phoneRegistrationAvailable=false,phonePasswordAvailable=false,authMethodsRequest;
@@ -605,11 +611,97 @@ function overviewModelPicker(available){
   <div class="pd-model-list" aria-label="各模型官方价格与折算价"><div class="pd-model-row pd-model-row-head"><span>模型</span><span>官方 入/出</span><span>倍率</span><span>你的 入/出</span></div>${rows}</div></section>`;
 }
 let overviewModelId='';
+let overviewRange='24h';
+let overviewAnalysisTab='distribution';
+const OVERVIEW_RANGES=[['24h','24小时'],['today','当天'],['7d','7天'],['14d','14天'],['30d','30天']];
+const OVERVIEW_ANALYSIS_TABS=[['distribution','消耗分布'],['trend','消耗趋势'],['calls-distribution','调用次数分布'],['calls-ranking','调用次数排行']];
+const OVERVIEW_RANGE_DAYS={'24h':1,today:1,'7d':7,'14d':14,'30d':30};
+function overviewAvailable(){
+ const remaining=personalBilling?BigInt(personalBilling.list_credit_fen??personalBilling.cash_balance_fen??0)-BigInt(Math.ceil(Number(paidCredit?.held_fen??0))):null;
+ return remaining===null?null:remaining>0n?remaining:0n;
+}
+function overviewRangeStart(range){
+ const now=Date.now();
+ if(range==='24h')return new Date(now-86400000);
+ const shifted=new Date(now+8*3600000);
+ shifted.setUTCHours(0,0,0,0);
+ const today=new Date(shifted.getTime()-8*3600000),days=OVERVIEW_RANGE_DAYS[range]||1;
+ return new Date(today.getTime()-(days-1)*86400000);
+}
+function overviewGreeting(){
+ const hour=new Date(Date.now()+8*3600000).getUTCHours();
+ return hour<6?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好';
+}
+function overviewAccountName(){
+ const user=me?.user||{};
+ return user.name||user.nickname||String(user.email||'').split('@')[0]||'开发者';
+}
+function overviewShort(value){
+ const n=BigInt(value||0),abs=n<0n?-n:n;
+ const text=abs>=1000000n?`${(Number(abs)/1000000).toFixed(1)}M`:abs>=1000n?`${(Number(abs)/1000).toFixed(1)}k`:String(abs);
+ return n<0n?'-'+text:text;
+}
+function overviewNumbers(available){
+ const split=overviewSplit(),face=split?.max??0n,remaining=split?split.green+split.red:(available??0n);
+ const quota=face>remaining?face-remaining:0n;
+ const spent=BigInt(Math.max(0,Math.round(Number(personalBilling?.total_spent_fen||0))));
+ const recent=paidCredit?.calls||personalCallsState?.data?.items||[],from=overviewRangeStart(overviewRange).getTime();
+ const scoped=recent.filter(call=>new Date(call.created_at).getTime()>=from);
+ const requests=scoped.length,counted=scoped.filter(call=>call.status==='settled'&&call.input_tokens!=null&&call.output_tokens!=null).length;
+ const snapshot=window.PersonalUsageCharts?.getSnapshot?.(),scopeDays=snapshot?.days||[];
+ const days=scopeDays.slice(-(OVERVIEW_RANGE_DAYS[overviewRange]||1));
+ const tokens=days.reduce((sum,day)=>sum+BigInt(day.total||0),0n);
+ return {available,spent,requests,counted,quota,tokens,scopeNote:recent.length?'最近 100 笔':'按累计用量'};
+}
+function overviewMetrics(available){
+ const n=overviewNumbers(available),money=value=>personalMoney(value);
+ const card=(icon,tone,title,items,action)=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}</section>`;
+ return card('receipt-text','ov-tone-blue','账户数据',[
+  ['当前余额',money(n.available),'按官价额度显示'],
+  ['历史消耗',money(n.spent),'按实付金额累计']
+ ],{label:'充值',href:'#billing/personal'})
+ +card('chart-no-axes-combined','ov-tone-green','使用统计',[
+  ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
+  ['统计次数',n.counted.toLocaleString('zh-CN'),'已结算且 Token 完整']
+ ])
+ +card('cpu','ov-tone-amber','资源消耗',[
+  ['统计额度',money(n.quota),'按官价额度折算'],
+  ['统计Tokens',overviewShort(n.tokens),'选中时间范围累计']
+ ]);
+}
+function overviewHeader(available){
+ const time=new Date();
+ const date=time.toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'});
+ const clock=time.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const pills=OVERVIEW_RANGES.map(([key,label])=>`<button type="button" data-live="overview-range" data-range="${key}" aria-pressed="${overviewRange===key}">${label}</button>`).join('');
+ return `<header class="ov-hero"><div class="ov-hero-copy"><h1 id="ph-title"><span class="ov-wave" aria-hidden="true">👋</span>${overviewGreeting()}，${esc(overviewAccountName())}</h1><p>工作台概览 · ${date} · 数据刷新 ${clock}</p></div><div class="ov-range" role="group" aria-label="统计时间范围">${pills}</div></header><div class="ov-metrics">${overviewMetrics(available)}</div>`;
+}
+function overviewCallsPanel(){
+ const from=overviewRangeStart(overviewRange).getTime();
+ const calls=(paidCredit?.calls||personalCallsState?.data?.items||[]).filter(call=>new Date(call.created_at).getTime()>=from);
+ const byModel=new Map();
+ for(const call of calls){
+  const id=call.model_id||'unknown',row=byModel.get(id)||{id,name:overviewModelName(id),calls:0,tokens:0n,yuan:0};
+  row.calls++;row.tokens+=BigInt(call.input_tokens||0)+BigInt(call.output_tokens||0);row.yuan+=Number(call.charged_yuan||0);byModel.set(id,row);
+ }
+ const rows=[...byModel.values()].sort((a,b)=>b.calls-a.calls||a.name.localeCompare(b.name));
+ if(!rows.length)return `<div class="ov-calls-empty">${ico('chart-no-axes-combined')}<b>选中时间范围还没有调用</b><p>生成 API Key 并发起第一次调用后，这里会按模型统计次数。</p><a href="#personal/connect/all">去接入 ${ico('arrow-right')}</a></div>`;
+ const label=OVERVIEW_RANGES.find(([key])=>key===overviewRange)?.[1]||'24小时';
+ if(overviewAnalysisTab==='calls-ranking'){
+  return `<div class="ov-calls-panel"><div class="ov-calls-head"><div><h3>调用次数排行</h3><p>${label} · 最近 100 笔调用</p></div><b>${rows.reduce((n,r)=>n+r.calls,0).toLocaleString('zh-CN')} 次</b></div><div class="ov-rank"><div class="ov-rank-row ov-rank-head"><span>排名</span><span>模型</span><span>调用</span><span>Token</span></div>${rows.map((r,i)=>`<div class="ov-rank-row"><span class="ov-rank-index ${i<3?'ov-rank-top':''}">${i+1}</span><span>${esc(r.name)}</span><b>${r.calls.toLocaleString('zh-CN')}</b><span>${overviewShort(r.tokens)}</span></div>`).join('')}</div></div>`;
+ }
+ const max=rows[0].calls||1;
+ return `<div class="ov-calls-panel"><div class="ov-calls-head"><div><h3>调用次数分布</h3><p>${label} · 最近 100 笔调用</p></div><b>${rows.reduce((n,r)=>n+r.calls,0).toLocaleString('zh-CN')} 次</b></div><div class="ov-dist-list">${rows.map(r=>`<div class="ov-dist-row"><span class="ov-dist-name">${esc(r.name)}</span><div class="ov-dist-track"><i style="width:${r.calls/max*100}%"></i></div><b>${r.calls.toLocaleString('zh-CN')}</b></div>`).join('')}</div></div>`;
+}
+function overviewAnalyticsPanel(){
+ const tabs=OVERVIEW_ANALYSIS_TABS.map(([key,label])=>`<button type="button" data-live="overview-analysis-tab" data-tab="${key}" aria-pressed="${overviewAnalysisTab===key}">${label}</button>`).join('');
+ const calls=overviewAnalysisTab.startsWith('calls-');
+ return `<section class="ov-analysis" data-analysis-tab="${overviewAnalysisTab}" aria-labelledby="ov-analysis-title"><div class="ov-analysis-head"><h2 id="ov-analysis-title">${ico('clock')}模型数据分析</h2><div class="ov-analysis-tabs" role="group" aria-label="模型数据分析视图">${tabs}</div></div><div class="ov-analysis-body" data-overview-analysis${calls?' hidden':''}></div>${calls?`<div class="ov-calls-body">${overviewCallsPanel()}</div>`:''}</section>`;
+}
 function personalHomeContent(){
   const credit=paidCredit?.enabled?paidCredit:personalPilot?.enabled?personalPilot:null;
   const base=credit?.base_url,keys=(credit?.keys||[]).filter(k=>!k.revoked_at);
-  const remaining=personalBilling?BigInt(personalBilling.list_credit_fen??personalBilling.cash_balance_fen??0)-BigInt(Math.ceil(Number(paidCredit?.held_fen??0))):null;
-  const available=remaining===null?null:remaining>0n?remaining:0n;
+  const available=overviewAvailable();
   const tab=(name,label)=>`<button type="button" class="ph-link" data-live="personal-tab" data-tab="${name}">${label}${ico('arrow-right')}</button>`;
   if(employeeApi)return `<section class="personal-home" data-compact-section="${personalCompactViews.home}" aria-labelledby="ph-title">
     <h1 id="ph-title">概览</h1>
@@ -621,11 +713,12 @@ function personalHomeContent(){
       ${base?`<div class="ph-endpoint"><span>API 地址</span><code>${esc(base)}</code><button type="button" class="ph-copy" data-live="copy-text" data-text="${esc(base)}" aria-label="复制 API 地址">${ico('copy')}<span>复制</span></button></div><div class="ph-key-row"><span>${keys.length?`${keys.length} 枚有效密钥`:'创建密钥，开始第一次调用'}</span>${tab('keys',keys.length?'管理密钥':'创建密钥')}</div>`:`<p class="ph-unavailable">公司尚未分配 API 额度，请联系老板开通。</p>`}
     </section>
   </section>`;
-  return `<section class="personal-home pd-overview-home" data-compact-section="${personalCompactViews.home}" aria-labelledby="ph-title">
-    <h1 id="ph-title">工作台概览</h1>
+  return `<section class="personal-home pd-overview-home" data-compact-section="${personalCompactViews.home}" aria-label="工作台概览">
     ${compactSections('home',[['trends','每日用量'],['activity','使用状态']])}
+    ${overviewHeader(available)}
+    ${overviewAnalyticsPanel()}
+    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span>24 小时 / 当天按北京时间自然日统计</span></div>
     <div class="pd-overview">
-      <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>数据刷新 <b>${new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</b></span><span>所有模型共用 <b>同一额度池</b></span></div>
       <div class="pd-top-grid">
         ${overviewBalanceBlock(available)}
         ${overviewQuickCards(available)}
@@ -2106,6 +2199,14 @@ document.addEventListener('change',e=>{
    else if(action==='usage-page'){personalUsagePage=Math.max(0,Number(b.dataset.page)||0);if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}
    else if(action==='usage-calls-retry'){loadPersonalCalls();}
    else if(action==='usage-refresh'){await loadPersonalUsage();}
+   else if(action==='overview-range'){
+    if(!OVERVIEW_RANGES.some(([key])=>key===b.dataset.range))return;
+    overviewRange=b.dataset.range;updatePersonalDashboard();
+    host?.querySelector(`[data-live="overview-range"][data-range="${overviewRange}"]`)?.focus({preventScroll:true});}
+   else if(action==='overview-analysis-tab'){
+    if(!OVERVIEW_ANALYSIS_TABS.some(([key])=>key===b.dataset.tab))return;
+    overviewAnalysisTab=b.dataset.tab;updatePersonalDashboard();
+    host?.querySelector(`[data-live="overview-analysis-tab"][data-tab="${overviewAnalysisTab}"]`)?.focus({preventScroll:true});}
    else if(action==='personal-compact-section'){
     const group=b.dataset.group,section=b.dataset.section;
     personalCompactViews[group]=section;
