@@ -19,7 +19,7 @@
  const accountReadPaths=['/api/billing/personal','/api/pilot/status','/api/employee-credit/status','/api/customer-credit/status'];
  const navigationRead=(path,prefetched)=>navigationData.get(path,prefetched);
  function accountLoading(tab){
-  const title={overview:'概览',models:'我的模型',keys:'API 密钥',usage:'用量',connect:'模型接入',billing:'充值与账单'}[tab]||'工作台';
+  const title={overview:'概览',models:'我的模型',keys:'管理 Key',usage:'用量',connect:'模型接入',billing:'充值与账单'}[tab]||'工作台';
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
@@ -574,7 +574,7 @@ function overviewBalanceBlock(available){
   </div></div><div class="credit-bar-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))} · 180 天有效</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))} · 长期有效</span></div></section>`;
 }
 function overviewRecentCalls(){
- const state=personalCallsState?.owner===me?.user?.id?personalCallsState:null;
+ const state=personalCallsState?.owner===me?.user?.id&&!personalCallsState.key?personalCallsState:null;
  const rows=(state?.data?.items||paidCredit?.calls||[]).slice(0,5),labels={pending:'调用中',awaiting_bill:'待结算',settled:'已结算',failed:'失败 · 未扣费'};
  const shortTime=value=>new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const money=value=>{const n=Number(value||0);return n?'¥'+(n.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')):'¥0.00';};
@@ -589,7 +589,7 @@ function overviewRecentCalls(){
 }
 function overviewQuickCards(available){
  const keys=paidCredit?.keys||[],active=keys.filter(k=>!k.revoked_at).length;
- const calls=personalCallsState?.data?.items||paidCredit?.calls||[],lastCall=calls[0];
+ const calls=(!personalCallsState?.key&&personalCallsState?.data?.items)||paidCredit?.calls||[],lastCall=calls[0];
  const pack=personalBilling?.packs?.[0],gift=pack&&overviewBig(pack.face_fen)>overviewBig(pack.cash_fen);
  const rechargeText=pack?`${new Date(pack.created_at).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})} · ${gift?'折扣码到账，含赠送':'无码 1:1，全部实付'}`:'还没有充值记录';
  const card=(title,value,detail,href)=>`<div class="pd-card pd-quick"><span class="pd-quick-title">${title}</span><b>${value}</b><p>${detail}</p><a href="${href}">${href.includes('billing')?'看账单':'看用量'} ${ico('arrow-right')}</a></div>`;
@@ -770,10 +770,10 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   if(personalTab==='compare')return comparePanel();
   if(personalTab==='models'&&!panelOrg)return personalModelsContent();
   if(personalTab==='connect'&&!panelOrg)return personalConnectContent();
-  if(personalTab==='keys'&&!panelOrg&&(employeeApi||paidCredit?.enabled))return personalApiContent();
+  if(personalTab==='keys'&&!panelOrg&&(employeeApi||paidCredit?.enabled||paidCredit?.keys?.length||paidCredit&&!personalPilot?.enabled))return personalApiContent();
   if(personalTab==='models')return `<section class="personal-state-panel"><h2>模型与价格</h2><p>在模型广场查看已发布的模型、能力和价格。</p><a class="live-button primary" href="#market">查看模型广场</a></section>`;
   if(personalTab==='keys'){
-   if(!creditActive()&&paidCredit)return paidKeyPanel();
+   if(panelOrg&&!creditActive()&&paidCredit)return paidKeyPanel();
    if(panelOrg)return `<section class="personal-state-panel"><span class="live-eyebrow">API KEYS / 密钥</span><h2>公司额度还没有开通</h2><p>这个企业开通公司额度后，员工可以在这里生成自己的 Key，调用费用从公司额度扣除。</p></section>`;
    if(!personalPilot?.enabled)return `<section class="personal-state-panel personal-keys-guide"><span class="live-eyebrow">API KEYS / 密钥</span><h2>个人 API Key 即将开放</h2><p>模型调用正在做最后的供应、计费和付款验收。开放后，你可以在这里生成 Key，接入 Cursor、Claude Code 等工具。</p><div class="keys-guide-grid"><article><b>${ico('layers')} 现在可以</b><p><a href="#market">在模型广场看模型和价格</a>，或<a href="#support">提交工单</a>告诉我们你想用的模型。</p></article><article><b>${ico('building-2')} 如果你是企业员工</b><p>请公司管理者发邀请链接。加入后用公司额度生成 Key，不需要个人充值。</p></article><article><b>${ico('command')} 开放之后</b><p>先充值，再回到这里生成 Key，按实际用量扣费。</p></article></div></section>`;
    const keys=personalPilot.keys||[];
@@ -798,7 +798,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   if(location.hash.slice(1)!==current)return;
   if(!panelOrg){const routeTab=current==='personal'?'overview':current.startsWith('personal/')?current.split('/')[1]:null;if(routeTab!==personalTab)return;}
   const content=host?.querySelector('[data-personal-content]');if(!content)return;
-  if(personalTab==='overview'&&!panelOrg&&!employeeApi&&paidCredit?.enabled&&!personalCallsState&&me?.user?.id)loadPersonalCalls();
+  if(personalTab==='overview'&&!panelOrg&&!employeeApi&&paidCredit?.enabled&&(!personalCallsState||personalCallsState.key)&&me?.user?.id)loadPersonalCalls();
   if(personalTab!=='compare'||!content.querySelector('.workspace-compare-frame'))replacePanelContent(content,personalDashboardContent());
   if(!panelOrg){const row=host.querySelector('.personal-console-stats');if(row)row.hidden=['overview','compare'].includes(personalTab);}
   syncPersonalUsageCharts();
@@ -830,12 +830,18 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   ]);
   if(ticket!==generation)return;
   personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=credit;
+  if(personalUsageKey?.owner!==me.user.id)personalUsageKey=null;
   if(personalTab==='usage'&&!creditActive())await loadPersonalUsage(false);
   if(ticket!==generation)return;
   const usage=personalBilling?.usage_by_model||[];
   const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
   const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
   panelRedraw=null;mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+  if(personalTab==='keys'&&openKeyFromUsage){
+   const key=paidCredit?.keys?.find(k=>k.id===openKeyFromUsage);
+   openKeyFromUsage='';
+   if(key)personalKeyDetail(key);
+  }
  }
  // 同一套页眉和目录：个人与企业只差权限，不差页面。
  let paidCredit=null;
@@ -952,7 +958,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   else if(!paid){keyContent=`<p class="mc-message">${unified?'当前尚无已开放模型，开放后可创建通用 Key。':access.action==='pilot-create'?'此模型目前仅开放限量测试，可生成只调用此型号的测试 Key。':'此模型尚未开放调用，开放后可在这里生成专属 Key。'}</p>${access.action==='pilot-create'?'<button type="button" class="pm-primary" data-live="pilot-create">生成测试 Key</button>':'<a class="mc-text-link" href="#personal/models">返回我的模型</a>'}`;}
   else if(employeeApi&&available<=0n){keyContent='<p class="mc-message">公司可用额度不足，请联系老板调整额度。</p>';}
   else if(balance<=0n){keyContent='<p class="mc-message">先补充账户额度，再生成 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值后继续</a>';}
-  else if(keys.length>=10){keyContent='<p class="mc-message">已达 10 把有效 Key 上限。停用一把不再使用的 Key 后，可继续创建。</p><a class="pm-primary" href="#personal/keys">管理已有 Key</a>';}
+  else if(keys.length>=(p.key_limit??(employeeApi?5:10))){keyContent=`<p class="mc-message">已达 ${p.key_limit??(employeeApi?5:10)} 把有效 Key 上限。停用一把不再使用的 Key 后，可继续创建。</p><a class="pm-primary" href="#personal/keys">管理已有 Key</a>`;}
   else if(available<=0n){keyContent='<p class="mc-message">账户额度已用完。充值后即可继续创建 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值</a><a class="mc-text-link" href="#personal/keys">管理已有 Key</a>';}
   else{keyContent=`<form id="live-model-key" class="mc-form"><div class="mc-form-fields"><label>用途名称<input name="label" value="${esc(draft.label)}" required maxlength="50" autocomplete="off"></label><label>消费上限（元）<input name="limit_yuan" value="${esc(draft.limit)}" required inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" maxlength="9"></label></div><p class="mc-note">${employeeApi?'公司可用额度':'账户剩余额度'} ${personalMoney(p.unallocated_fen)}。${employeeApi?'所有 Key 共用此额度，上限不代表额外分配。':'每把 Key 的上限只是自己的消费封顶，可设为全额；各 Key 共用同一额度池，用完即一起停止。'}${unified?'所有模型共用此上限，按实际调用计费。':`此 Key 仅允许 ${esc(model.name)}。`}</p><div role="status" aria-live="polite"></div><button type="submit" class="pm-primary" ${personalConnectBusy||(unified&&!allowed.length)?'disabled':''}>${ico('key-round')}${personalConnectBusy?'正在生成…':unified?'一键生成通用 Key':'生成专属 Key'}</button>${unified?'<span class="mc-generate-note">可调用以上模型</span>':''}</form>`;}
   return `<section class="personal-api personal-connect ${unified?'mc-unified':''}" data-step="${personalConnectStep}" aria-labelledby="mc-title"><header class="mc-heading"><div><a class="mc-back" href="${unified&&!fromLibrary?'#personal/keys':'#personal/models'}">${ico('arrow-left')}${unified&&!fromLibrary?'API 密钥':'我的模型'}</a><h1 id="mc-title">${esc(title)}</h1><p>${unified?(issued?'一把 Key，调用以下模型。':(fromLibrary?'可调用范围来自已选模型库。你可以在下方移除模型。':allowed.length<(p?.models||[]).length?'包含你选中的已开放模型，可继续移除或恢复全部。':'包含全部已开放模型，可移除不需要的型号。')):`只调用这个模型。<a class="mc-unified-link" href="#personal/connect/all" data-live="connect-unified">多模型共用？创建通用 Key ${ico('arrow-right')}</a>`}</p></div><a class="mc-manage" href="#personal/keys">管理 Key${ico('arrow-up-right')}</a></header><nav class="mc-tabs" aria-label="接入步骤"><button type="button" data-live="connect-step" data-step="key" aria-pressed="${personalConnectStep==='key'}">${unified?'通用 Key':'专属 Key'}</button><button type="button" data-live="connect-step" data-step="config" aria-pressed="${personalConnectStep==='config'}">设置方法</button></nav><div class="mc-layout"><section class="mc-key" aria-labelledby="mc-key-title"><div class="mc-section-title"><h2 id="mc-key-title">密钥与额度</h2><span>${paid?'可用额度 '+personalMoney(p.list_credit_fen):access.label}</span></div>${scope}${keyContent}</section>${personalConnectConfig(model,allowed)}</div></section>`;
@@ -965,7 +971,8 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   if(models.some(mid=>!credit.models?.some(m=>m.id===mid)))throw Error('所选模型的开放状态已变化，请刷新后重新选择。');
   if(!credit.enabled||!credit.models?.length||(id!=='all'&&!credit.models.some(m=>m.id===id)))throw Error('此模型当前未开放调用。');
   if(wholeFen(credit.list_credit_fen||0)<=0n)throw Error(employeeApi?'公司可用额度不足，请联系老板调整额度。':'请先充值账户额度。');
-  if((credit.keys||[]).filter(k=>!k.revoked_at).length>=10)throw Error('已达 10 把有效 Key 上限，请先停用一把再创建。');
+  const keyLimit=credit.key_limit??(employeeApi?5:10);
+  if((credit.keys||[]).filter(k=>!k.revoked_at).length>=keyLimit)throw Error(`已达 ${keyLimit} 把有效 Key 上限，请先停用一把再创建。`);
   const match=String(limit).match(/^(\d{1,6})(?:\.(\d{1,2}))?$/),fen=match?BigInt(match[1])*100n+BigInt((match[2]||'').padEnd(2,'0')):0n;
   if(fen<=0n||fen>wholeFen(credit.unallocated_fen||0))throw Error('消费上限须大于零，且不超过当前可分配额度。');
   return api('/api/customer-credit/keys',{label,models,limit_yuan:String(limit)});
@@ -975,24 +982,64 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   return `<aside class="api-next"><div><strong>${ready?'额度已可用，继续接入':'充值后，继续配置 API Key'}</strong><p>${model?`已记住 ${esc(model.name)}。`:''}充值进入个人账户，可用于账户已开放的模型。</p></div><a href="${model?'#personal/connect/'+esc(model.id):'#personal/keys'}">${ready?'继续配置 API Key':'返回 API 配置'}${ico('arrow-right')}</a></aside>`;
  }
 
+ function keyBudget(key){
+  const used=Math.max(0,Number(key.used_yuan)||0);
+  const limit=key.limit_yuan==null?null:Math.max(0,Number(key.limit_yuan)||0);
+  const percent=limit===null?0:limit===0?100:Math.min(100,used/limit*100);
+  return {used,limit,percent};
+ }
+ function keyStatus(key,budget){
+  const [tone,label]=key.revoked_at?['stopped','已停用']
+   :budget.percent>=100?['full','已达上限']:budget.percent>=80?['near','接近上限']:['active','有效'];
+  return `<span class="ak-status" data-tone="${tone}">${label}</span>`;
+ }
+ function keyMeter(key,budget){
+  const {used,limit,percent}=budget;
+  if(limit===null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用公司额度</span>`;
+  const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
+  return `<div class="ak-meter"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span></div>`;
+ }
+ const keyModelNames=key=>(key.model_ids||[]).map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
  function personalApiContent(){
-  const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at),models=p.models||[];
-  const highlight=(typeof focusKeyId!=='undefined'?focusKeyId:'');
-  const meter=(k,compact)=>{
-   const used=Math.max(0,Number(k.used_yuan)||0),limit=Math.max(0,Number(k.limit_yuan)||0),pct=limit>0?Math.min(100,used/limit*100):0,full=limit>0&&used>=limit;
-   if(employeeApi&&k.limit_yuan==null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用额度</span>`;
-   const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-   return `<span class="ak-meter ${full?'is-full':pct>=80?'is-near':''}"><span class="ak-meter-text">¥${used.toFixed(2)} <i>/ ¥${limit.toFixed(2)}</i></span><span class="ak-meter-track" role="progressbar" aria-label="${esc(k.label)}额度使用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(2)}" aria-valuetext="${text}"><i style="width:${pct}%"></i></span>${full?'<small>已满</small>':''}</span>`;
+  const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at);
+  const label=employeeApi?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
+  const balance=balanceFen>0&&balanceFen<1?'小于 ¥0.01':personalMoney(p.list_credit_fen);
+  const open=p.enabled!==false;
+  const keyLimit=p.key_limit??(employeeApi?5:10);
+  const canCall=balanceFen>0;
+  const row=k=>{
+   const budget=keyBudget(k),names=keyModelNames(k);
+   return `<tr data-key-row id="key-${esc(k.id)}"><th scope="row" class="ak-name"><strong data-key-label>${esc(k.label)}</strong><small>尾号 <code data-key-hint>${esc(k.key_hint)}</code></small></th><td class="ak-state">${keyStatus(k,budget)}</td><td class="ak-model"><span>${names.slice(0,2).map(esc).join(' · ')||'—'}</span>${names.length>2?`<small title="${esc(names.slice(2).join('、'))}">+${names.length-2}</small>`:''}</td><td class="ak-budget">${keyMeter(k,budget)}</td><td class="ak-action"><button type="button" data-live="key-detail" data-id="${esc(k.id)}" aria-label="查看详情 ${esc(k.label)}，尾号 ${esc(k.key_hint)}">详情 ${ico('chevron-right')}</button></td></tr>`;
   };
-  const row=(k,off)=>{
-   const focus=k.id===highlight?' data-key-highlight':'';
-   const names=(k.model_ids||[]).map(id=>esc(models.find(m=>m.id===id)?.name||id)).join(' · ');
-   const actions=off?'<span class="live-pill muted">已停用 · 记录保留</span>':`<div class="api-row-actions"><button type="button" data-live="paid-limit" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-limit="${esc(cleanYuan(k.limit_yuan))}">上限</button><button type="button" data-live="paid-rename" data-id="${esc(k.id)}" data-label="${esc(k.label)}">改名</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}" data-label="${esc(k.label)}">停用</button></div>`;
-   return `<tr${focus} id="key-${esc(k.id)}" class="${off?'is-stopped':''}"><td class="ak-name"><strong>${esc(k.label)}</strong>${(k.model_ids||[]).length>1?'<span class="ak-kind">多模型</span>':''}<small>••••${esc(k.key_hint)} · ${k.calls||0}次</small></td><td class="ak-model">${names||'—'}</td><td class="ak-budget">${meter(k,off)}</td><td>${actions}</td></tr>`;
-  };
-  const table=(list,off)=>`<div class="api-table-wrap"><table data-nosort><thead><tr><th>密钥</th><th>对应模型</th><th>额度使用</th><th>操作</th></tr></thead><tbody>${list.map(k=>row(k,off)).join('')}</tbody></table></div>`;
-  const stoppedFold=stopped.length?`<details class="api-stopped"><summary><span class="api-fold-arrow">${ico('chevron-right')}</span>已停用的 Key <b>${stopped.length}</b> · 展开查看历史用量与记录</summary>${table(stopped,true)}</details>`:'';
-  return `<section class="personal-api api-key-manager" aria-labelledby="api-title"><div class="api-page-head"><div><h1 id="api-title">API 密钥</h1><p>每把 Key 的上限是自己的消费封顶，各 Key 共用同一账户额度池，用完即一起停止。</p></div><nav class="api-create-actions" aria-label="创建密钥"><a href="#personal/models">生成模型专属 Key</a><a class="pm-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}创建通用 Key</a></nav></div><div class="api-balance-line"><span>${employeeApi?'公司可用额度':'额度合计'} <b>${personalMoney(p.list_credit_fen)}</b></span>${employeeApi?'<span>所有 Key 共用公司额度</span>':`<span>账户剩余额度 <b>${personalMoney(p.unallocated_fen)}</b></span><a href="#billing/personal">充值</a>`}</div>${allKeys.length?table(active,false)+stoppedFold:'<div class="api-empty"><h2>还没有 API Key</h2><p>创建通用 Key 调用全部已开放模型，或从「我的模型」创建专属 Key。</p></div>'}<p class="api-caption">${active.length} / 10 把有效 Key（最多 10 把，停用一把后可再创建）。${employeeApi?'额度由公司分配；可在此调整单个 Key 上限。':'上限不是额外充值，各 Key 共用账户额度。'}</p></section>`;
+  const table=(list,name)=>list.length?`<table class="ak-table" aria-label="${name}" data-nosort><thead><tr><th scope="col">Key 名称</th><th scope="col">状态</th><th scope="col">可调用模型</th><th scope="col">已用 / 消费上限</th><th scope="col">操作</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`:'';
+  const stoppedFold=stopped.length?`<details class="api-stopped"><summary>${ico('chevron-right')} 已停用的 Key <b>${stopped.length}</b></summary>${table(stopped,'已停用的 Key')}</details>`:'';
+  const create=open?`<nav class="ak-create" aria-label="创建密钥"><a href="#personal/connect/all" data-live="connect-unified">创建通用 Key</a><a class="pm-primary" href="#personal/models">${ico('plus')} 创建 Key</a></nav>`:'';
+  return `<section class="personal-api api-key-manager" aria-labelledby="api-title">
+   <header class="ak-head"><h1 id="api-title">管理 Key</h1>${create}</header>
+   <section class="ak-account" aria-label="账户与 Key 概况"><div><span>${label}</span><b>${balance}</b>${employeeApi?'':'<a href="#billing/personal">充值 →</a>'}</div><div><span>有效 Key</span><b>${active.length} / ${keyLimit}</b></div></section>
+   ${!open?'<p class="ak-notice">付费调用暂未开放。你仍可查看已有 Key。</p>':!canCall?`<p class="ak-notice" role="status">${employeeApi?'公司可用额度已用完，请联系管理者。':'账户可用额度已用完。充值后，有效且未达上限的 Key 可继续调用。'}</p>`:''}
+   <p class="ak-shared">${employeeApi?'所有 Key 共用公司额度。':'所有 Key 共用账户额度，每把 Key 的消费上限单独设置。'}</p>
+   ${allKeys.length?`<div class="ak-library"><div class="ak-toolbar"><h2>我的 Key</h2><label>${ico('search')}<input type="search" data-key-search aria-label="按 Key 名称或尾号搜索" placeholder="搜索名称或尾号" autocomplete="off" maxlength="50"></label></div>${table(active,'有效 Key')}${!active.length?'<p class="ak-empty" data-key-empty-active>当前没有有效 Key。</p>':''}${stoppedFold}<p class="ak-empty" data-key-search-empty role="status" hidden>没有找到匹配的 Key。</p></div>`:`<div class="ak-library ak-empty"><h2>还没有 API Key</h2><p>${open?'创建 Key 后，可在这里查看模型范围、消费上限和用量。':'付费调用开放后，可在这里创建和管理 Key。'}</p></div>`}
+  </section>`;
+ }
+ function personalKeyDetail(key){
+  const budget=keyBudget(key),names=keyModelNames(key);
+  const date=value=>value?`<time datetime="${esc(value)}">${esc(new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))}</time>`:'—';
+  const action=(name,label)=>`<button class="ak-detail-button" type="button" data-live="${name}" data-id="${esc(key.id)}">${label}</button>`;
+  const usage=employeeApi?'':`<a class="ak-detail-button" href="#personal/usage" data-live="key-usage" data-id="${esc(key.id)}">查看这把 Key 的用量 ${ico('arrow-right')}</a>`;
+  showDialog(`<section class="ak-detail" data-key-detail="${esc(key.id)}" aria-labelledby="ak-detail-title">
+   <header><h2 id="ak-detail-title" tabindex="-1">${esc(key.label)}</h2><p>尾号 <code>${esc(key.key_hint)}</code> ${keyStatus(key,budget)}</p></header>
+   <section><h3>${ico('key-round')} Key 信息</h3><dl><div><dt>创建时间</dt><dd>${date(key.created_at)}</dd></div><div><dt>累计调用</dt><dd>${Number(key.calls||0).toLocaleString('zh-CN')} 次</dd></div>${key.revoked_at?`<div><dt>停用时间</dt><dd>${date(key.revoked_at)}</dd></div>`:''}</dl>${key.revoked_at?'':action('paid-rename','改名')}</section>
+   <section><h3>${ico('layers')} 可调用模型</h3>${names.length?`<ul>${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。</p>'}</section>
+   <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget)}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
+   ${key.revoked_at?'':`<footer>${action('paid-revoke','停用 Key')}<small>停用后立即失效，历史用量仍可查看。</small></footer>`}
+  </section>`);
+  document.getElementById('ak-detail-title')?.focus();
+ }
+ function paidKeyRecord(button){
+  const key=paidCredit?.keys?.find(k=>k.id===button.dataset.id);
+  if(!key)throw Error('找不到这把 Key，请刷新列表。');
+  return key;
  }
  function paidKeyPanel(){
   const p=paidCredit;
@@ -1000,10 +1047,10 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const s=personalBilling?.credit_split;
   // 余额构成红绿条：与概览一致（虚线框=历史累计，左绿右红，已用实付透明露出）。
   const creditBar=s&&BigInt(s.max_face_fen||s.face_fen||0)?(f=>{const max=BigInt(f.max_face_fen||f.face_fen),green=BigInt(f.green_fen||0),red=BigInt(f.red_fen||0),spent=BigInt(f.spent_red_fen||0),pct=v=>Number(max)>0?Math.max(0,Math.min(100,Number(v)/Number(max)*100)):0,gw=pct(green),rw=pct(red),sw=pct(spent);return `<div class="credit-bar-block"><div class="credit-bar-head"><span>官价额度构成</span><b>可用 ${personalMoney(f.remaining_fen)} / 历史累计 ${personalMoney(f.max_face_fen||f.face_fen)}</b></div><div class="credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付剩余 ${personalMoney(String(red))}，已用实付 ${personalMoney(String(spent))}"><i class="seg-green" style="width:${gw}%">${gw>=18?personalMoney(String(green)):''}</i><i class="seg-red" style="width:${rw}%">${rw>=18?personalMoney(String(red)):''}</i><i class="seg-spent-red" style="width:${sw}%"></i></div></div><div class="credit-bar-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付剩余 ${personalMoney(String(red))}</span><span><i class="dot-spent"></i>已用实付 ${personalMoney(String(spent))}</span></div></div>`;})(s):'';
-  const keyRows=p.keys.map(k=>{const used=Number(k.used_yuan||0),limit=Number(k.limit_yuan||0),pct=limit>0?Math.min(100,used/limit*100):0;return `<div class="paid-key-row"><div class="paid-key-main"><b>${esc(k.label)}</b><small>尾号 ${esc(k.key_hint)} · ${(k.model_ids||[]).map(esc).join(' / ')} · ${new Date(k.created_at).toLocaleDateString('zh-CN')}${k.revoked_at?' · 已停用':''}</small></div><div class="paid-key-meter"><div class="paid-key-meter-bar"><i style="width:${pct}%"></i></div><small>已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)} · ${k.calls||0} 次调用</small></div><div class="paid-key-actions">${k.revoked_at?'<span class="live-pill muted">已停用</span>':`<button type="button" data-live="paid-limit" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-limit="${limit}" data-used="${used}">调额度</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}">停用</button>`}</div></div>`;}).join('');
-  return `${purchaseEntry('keys')}<section class="personal-state-panel paid-keys-panel"><div class="paid-keys-head"><div><h2>我的付费 API Key</h2><p>调用按官方 Token 价 × 模型倍率扣同一额度池；每把 Key 单独选模型、设消费上限，用到上限即停止。</p></div>${p.enabled?`<button class="live-button primary" data-live="paid-create">${ico('command')} 生成 Key</button>`:''}</div>${creditBar}<div class="paid-key-list">${keyRows||'<p class="personal-model-empty">还没有 Key。生成第一把 Key 后，这里会显示它的模型、消费上限和已用额度。</p>'}</div>${p.enabled?`<p class="live-small">最多保留 5 把有效 Key；Key 只在创建时显示一次。已停用的 Key 仍保留用量记录。</p>`:'<p class="live-small">付费调用尚未开放，生成 Key 的入口会在验收后开启。</p>'}<div class="paid-keys-foot"><a href="${bill}">${ico('receipt-text')} 购买额度 / 账单与退款</a><a href="#realtesting">${ico('arrow-left-right')} API 对比（我们与官方 API 逐项实测）</a></div></section>`; }
+  const keyRows=p.keys.map(k=>{const used=Number(k.used_yuan||0),limit=Number(k.limit_yuan||0),pct=limit>0?Math.min(100,used/limit*100):0;return `<div class="paid-key-row"><div class="paid-key-main"><b>${esc(k.label)}</b><small>尾号 ${esc(k.key_hint)} · ${(k.model_ids||[]).map(esc).join(' / ')} · ${new Date(k.created_at).toLocaleDateString('zh-CN')}${k.revoked_at?' · 已停用':''}</small></div><div class="paid-key-meter"><div class="paid-key-meter-bar"><i style="width:${pct}%"></i></div><small>已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)} · ${k.calls||0} 次调用</small></div><div class="paid-key-actions">${k.revoked_at?'<span class="live-pill muted">已停用</span>':`<button type="button" data-live="paid-limit" data-id="${esc(k.id)}">调额度</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}">停用</button>`}</div></div>`;}).join('');
+  return `${purchaseEntry('keys')}<section class="personal-state-panel paid-keys-panel"><div class="paid-keys-head"><div><h2>我的付费 API Key</h2><p>调用按官方 Token 价 × 模型倍率扣同一额度池；每把 Key 单独选模型、设消费上限，用到上限即停止。</p></div>${p.enabled?`<button class="live-button primary" data-live="paid-create">${ico('command')} 生成 Key</button>`:''}</div>${creditBar}<div class="paid-key-list">${keyRows||'<p class="personal-model-empty">还没有 Key。生成第一把 Key 后，这里会显示它的模型、消费上限和已用额度。</p>'}</div>${p.enabled?`<p class="live-small">最多保留 10 把有效 Key；Key 只在创建时显示一次。已停用的 Key 仍保留用量记录。</p>`:'<p class="live-small">付费调用尚未开放，生成 Key 的入口会在验收后开启。</p>'}<div class="paid-keys-foot"><a href="${bill}">${ico('receipt-text')} 购买额度 / 账单与退款</a><a href="#realtesting">${ico('arrow-left-right')} API 对比（我们与官方 API 逐项实测）</a></div></section>`; }
  let personalUsagePeriod='month',personalUsageView='models',personalUsagePage=0,personalUsageRequest=0,personalUsageState=null;
-let focusKeyId='';
+ let personalUsageKey=null,openKeyFromUsage='';
  for(const query of ['(max-width:700px)','(max-height:679px)'])window.matchMedia(query).addEventListener('change',()=>{if(personalTab==='usage'&&!panelOrg){personalUsagePage=0;if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}});
  async function loadPersonalUsage(redraw=true){
   if(personalUsageView==='calls')loadPersonalCalls();
@@ -1018,14 +1065,14 @@ let focusKeyId='';
  }
  let personalCallsState=null,personalCallsRequest=0,personalCallsPageSize=20;
  async function loadPersonalCalls(){
-  const owner=me?.user?.id,period=personalUsagePeriod,page=personalUsagePage,size=personalCallsPageSize,request=++personalCallsRequest;
-  personalCallsState={owner,period,page,size,loading:true};updatePersonalDashboard();
-  try{const data=await api(`/api/customer-credit/usage/calls?period=${period}&page=${page}&size=${size}`);if(request===personalCallsRequest&&owner===me?.user?.id)personalCallsState={owner,period,page,size,data};}
-  catch(error){if(request===personalCallsRequest)personalCallsState={owner,period,page,size,error:true};}
+  const owner=me?.user?.id,period=personalUsagePeriod,page=personalUsagePage,size=personalCallsPageSize,key=personalTab==='usage'?personalUsageKey?.id:undefined,request=++personalCallsRequest;
+  personalCallsState={owner,period,page,size,key,loading:true};updatePersonalDashboard();
+  try{const data=await api(`/api/customer-credit/usage/calls?period=${period}&page=${page}&size=${size}${key?'&key_id='+encodeURIComponent(key):''}`);if(request===personalCallsRequest&&owner===me?.user?.id)personalCallsState={owner,period,page,size,key,data};}
+  catch(error){if(request===personalCallsRequest)personalCallsState={owner,period,page,size,key,error:true};}
   if(request===personalCallsRequest&&!panelOrg&&(personalTab==='usage'||personalTab==='overview'))updatePersonalDashboard();
  }
  function personalCallContent(){
-  const state=personalCallsState?.owner===me?.user?.id&&personalCallsState.period===personalUsagePeriod&&personalCallsState.page===personalUsagePage&&personalCallsState.size===personalCallsPageSize?personalCallsState:null,data=state?.data;
+  const state=personalCallsState?.owner===me?.user?.id&&personalCallsState.period===personalUsagePeriod&&personalCallsState.page===personalUsagePage&&personalCallsState.size===personalCallsPageSize&&personalCallsState.key===personalUsageKey?.id?personalCallsState:null,data=state?.data;
   if(state?.error)return '<div class="pu-empty" role="alert"><p>调用明细暂时无法加载。</p><button type="button" data-live="usage-calls-retry">重新加载</button></div>';
   if(!data)return '<div class="pu-empty" role="status">正在加载调用明细…</div>';
   const labels={pending:'调用中',awaiting_bill:'待结算',settled:'已结算',failed:'失败 · 未扣费'},count=n=>n===null?'—':BigInt(n||0).toLocaleString('zh-CN');
@@ -1037,9 +1084,10 @@ let focusKeyId='';
   const state=personalUsageState?.owner===me?.user?.id&&personalUsageState.period===personalUsagePeriod?personalUsageState:null;
   const data=state?.data,rows=data?.[personalUsageView]||[],pageSize=window.innerWidth<=700||window.innerHeight<680?3:5,pages=Math.max(1,Math.ceil(rows.length/pageSize)),page=Math.min(personalUsagePage,pages-1);
   const count=n=>BigInt(n||0).toLocaleString('zh-CN'),money=n=>{const v=BigInt(n||0);return '¥'+(v/100n).toLocaleString('zh-CN')+'.'+String(v%100n).padStart(2,'0');};
-  const totals=data?.totals;
-  const content=personalUsageView==='calls'?personalCallContent():state?.error?`<div class="pu-empty" role="alert"><p>${state.error}</p><button type="button" data-live="usage-refresh">重新加载</button></div>`:!data?'<div class="pu-empty" role="status">正在加载用量…</div>':!rows.length?'<div class="pu-empty"><h2>这个时段还没有调用记录</h2><p>发起调用后，这里会显示模型和 Key 的用量。</p><a href="#personal/models">我的模型 '+ico('arrow-right')+'</a></div>':`<table class="pu-table" data-nosort><thead><tr><th>${personalUsageView==='models'?'模型':'API Key'}</th><th>输入 Token</th><th>输出 Token</th><th>费用</th></tr></thead><tbody>${rows.slice(page*pageSize,(page+1)*pageSize).map(row=>`<tr><td>${personalUsageView==='keys'?`<a class="pu-key-link" href="#personal/keys" data-live="usage-key-open" data-id="${esc(row.id)}" data-name="${esc(row.name)}" title="在 API 密钥中管理这把 Key">${ico('key-round')}<strong>${esc(row.name)}</strong></a><small>•••• ${esc(row.key_hint)}${row.revoked_at?' · 已停用':''}</small>`:`<strong>${esc(row.name)}</strong>`}</td><td>${count(row.input_tokens)}</td><td>${count(row.output_tokens)}</td><td>${money(row.cash_fen)}</td></tr>`).join('')}</tbody></table>`;
-  return `<section class="personal-api personal-usage" aria-labelledby="pu-title"><header class="pu-heading"><h1 id="pu-title">API 密钥用量</h1><select data-usage-period aria-label="用量时间范围">${[['month','本月'],['week','最近 7 天'],['all','累计']].map(([value,label])=>`<option value="${value}" ${value===personalUsagePeriod?'selected':''}>${label}</option>`).join('')}</select></header><div class="pu-summary">${totals?`<span>总用量 <b>${count(BigInt(totals.input_tokens||0)+BigInt(totals.output_tokens||0))}</b> Token</span><span>费用 <b>${money(totals.cash_fen)}</b></span>`:'<span>API 调用用量</span>'}</div><nav class="pu-tabs" aria-label="用量分组"><button type="button" data-live="usage-view" data-usage-view="models" aria-pressed="${personalUsageView==='models'}">按模型</button><button type="button" data-live="usage-view" data-usage-view="keys" aria-pressed="${personalUsageView==='keys'}">按 Key</button><button type="button" data-live="usage-view" data-usage-view="calls" aria-pressed="${personalUsageView==='calls'}">调用明细</button></nav><div class="pu-results" aria-live="polite">${content}</div><footer class="pu-foot"><p>${employeeApi?'费用为已结算的公司额度消耗。':'费用为已结算实付消耗，赠送额度不计入。'}${Number(totals?.unsettled_calls||0)>0?` ${count(totals.unsettled_calls)} 次调用待结算。`:''}</p>${personalUsageView!=='calls'&&pages>1?`<nav class="pu-pages" aria-label="用量分页"><button type="button" data-live="usage-page" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="usage-page" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}</footer></section>`;
+  const filter=personalUsageView==='calls'&&typeof personalUsageKey!=='undefined'?personalUsageKey:null;
+  const totals=filter?null:data?.totals;
+  const content=personalUsageView==='calls'?personalCallContent():state?.error?`<div class="pu-empty" role="alert"><p>${state.error}</p><button type="button" data-live="usage-refresh">重新加载</button></div>`:!data?'<div class="pu-empty" role="status">正在加载用量…</div>':!rows.length?'<div class="pu-empty"><h2>这个时段还没有调用记录</h2><p>发起调用后，这里会显示模型和 Key 的用量。</p><a href="#personal/models">我的模型 '+ico('arrow-right')+'</a></div>':`<table class="pu-table" data-nosort><thead><tr><th>${personalUsageView==='models'?'模型':'API Key'}</th><th>输入 Token</th><th>输出 Token</th><th>费用</th></tr></thead><tbody>${rows.slice(page*pageSize,(page+1)*pageSize).map(row=>`<tr><td>${personalUsageView==='keys'?`<a class="pu-key-link" href="#personal/keys" data-live="usage-key-open" data-id="${esc(row.id)}" title="在管理 Key 中查看这把 Key">${ico('key-round')}<strong>${esc(row.name)}</strong></a><small>•••• ${esc(row.key_hint)}${row.revoked_at?' · 已停用':''}</small>`:`<strong>${esc(row.name)}</strong>`}</td><td>${count(row.input_tokens)}</td><td>${count(row.output_tokens)}</td><td>${money(row.cash_fen)}</td></tr>`).join('')}</tbody></table>`;
+  return `<section class="personal-api personal-usage" aria-labelledby="pu-title"><header class="pu-heading"><h1 id="pu-title">API 密钥用量</h1><select data-usage-period aria-label="用量时间范围">${[['month','本月'],['week','最近 7 天'],['all','累计']].map(([value,label])=>`<option value="${value}" ${value===personalUsagePeriod?'selected':''}>${label}</option>`).join('')}</select></header><div class="pu-summary">${totals?`<span>总用量 <b>${count(BigInt(totals.input_tokens||0)+BigInt(totals.output_tokens||0))}</b> Token</span><span>费用 <b>${money(totals.cash_fen)}</b></span>`:'<span>API 调用用量</span>'}</div><nav class="pu-tabs" aria-label="用量分组"><button type="button" data-live="usage-view" data-usage-view="models" aria-pressed="${personalUsageView==='models'}">按模型</button><button type="button" data-live="usage-view" data-usage-view="keys" aria-pressed="${personalUsageView==='keys'}">按 Key</button><button type="button" data-live="usage-view" data-usage-view="calls" aria-pressed="${personalUsageView==='calls'}">调用明细</button></nav>${filter?`<div class="ak-usage-filter"><span>Key · <b>${esc(filter.label)}</b> · 尾号 ${esc(filter.key_hint)}</span><button type="button" data-live="usage-key-clear">显示全部 Key</button></div>`:''}<div class="pu-results" aria-live="polite">${content}</div><footer class="pu-foot"><p>${employeeApi?'费用为已结算的公司额度消耗。':'费用为已结算实付消耗，赠送额度不计入。'}${Number(totals?.unsettled_calls||0)>0?` ${count(totals.unsettled_calls)} 次调用待结算。`:''}</p>${personalUsageView!=='calls'&&pages>1?`<nav class="pu-pages" aria-label="用量分页"><button type="button" data-live="usage-page" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="usage-page" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}</footer></section>`;
  }
  function paidUsagePanel(){return `${purchaseEntry('usage')}<section class="personal-ledger"><h2>付费调用用量</h2><p>按调用时官网价格计量；实付款消耗按购买批次折算。没有可靠用量的请求暂时预留，不按估算强制扣费。</p><div class="personal-table-wrap"><table><thead><tr><th>时间</th><th>模型</th><th>输入 / 输出 Token</th><th>官价额度（元）</th><th>状态</th></tr></thead><tbody>${paidCredit.calls.map(c=>`<tr><td>${new Date(c.created_at).toLocaleString('zh-CN')}</td><td>${esc(c.model_id)}</td><td>${c.input_tokens??'—'} / ${c.output_tokens??'—'}</td><td>${c.charged_yuan==null?'待结算':Number(c.charged_yuan).toFixed(6)}</td><td>${esc({settled:'已结算',pending:'调用中',awaiting_bill:'等待用量',failed:'未扣费'}[c.status])}</td></tr>`).join('')}</tbody></table></div></section>`;}
  let panelData={tickets:null,sessions:null},panelRedraw=null;
@@ -1050,7 +1098,7 @@ let focusKeyId='';
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
   const tab=(key,icon,label)=>org?`<button type="button" data-live="org-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`:`<button type="button" data-personal-tab data-live="personal-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`;
   const link=(key,href,icon,label)=>`<a href="${href}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</a>`;
-  return tab('overview','layout-dashboard','概览')+tab('models','layers',org?'模型':'我的模型')+tab('keys','command',org?'密钥':'生成 API 密钥')+tab('usage','chart-no-axes-combined',org?'用量':'API 密钥用量')+
+  return tab('overview','layout-dashboard','概览')+tab('models','layers',org?'模型':'我的模型')+tab('keys','command',org?'密钥':'管理 Key')+tab('usage','chart-no-axes-combined',org?'用量':'API 密钥用量')+
    (org?tab('settings','settings','设置'):'')+
    (manager?tab('people','users-round','员工'):'')+
    (!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):'')+
@@ -2180,17 +2228,42 @@ document.addEventListener('change',e=>{
     if(ticket!==generation)return;
     paidCredit=credit;
     if(!panelOrg&&wholeFen(credit.list_credit_fen||0)<=0n){location.hash='billing/personal';return;}
-    if(!panelOrg&&wholeFen(credit.unallocated_fen||0)<=0n){showToast('额度已分配给现有 Key，请调整消费上限或充值。');personalTab='keys';updatePersonalDashboard();return;}
+    if(!panelOrg&&wholeFen(credit.unallocated_fen||0)<=0n){showToast('生成 Key 需要至少 ¥0.01 可用额度。');return;}
     paidKeyCreateForm(credit);
    }
-   else if(action==='paid-revoke'){if(!confirm(`停用「${b.dataset.label||'这把 Key'}」？停用后无法调用，但名称和历史用量记录会保留在列表和用量中。`))return;await api('/api/customer-credit/keys/'+b.dataset.id+'/revoke'+paidScope(),{});paidCredit=await api('/api/customer-credit/status'+paidScope());focusKeyId=b.dataset.id;if(panelRedraw)panelRedraw();else updatePersonalDashboard();showToast('Key 已停用，记录已保留。');}
-   else if(action==='paid-limit'){
-    const remaining=Math.max(0,Number(paidCredit?.list_credit_fen||0)/100),limit=Math.max(0,Number(b.dataset.limit)||0),used=Math.max(0,Number(b.dataset.used)||0);
-    if(employeeApi){form('调整这把 Key 的消费上限',`<input type="hidden" name="key_id" value="${esc(b.dataset.id)}"><p class="live-small">${esc(b.dataset.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(b.dataset.limit))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${remaining.toFixed(2)}</b>。调整上限不会增加公司额度；调低不能低于这把 Key 已使用及预留额度。</p>`,'live-paid-limit','保存上限');return;}
-    form('调整这把 Key 的额度',`<input type="hidden" name="key_id" value="${esc(b.dataset.id)}"><p class="live-small">${esc(b.dataset.label)} · 当前上限 ¥${limit.toFixed(2)}，已用 ¥${used.toFixed(2)}</p><label>额度增减（元）<input name="delta_yuan" required inputmode="decimal" pattern="-?[0-9]{1,6}(\\.[0-9]{1,2})?" value="0" placeholder="例如 4 或 -3"></label><p class="live-small">正数增加，负数减少；这把 Key 最多可增加 <b>¥${remaining.toFixed(2)}</b>（个人可用额度），最多可减少 <b>¥${Math.max(0,limit-used).toFixed(2)}</b>（不能低于已用额度）。调整不会直接充值或退款。</p>`,'live-paid-limit','保存调整');
+   else if(action==='key-detail'){personalKeyDetail(paidKeyRecord(b));}
+   else if(action==='paid-revoke'){
+    const key=paidKeyRecord(b),fromDetail=Boolean(b.closest('.ak-detail')),ticket=generation,scope=paidScope();
+    if(!confirm(`停用「${key.label}」？停用后无法调用，历史用量会保留。`))return;
+    await api('/api/customer-credit/keys/'+key.id+'/revoke'+scope,{});
+    const fresh=await api('/api/customer-credit/status'+scope).catch(()=>null);
+    if(ticket!==generation)return;
+    paidCredit=fresh||{...paidCredit,keys:paidCredit.keys.map(k=>k.id===key.id?{...k,revoked_at:new Date().toISOString()}:k)};
+    if(panelRedraw)panelRedraw();else updatePersonalDashboard();
+    if(fromDetail&&b.isConnected)personalKeyDetail(paidKeyRecord(b));
+    showToast('Key 已停用，记录已保留。');
    }
-   else if(action==='paid-rename'){form('重命名 Key',`<input type="hidden" name="key_id" value="${esc(b.dataset.id)}"><label>Key 名称<input name="label" required maxlength="50" value="${esc(b.dataset.label)}" autocomplete="off"></label><p class="live-small">名称仅用于辨认，不影响调用。原 Key 与额度、用量保持不变。</p>`,'live-paid-rename','保存名称');}
-   else if(action==='usage-key-open'){focusKeyId=b.dataset.id||'';location.hash='personal/keys';}
+   else if(action==='paid-limit'){
+    const key=paidKeyRecord(b),{used,limit}=keyBudget(key),fromDetail=Boolean(b.closest('.ak-detail'));
+    const balance=Math.max(0,Number(paidCredit?.unallocated_fen||0)/100);
+    const context=`<input type="hidden" name="key_id" value="${esc(key.id)}">${fromDetail?'<input type="hidden" name="return_to_key" value="1">':''}`;
+    if(employeeApi){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
+    const reducible=Math.floor(Math.max(0,(limit??0)-used)*100+1e-8)/100;
+    form('调整消费上限',`${context}<p class="live-small">${esc(key.label)} · 当前上限 ¥${(limit??0).toFixed(2)}，已用 ¥${used.toFixed(2)}（含预占）。</p><label>额度增减（元）<input name="delta_yuan" required inputmode="decimal" pattern="-?[0-9]{1,6}([.][0-9]{1,2})?" value="0" placeholder="例如 4 或 -3"></label><p class="live-small">正数增加，负数减少。最多可增加 <b>¥${balance.toFixed(2)}</b>，最多可减少 <b>¥${reducible.toFixed(2)}</b>。调整只影响这把 Key 的消费上限。</p>`,'live-paid-limit','保存调整');
+   }
+   else if(action==='paid-rename'){
+    const key=paidKeyRecord(b);
+    form('重命名 Key',`<input type="hidden" name="key_id" value="${esc(key.id)}">${b.closest('.ak-detail')?'<input type="hidden" name="return_to_key" value="1">':''}<label>Key 名称<input name="label" required maxlength="50" value="${esc(key.label)}" autocomplete="off"></label><p class="live-small">名称用于识别这把 Key。</p>`,'live-paid-rename','保存名称');
+   }
+   else if(action==='usage-key-open'){openKeyFromUsage=b.dataset.id||'';location.hash='personal/keys';}
+   else if(action==='key-usage'){
+    const {id,label,key_hint}=paidKeyRecord(b);
+    personalUsageKey={id,label,key_hint,owner:me.user.id};
+    personalUsageView='calls';personalUsagePage=0;
+    document.querySelector('#config-dialog').close();
+    location.hash='personal/usage';
+   }
+   else if(action==='usage-key-clear'){personalUsageKey=null;personalUsagePage=0;loadPersonalCalls();}
    else if(action==='billing-refund-history'||action==='billing-refund-available'){
     billingRefundHistory=action==='billing-refund-history';
     billingRecordPage=0;
@@ -2244,7 +2317,7 @@ document.addEventListener('change',e=>{
    }
    else if(action==='alipay-refresh'){await alipayPoll(true);}
    else if(action==='alipay-reset'){clearInterval(alipayTimer);alipayTimer=null;alipayPay=null;if(panelRedraw)panelRedraw();}
-   else if(action==='usage-view'){personalUsageView=['keys','calls'].includes(b.dataset.usageView)?b.dataset.usageView:'models';personalUsagePage=0;if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}
+   else if(action==='usage-view'){personalUsageView=['keys','calls'].includes(b.dataset.usageView)?b.dataset.usageView:'models';if(personalUsageView!=='calls')personalUsageKey=null;personalUsagePage=0;if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}
    else if(action==='usage-page'){personalUsagePage=Math.max(0,Number(b.dataset.page)||0);if(personalUsageView==='calls')loadPersonalCalls();else updatePersonalDashboard();}
    else if(action==='usage-calls-retry'){loadPersonalCalls();}
    else if(action==='usage-refresh'){await loadPersonalUsage();}
@@ -2295,7 +2368,6 @@ document.addEventListener('change',e=>{
     }
    }
    else if(action==='personal-model-use'){if(employeeApi)setPersonalModelChoice(b.dataset.id,true);if(chooseModelIntent(b.dataset.id,'personal')){personalSelected=b.dataset.id;personalConnectStep='key';location.hash='personal/connect/'+b.dataset.id;}}
-   else if(action==='api-config'){host?.querySelector('.api-connection')?.scrollIntoView({block:'start'});}
    else if(action==='clear-model-intent'){try{localStorage.removeItem(modelIntentKey);}catch{}updatePersonalDashboard();}
 
    else if(action==='pilot-open-keys'){personalTab='keys';updatePersonalDashboard();}
@@ -2541,8 +2613,24 @@ document.addEventListener('change',e=>{
      if(panelRedraw)panelRedraw();else updatePersonalDashboard();
     }
    }
-   else if(formId==='live-paid-limit'){const payload=employeeApi?{limit_yuan:values.limit_yuan}:{delta_yuan:values.delta_yuan};await api('/api/customer-credit/keys/'+values.key_id+'/limit'+paidScope(),payload);document.querySelector('#config-dialog').close();paidCredit=await api('/api/customer-credit/status'+paidScope());if(panelRedraw)panelRedraw();else updatePersonalDashboard();showToast(employeeApi?'消费上限已更新。':'额度已调整。');}
-   else if(formId==='live-paid-rename'){await api('/api/customer-credit/keys/'+values.key_id+'/label'+paidScope(),{label:values.label});document.querySelector('#config-dialog').close();paidCredit=await api('/api/customer-credit/status'+paidScope());if(panelRedraw)panelRedraw();else updatePersonalDashboard();showToast('Key 名称已更新。');}
+   else if(['live-paid-limit','live-paid-rename'].includes(formId)){
+    const rename=formId==='live-paid-rename',scope=paidScope(),ticket=generation;
+    const payload=rename?{label:values.label}:employeeApi?{limit_yuan:values.limit_yuan}:{delta_yuan:values.delta_yuan};
+    await api(`/api/customer-credit/keys/${values.key_id}/${rename?'label':'limit'}${scope}`,payload);
+    const dialogBox=form.closest('dialog');
+    const fresh=await api('/api/customer-credit/status'+scope).catch(()=>null);
+    const message=rename?'Key 名称已更新。':'消费上限已更新。';
+    if(ticket!==generation)return;
+    if(fresh){
+     paidCredit=fresh;
+     if(panelRedraw)panelRedraw();else updatePersonalDashboard();
+    }
+    const key=fresh?.keys?.find(k=>k.id===values.key_id);
+    if(form.isConnected&&dialogBox?.open){
+     if(values.return_to_key&&key)personalKeyDetail(key);else dialogBox.close();
+    }
+    showToast(fresh?message:message+'列表暂未刷新，请重新打开管理页。');
+   }
    else if(formId==='live-pack-refund'){
     const r=await api('/api/customer-credit/packs/'+encodeURIComponent(values.pack_id)+'/refund',{
      reason:values.reason,expected_amount_fen:Number(values.amount_fen),idempotency_key:values.request_key
@@ -2596,6 +2684,26 @@ document.addEventListener('change',e=>{
  });
  document.addEventListener('change',e=>{if(!e.target.matches('[data-usage-period]')||!['month','week','all'].includes(e.target.value))return;personalUsagePeriod=e.target.value;personalUsagePage=0;loadPersonalUsage();});
  document.addEventListener('change',e=>{if(!e.target.matches('[data-usage-page-size]'))return;const size=Number(e.target.value);if(![20,50,100].includes(size))return;personalCallsPageSize=size;personalUsagePage=0;loadPersonalCalls();});
+ document.addEventListener('input',e=>{
+  const search=e.target;
+  if(!search.matches('[data-key-search]'))return;
+  const library=search.closest('.ak-library'),query=search.value.trim().toLowerCase();
+  for(const row of library.querySelectorAll('[data-key-row]')){
+   const name=row.querySelector('[data-key-label]').textContent.toLowerCase(),hint=row.querySelector('[data-key-hint]').textContent.toLowerCase();
+   row.hidden=Boolean(query&&!name.includes(query)&&!hint.includes(query));
+  }
+  for(const table of library.querySelectorAll('.ak-table'))table.hidden=!table.querySelector('[data-key-row]:not([hidden])');
+  const stopped=library.querySelector('.api-stopped');
+  if(stopped){
+   if(query&&!Object.hasOwn(stopped.dataset,'beforeSearch'))stopped.dataset.beforeSearch=String(stopped.open);
+   if(query)stopped.open=!stopped.querySelector('.ak-table').hidden;
+   else if(Object.hasOwn(stopped.dataset,'beforeSearch')){stopped.open=stopped.dataset.beforeSearch==='true';delete stopped.dataset.beforeSearch;}
+   stopped.hidden=Boolean(query&&stopped.querySelector('.ak-table').hidden);
+  }
+  const emptyActive=library.querySelector('[data-key-empty-active]');
+  if(emptyActive)emptyActive.hidden=Boolean(query);
+  library.querySelector('[data-key-search-empty]').hidden=Boolean(library.querySelector('[data-key-row]:not([hidden])'));
+ });
  document.addEventListener('input',e=>{if(e.target.closest('#live-model-key'))savePersonalConnectDraft();});
  document.addEventListener('change',e=>{if(!e.target.matches('[data-agent-tool]'))return;savePersonalConnectDraft();agentToolId=e.target.value;personalModelGuideOpen=Boolean(e.target.closest('.pm-guide')?.open);updatePersonalDashboard();});
  document.addEventListener('change',e=>{if(!e.target.matches('[data-unified-config-model]'))return;savePersonalConnectDraft();personalUnifiedConfigModel=e.target.value;updatePersonalDashboard();});

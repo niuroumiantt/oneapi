@@ -13,12 +13,15 @@ test('company adapter maps only own endpoints and keeps shared quota separate fr
  assert.equal(status.list_credit_fen,'3725');assert.equal(status.unallocated_fen,'3725');assert.equal(status.keys[0].limit_yuan,null);assert.deepEqual(Array.from(status.keys[0].model_ids),['model']);
  await c.request('/api/customer-credit/keys/own/limit',{limit_yuan:'20'});assert.equal(requests[1].path,'/api/staff/self-api/keys/own/manage');assert.deepEqual(JSON.parse(requests[1].options.body),{limit_yuan:'20',label:'Own Key'});
  for(const path of ['/api/billing/personal','/api/customer-credit/packs','/api/customer-credit/status?org=other','/api/employee-credit/team'])await assert.rejects(c.request(path));
- assert.equal(requests.length,2);
+ await c.request('/api/customer-credit/keys/own/label',{label:'New name'});
+ assert.equal(requests[2].path,'/api/staff/self-api/keys/own/manage');
+ assert.deepEqual(JSON.parse(requests[2].options.body),{label:'New name',limit_yuan:null});
+ assert.equal(requests.length,3);
 });
 test('same personal key template renders company mode without payment flows',()=>{
  const {context:c}=context(),paidCredit=c.normalize(data);
- const html=vm.runInNewContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',{employeeApi:c,paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n),cleanYuan:n=>String(n??'')});
- assert.match(html,/class="personal-api api-key-manager"/);assert.match(html,/所有 Key 共用公司额度/);assert.match(html,/共用公司额度/);assert.match(html,/data-live="paid-limit"/);assert.doesNotMatch(html,/充值|购买|支付|退款|billing\/personal/);
+ const html=vm.runInNewContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',{employeeApi:c,paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n),cleanYuan:n=>String(n??'')});
+ assert.match(html,/class="personal-api api-key-manager"/);assert.match(html,/所有 Key 共用公司额度/);assert.match(html,/共用公司额度/);assert.match(html,/data-live="key-detail"/);assert.doesNotMatch(html,/充值|购买|支付|退款|billing\/personal/);
 });
 test('shared overview uses company balance and preserves personal purchase affordance outside employee mode',()=>{
  const {context:c}=context();const ctx={employeeApi:c,paidCredit:c.normalize(data),personalBilling:c.billing(data),personalPilot:null,ico:()=>'',esc:x=>x,personalMoney:n=>String(n),personalBalanceBar:()=>'<div>personal balance</div>',personalScopedBalance:()=>'<div>scope balance</div>',personalCompactViews:{home:'trends'},compactSections:(group,items)=>items.map(item=>item[1]).join('|'),personalPricePeriod:'offpeak',personalCallsState:null,me:{user:{id:'u'}},window:{SemiflyModels:[{id:'model',name:'Model',price:{kind:'standard',standard:{miss:8}}}]}};

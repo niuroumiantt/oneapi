@@ -51,6 +51,10 @@ test('SQL usage covers full history, cash across packs, time ranges and account 
   while(true){const calls=await readPersonalCalls(db,own.owner,{period:'all',page:String(page++),size:'3'});for(const row of calls.items){assert.ok(!ids.has(row.id));ids.add(row.id);money+=BigInt(row.cash_fen||0);if(row.status==='pending')assert.equal(row.cash_fen,null);}if(!calls.has_more)break;}
   assert.equal(ids.size,104,'all personal calls remain reachable, including revoked keys');assert.equal(money,5n,'multi-pack charge is one call');
   assert.equal((await readPersonalCalls(db,other.owner,{period:'all'})).items.length,1);
+  const byKey=await readPersonalCalls(db,own.owner,{period:'all',key_id:own.key});
+  assert.equal(byKey.items.length,3);assert.equal(byKey.has_more,true);
+  assert.equal((await readPersonalCalls(db,own.owner,{period:'all',key_id:other.key})).items.length,0);
+  assert.equal((await readPersonalCalls(db,own.owner,{period:'all',key_id:compareKey})).items.length,0);
   assert.equal((await readPersonalCalls(db,own.owner,{period:'all',page:'999'})).items.length,0);
 
  }finally{await db.query('ROLLBACK');await db.end();}
@@ -59,6 +63,7 @@ test('SQL usage covers full history, cash across packs, time ranges and account 
 test('call detail rejects invalid pagination before executing SQL',async()=>{
  const db={query:()=>{throw Error('must not query');}};
  for(const options of [{period:'bad'},{size:'101'},{size:'200'},{page:'-1'},{page:'1;DROP'}])await assert.rejects(readPersonalCalls(db,'owner',options),/分页无效/);
+ for(const key_id of ['bad',['key'],{}])await assert.rejects(readPersonalCalls(db,'owner',{key_id}),/有效的 Key/);
  const fake={query:async()=>({rows:[]})};
  for(const size of ['20','50','100']){const result=await readPersonalCalls(fake,'owner',{period:'all',page:'0',size});assert.equal(result.items.length,0);assert.equal(result.has_more,false);}
 });
