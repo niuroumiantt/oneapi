@@ -73,7 +73,7 @@ console.log(reply.choices[0].message.content, reply.usage);`;
 <p class="doc-lead">三步发出第一个请求。semifly 的接口与 OpenAI Chat Completions 兼容，现有的 OpenAI SDK 和大多数 Agent 工具改一下地址和 Key 就能用。</p>
 <h2 id="step-1">1. 拿到 API Key</h2>
 <p>登录工作台，在“账单”页购买额度包并完成付款后，进入“密钥”页选择已开放模型和消费上限，生成 API Key。若页面提示付费调用尚未开放，请先提交工单登记需求；开放后按此流程操作。企业内部额度用户仍使用企业空间的原有密钥入口。完整 Key 只显示这一次，请立即保存到密码管理器或环境变量。</p>
-${note('客户付费通道按账户开放状态提供服务：充值默认 1:1，输入折扣码才打折；调用按官网价 × 模型算力倍率扣额度。内部公司额度与客户实付余额分别记账。')}
+${note('客户付费通道按账户开放状态提供服务：充值默认 1:1，输入折扣码才打折；调用按官方 Token 单价、高峰倍率和模型算力倍率计算。内部公司额度与客户实付余额分别记账。')}
 <h2 id="step-2">2. 发出第一个请求</h2>
 ${table(['项目', '值'], [['接口地址（Base URL）', `<code>${esc(BASE())}</code>`], ['鉴权', '<code>Authorization: Bearer 你的 Key</code>'], ['模型', `<code>deepseek-flash</code> 等，见 ${link('models', '可用模型')}`]])}
 <p>先把 Key 放进环境变量：</p>${code('export SEMIFLY_API_KEY="你的平台Key"', 'Shell')}
@@ -117,21 +117,21 @@ ${table(['类型', '含义', '计价'], [['输入（未命中缓存）', '你这
 
   { id: 'billing', group: '基础概念', title: '计费与额度', body: () => `
 <h2 id="price">价格与充值</h2>
-<p><b>充多少到账多少</b>：不输入折扣码时，实付 ¥100 就到账 ¥100 额度，全部记为红色实付。只有在你输入了有效的折扣码时才打折——例如 9 折码，实付 ¥90 到账 ¥100，其中 ¥90 是红色实付、¥10 是绿色赠送。折扣按实付比例换算，订单固定到账额度与实付金额。VIP 身份不再自动享受折扣，同样需要折扣码；模型专属折扣码与专属额度已停用，所有模型共用同一额度池。</p>
+<p><b>充多少到账多少</b>：不输入折扣码时，实付 ¥100 就到账 ¥100 额度，全部记为红色实付。只有在你输入了有效的折扣码时才打折——例如 9 折码，实付 ¥90 到账 ¥100，其中 ¥90 是红色实付、¥10 是绿色赠送。折扣按实付比例换算，订单固定到账额度与实付金额。VIP 身份不自动打折。新充值使用通用额度，已购的历史专属额度仍按原批次使用。</p>
 <h2 id="credit-mult">模型算力倍率</h2>
 <p>所有模型按<b>算力倍率</b>消耗同一额度池。我们定义的倍率直接乘在官方 Token 单价上：<b>1x</b> 按官价计费，<b>0.5x</b> 半价、<b>0.75x</b> 七五折、<b>1.75x</b> 为官价的 175%。实际扣费 = 官方 Token 价格 × 高峰倍率 × 模型倍率。这个口径与其他产品中表示积分系数或套餐额度的倍率不同，请以本页公式为准。</p>
 <h2 id="validity">有效期与适用范围</h2>
-<p>所有额度都是<b>通用额度</b>，可用于所有已开放模型。用量先扣红色实付、扣完再扣绿色赠送。实付长期有效；赠送额度自充值日起 <b>180 天</b>有效，过期自动作废，不影响实付。</p>
+<p>新充值的<b>通用额度</b>可用于已开放模型。历史专属额度仍限对应模型。用量先扣红色实付、扣完再扣绿色赠送。实付长期有效；赠送额度自充值日起 <b>180 天</b>有效，过期自动作废，不影响实付。</p>
 <h2 id="refund">额度包退款</h2>
-<p>进度条按官价面额铺满：左段绿色是赠送（面额 − 实付），右段红色是实付。用量先扣红色、再扣绿色。符合自助条件的额度包可随时申请退款、不收手续费，只退<strong>红色实付剩余</strong>；绿色赠送因付款而赠，退款时整条收回并关闭该额度包。例如三折买 ¥100（实付 ¥30、赠送 ¥70），用掉 ¥10 后红剩 ¥20、绿 ¥70，此时退款退 ¥20，¥70 赠送收回。红已用完则无可退金额，剩余赠送继续可用。已申请或已开具发票的账户不可退款，需先作废或红冲；在途调用先结算。在线支付在“账单 → 资金记录”自助原路退；对公退款请联系财务人工处理。</p>
+<p>进度条按官价面额铺满：左段绿色是赠送（面额 − 实付），右段红色是实付。用量先扣红色、再扣绿色。符合自助条件的额度包可随时申请退款、不收手续费，只退<strong>红色实付剩余</strong>；绿色赠送因付款而赠，退款时整条收回并关闭该额度包。例如三折买 ¥100（实付 ¥30、赠送 ¥70），用掉 ¥10 后红剩 ¥20、绿 ¥70，此时退款退 ¥20，¥70 赠送收回。红已用完则无可退金额，剩余赠送继续可用。已申请或已开具发票所覆盖的实付须先作废或红冲才能退，在途调用先结算。在线支付在“账单 → 资金记录”自助原路退；对公退款请联系财务人工处理。</p>
 <p>以下实付按约定<b>不参与自助退款</b>：首次 VIP 激活款（按个人账户累计有效实付满 ¥100 核验，历史特批不足 ¥100 的只限制实际金额）、购买时已明确确认的特殊优惠不可退款项。这些款项仍可消费；确有需要请提交工单由管理员核验，重复限制不会重复扣除。已申请或已开具发票覆盖的实付需先作废或红冲；若账户还有未关联原单的发票，请先提交工单核对。</p>
 <h2 id="invoice">发票</h2>
 <p>发票和退款是同一笔实付的两端，<strong>互斥不重叠</strong>：</p>
-<ol><li><b>充值即可开票</b>，发票按实际付款金额开具，与折扣、官价面额无关；<b>开票后该账户不可退款</b>，需先作废或红冲。付款后 30 天内均可申请开票。</li><li><b>未开票时可退款</b>，在红条实付剩余范围内退，无手续费；退款后，已消耗的那部分实付依然可以开票。</li><li>没有退款、即使用完额度，付款后 30 天内都可以开票。</li></ol>
+<ol><li><b>充值即可开票</b>，发票按实际付款金额开具，与折扣、官价面额无关；发票关联到原付款，已关联金额不可自助退款，须先作废或红冲。其他未开票金额按对应退款规则处理。付款后 30 天内均可申请开票。</li><li><b>未开票时可退款</b>，在红条实付剩余范围内退，无手续费；退款后，已消耗的那部分实付依然可以开票。</li><li>没有退款、即使用完额度，付款后 30 天内都可以开票。</li></ol>
 <p>可开票金额 = 累计实付 − 已退款 − 已申请/已开具发票（红冲、作废后额度恢复）。在“账单 → 发票”页申请。个人账户只能申请普通发票；企业抬头或增值税专用发票需填写 15–20 位纳税人识别号。待处理的开票申请最多 5 笔，作废或红冲后对应开票额度恢复。</p>
-<ul><li>企业员工按模型<b>官网价</b>从公司额度中扣除，价格见工作台“模型”页或 ${link('models', '可用模型')}。</li><li>DeepSeek 系列在工作日高峰时段（北京时间周一至周五 9–12、14–18）价格为空闲时段的 2 倍；周末及中国法定节假日全天空闲。模型页可以切换查看两个时段的价格。智谱 GLM 无峰谷价。</li></ul>
+<ul><li>企业员工按官方 Token 单价、高峰倍率和模型算力倍率从公司额度中扣除，价格见工作台“模型”页或 ${link('models', '可用模型')}。</li><li>DeepSeek 系列在工作日高峰时段（北京时间周一至周五 9–12、14–18）价格为空闲时段的 2 倍；周末及中国法定节假日全天空闲。模型页可以切换查看两个时段的价格。智谱 GLM 无峰谷价。</li></ul>
 <h2 id="hold">预扣与结算</h2>
-<ol><li>请求发出前，按“输入长度 + max_tokens”的上限先预扣一笔额度，保证并发请求不会超支。</li><li>模型返回后，按实际 <code>usage</code> 和官网价结算，多扣的部分立即退回。</li><li>没有返回用量时（例如流式中途断开），先等上游账单，按实际 Token × 官网价结算；客户付费调用 24 小时仍无可靠用量则释放预留，不按预估额扣费。内部公司额度沿用内部规则：上游未收费时按输入 Token 收通道费（¥0.005 / 百万 Token），24 小时未对上账单按预扣上限结算。</li></ol>
+<ol><li>请求发出前，按“输入长度 + max_tokens”的上限先预扣一笔额度，保证并发请求不会超支。</li><li>模型返回后，按实际 <code>usage</code> 和请求时冻结的价格及倍率结算，多扣的部分立即退回。</li><li>没有返回用量时（例如流式中途断开），先等上游账单，按实际 Token 和调用时冻结的价格及倍率结算；客户付费调用 24 小时仍无可靠用量则释放预留，不按预估额扣费。内部公司额度沿用内部规则：上游未收费时按输入 Token 收通道费（¥0.005 / 百万 Token），24 小时未对上账单按预扣上限结算。</li></ol>
 ${note('调用失败（4xx、上游失败）不扣费。逐笔扣费明细在“用量”和“密钥 → 调用历史”里可以看到。', 'ok')}
 <h2 id="quota">公司额度</h2>
 <p>员工加入企业后自动获得公司额度，管理者可以在“员工”页调整。额度用完时接口返回 ${link('errors/insufficient_quota', '402 insufficient_quota')}。</p>` },
@@ -155,11 +155,11 @@ ${note('开启提问摘要的企业，员工在“密钥”页会看到黄色提
 <p class="doc-lead"><span class="doc-method">POST</span> <code>${esc(BASE())}/chat/completions</code></p>
 <p>与 OpenAI Chat Completions 兼容。下面列出常用参数；其他 OpenAI 标准参数（如 temperature、top_p、stop、response_format）会原样转发给模型。</p>
 <h2 id="request">请求参数</h2>
-${table(['参数', '类型', '必填', '说明'], [['model', 'string', '是', `模型 ID，见 ${link('models', '可用模型')}`], ['messages', 'array', '是', '1 – 500 条消息，每条包含 role（system / user / assistant / tool）和 content'], ['max_tokens', 'integer', '否', '最多生成多少 Token，1 – 32768。不传时按型号默认：始终思考的 GLM 为 8192，其余为 4096（见 capabilities.default_max_tokens）。也可写作 max_completion_tokens，二选一'], ['stream', 'boolean', '否', 'true 时以 SSE 流式返回，最后一个数据块带 usage'], ['tools / tool_choice', 'array / object', '否', '工具调用（function calling），格式同 OpenAI'], ['temperature', 'number', '否', '采样温度，0 – 2'], ['n', 'integer', '否', '只支持 1']])}
+${table(['参数', '类型', '必填', '说明'], [['model', 'string', '是', `模型 ID，见 ${link('models', '可用模型')}`], ['messages', 'array', '是', '1 – 500 条消息，每条包含 role（system / user / assistant / tool）和 content'], ['max_tokens', 'integer', '否', '最多生成多少 Token，1 – 32768。不传时按型号默认：始终思考的 GLM 为 8192，其余为 4096（见 capabilities.default_max_tokens）。也可写作 max_completion_tokens，二选一'], ['stream', 'boolean', '否', 'true 时以 SSE 流式返回，上游正常返回用量时，结束前收到 usage'], ['tools / tool_choice', 'array / object', '否', '工具调用（function calling），格式同 OpenAI'], ['temperature', 'number', '否', '采样温度，0 – 2'], ['n', 'integer', '否', '只支持 1']])}
 <h2 id="response">响应字段</h2>
 ${table(['字段', '说明'], [['id', '本次补全的编号'], ['model', '实际处理的模型'], ['choices[].message', '模型回答；工具调用时含 tool_calls'], ['choices[].finish_reason', 'stop（正常结束）、length（达到 max_tokens）、tool_calls'], ['usage.prompt_tokens', '输入 Token'], ['usage.prompt_tokens_details.cached_tokens', '其中命中缓存的部分'], ['usage.completion_tokens', '输出 Token']])}
 <h2 id="stream">流式输出</h2>
-<p>设置 <code>"stream": true</code> 后返回 <code>text/event-stream</code>，每行 <code>data: {...}</code>，以 <code>data: [DONE]</code> 结束。我们会自动打开 <code>include_usage</code>，最后一个数据块包含用量。</p>
+<p>设置 <code>"stream": true</code> 后返回 <code>text/event-stream</code>，每行 <code>data: {...}</code>，以 <code>data: [DONE]</code> 结束。我们会自动打开 <code>include_usage</code>，上游正常返回用量时，结束标记前会收到用量块。连接中断或上游没有返回用量时，客户端可能收不到该块。</p>
 <h2 id="examples">示例</h2>${code(curl(), 'curl')}${code(python(), 'Python')}${code(node(), 'Node.js')}` },
 
   { id: 'models', group: 'API 参考', title: '可用模型', body: () => `
@@ -184,7 +184,7 @@ ${table(['状态', '错误代码', '含义', '扣费', '处理办法'], ERRORS.m
 ${note('所有 4xx 错误都不扣费。提交工单时请附上 request_id，我们能直接定位到那一次请求。')}` },
 
   { id: 'tools', group: '接入指南', title: '接入常用工具', body: () => `
-<p class="doc-lead">在任何支持“OpenAI 兼容 / 自定义接口”的工具里，填这三项即可：接口地址 <code>${esc(BASE())}</code>、API Key、模型 ID。地址已经包含 /v1，不要再追加。</p>
+<p class="doc-lead">在支持自定义 OpenAI Chat Completions 接口的工具里，填写这三项：接口地址 <code>${esc(BASE())}</code>、API Key、模型 ID。地址已经包含 /v1，不要再追加。</p>
 ${table(['工具', '在哪里填', '注意'], [
  ['WorkBuddy', '头像 → 系统设置 → 模型 → 添加模型，供应商选“自定义 / Custom”', '让 Agent 操作文件时打开“工具调用”；最大输出不超过 32768'],
  ['Qoder', '设置 → 模型 → 添加模型，选 OpenAI Compatible / Chat Completions API', 'Model ID 添加后不能修改'],
@@ -195,7 +195,7 @@ ${table(['工具', '在哪里填', '注意'], [
  ['直接调用 API', `curl、Python、Node 示例见 ${link('quickstart', '快速开始')}`, '建议加 X-Semifly-Client 请求头'],
  ['自建 Agent', '选 OpenAI 兼容接口，填三项', '工具调用用 tools 参数；在请求头自报 X-Semifly-Client']])}
 <h2 id="unsupported">暂不支持</h2>
-<p>员工侧目前只开放 <code>/v1/models</code> 和 <code>/v1/chat/completions</code>。Claude Code、Codex 等需要 Anthropic Messages 或 OpenAI Responses 的客户端暂时不能直接接入；embeddings、画图等专用接口也未开放，有明确需求后再加。</p>
+<p>平台模型网关目前开放 <code>/v1/models</code> 和 <code>/v1/chat/completions</code>。Claude Code、Codex 等需要 Anthropic Messages 或 OpenAI Responses 的客户端暂时不能直接接入；embeddings、画图等专用接口也未开放，有明确需求后再加。</p>
 ${note('工作台“模型 → 接入配置”里选择工具，会显示带截图位置的分步说明，并可一键复制三项配置。')}` },
 
   { id: 'faq', group: '常见问题', title: '常见问题', body: () => FAQ.map(([group, items]) => `<h2 id="faq-${esc(group)}">${esc(group)}</h2>${items.map(([q, a]) => `<details class="doc-faq"><summary>${esc(q)}</summary><div>${a}</div></details>`).join('')}`).join('') }

@@ -537,14 +537,17 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   if(!route)throw new HttpError(503,'这个模型暂时不可用','model_unavailable');
   // Company/org gates (C6/C10) then person seat TPM (items 5–6). Slots free when the response closes.
   const estimate=estimateTokens(input);
+  const admittedTokens=estimate+output;
   let slot,seatSlot;
-  try{slot=gate.admit(key.organization_id,estimate,await gatewayLimits(pool,key.organization_id));}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
-  try{seatSlot=seat.admit(key.owner_id,estimate,SEAT_TPM);}catch(e){slot.cancel();if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  try{slot=gate.admit(key.organization_id??key.account_id,admittedTokens,await gatewayLimits(pool,key.organization_id));}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  try{seatSlot=seat.admit(key.owner_id,admittedTokens,SEAT_TPM);}catch(e){slot.cancel();if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
   const freeSlots=()=>{seatSlot?.release();slot.release();};
   res.once('close',freeSlots);if(res.destroyed)freeSlots();
-  const multiplier=effectiveMultiplier(model,new Date(),cfg.employeeCredit?.holidays),hold=holdYuan(model.rates,{input,output},multiplier);
+  const pricedModel=route.model;
+  const multiplier=effectiveMultiplier(pricedModel,new Date(),cfg.employeeCredit?.holidays);
+  const hold=holdYuan(pricedModel.rates,{input,output},multiplier);
   const summary=!backend&&key.purpose!=='compare'&&await summariesOn(pool,cfg)?callSummary(req.body.messages):null;
-  const callId=await (backend?backend.reserve({key,model:{...model,multiplier},route,hold,origin}):transaction(pool,async db=>{
+  const callId=await (backend?backend.reserve({key,model:{...pricedModel,multiplier},route,hold,origin}):transaction(pool,async db=>{
    // The row lock serialises reservations so concurrent calls cannot overspend.
    await db.query('SELECT user_id FROM employee_credit_accounts WHERE user_id=$1 FOR UPDATE',[key.owner_id]);
    if(!await activeMember(db,cfg,key.owner_id))throw new HttpError(403,'当前账号不是公司员工');
@@ -560,10 +563,10 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
    if(key.limit_yuan!==null){const used=(await db.query(`SELECT ${USED_ON_KEY} AS used FROM ${calls} WHERE key_id=$1`,[key.key_id])).rows[0].used;if(units(used)+units(hold)>units(key.limit_yuan))throw new HttpError(402,`这把 Key 已接近消费上限 ¥${Number(key.limit_yuan)}（已用 ¥${Number(used).toFixed(4)}），可调小 max_tokens 或换一把 Key`,'key_limit_reached');}
    // gateway_instance: a restart releases the calls this process leaves open (gateway-instance.mjs).
    // estimated_input_tokens: used for channel fee when KerAPI's log says it charged nothing (H6 / #15).
-   return (await db.query(`INSERT INTO ${calls}(key_id,owner_id,model_id,credential_id,upstream,price_snapshot,status,hold_yuan,estimated_input_tokens,client,client_detail,summary,profile_signature,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[key.key_id,key.owner_id,model.id,route.credentialId,model.upstream,{...model.rates,multiplier,credit_multiplier:model.creditMultiplier??1},hold,estimate,origin.client,origin.detail,summary,signature,GATEWAY_INSTANCE])).rows[0].id;
+   return (await db.query(`INSERT INTO ${calls}(key_id,owner_id,model_id,credential_id,upstream,price_snapshot,status,hold_yuan,estimated_input_tokens,client,client_detail,summary,profile_signature,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[key.key_id,key.owner_id,model.id,route.credentialId,model.upstream,{...pricedModel.rates,multiplier,credit_multiplier:pricedModel.creditMultiplier??1},hold,estimate,origin.client,origin.detail,summary,signature,GATEWAY_INSTANCE])).rows[0].id;
   // Refused here (balance, key cap, this person's own limit): the call never reaches KerAPI, so it uses no tokens.
   })).catch(e=>{seatSlot.cancel();slot.cancel();throw e;});
-  const call={id:callId,ownerId:key.owner_id,rates:model.rates,multiplier,slot,seatSlot};
+  const call={id:callId,ownerId:key.owner_id,rates:pricedModel.rates,multiplier,slot,seatSlot};
   const started=performance.now(),abort=new AbortController();
   const totalMs=cfg.employeeCredit?.timeouts?.total??UPSTREAM_TIMEOUT_MS,idleMs=cfg.employeeCredit?.timeouts?.idle??UPSTREAM_IDLE_MS;
   // cut: which of our own limits ended the upstream request ('idle' or 'total'); null while neither has.

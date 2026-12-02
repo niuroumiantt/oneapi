@@ -8,14 +8,14 @@ const settle=()=>new Promise(r=>setImmediate(r));
 function app(fetch,search='?surface=owner'){
  const nodes=new Map(),events={},domEvents={},location={search,hash:'#transfers',origin:'https://test.invalid'},parent={};
  const element=()=>({
-  html:'',child:null,textContent:'',classList:{toggle(){}},addEventListener(){},
+  setAttribute(){},html:'',child:null,textContent:'',classList:{toggle(){}},addEventListener(){},
   get innerHTML(){return this.child?.innerHTML??this.html;},
   set innerHTML(value){this.child=null;this.html=value;},
   replaceChildren(child){this.child=child;}
  });
  const node=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s)};
  const context=vm.createContext({window:{},innerHeight:900,fetch,AbortSignal,URLSearchParams,location,parent,
-  document:{body:node('body'),createElement:element,querySelector:node,addEventListener:(k,f)=>domEvents[k]=f},addEventListener:(k,f)=>events[k]=f});
+  document:{getElementById:id=>node('#'+id),body:node('body'),createElement:element,querySelector:node,addEventListener:(k,f)=>domEvents[k]=f},addEventListener:(k,f)=>events[k]=f});
  vm.runInContext(salesSource,context);
  vm.runInContext(source,context);return {nodes,events,domEvents,location,parent,html:()=>node('#content').innerHTML};
 }

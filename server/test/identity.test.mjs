@@ -1243,7 +1243,7 @@ test('cash-first checkout keeps ¥100 cash and gives ¥200 credit with a regular
  const legacy=await post(quotePath,{face_fen:10000,promo_code:'cash50'});
  assert.deepEqual([legacy.data.amount_fen,legacy.data.face_fen],[10000,10000]);
 });
-test('discounted checkout retains three amounts and a paid multi-model Key can atomically use unallocated credit',async()=>{
+test('discounted checkout retains three amounts and a paid multi-model Key shares the wallet without partitioning it',async()=>{
  identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;
  const admin=jar();await staffLogin(admin);
  const buyer=await user('billing-journeys');appCfg.alipay.allowedEmails.add(buyer.email);
@@ -1281,18 +1281,17 @@ test('discounted checkout retains three amounts and a paid multi-model Key can a
   assert.deepEqual((await status()).models.map(m=>m.id).sort(),models.sort());
   assert.equal((await status()).unallocated_fen,'1000');
   assert.equal((await post(path,{label:'Explicit limit',models:[models[0]],limit_yuan:'2.00'})).status,201);
-  assert.equal((await status()).unallocated_fen,'800');
+  assert.equal((await status()).unallocated_fen,'1000','creating a Key does not reserve part of the wallet');
 
-  const stale=await post(path,{label:'Old preview',models,limit_yuan:'',expected_unallocated_fen:'1000'});
+  const stale=await post(path,{label:'Old preview',models,limit_yuan:'',expected_unallocated_fen:'800'});
   assert.equal(stale.status,409);
-  assert.match(stale.data.error,/可分配额度已变化/);
-  const attempts=await Promise.all(['One','Two'].map(label=>post(path,{label,models,limit_yuan:'',expected_unallocated_fen:'800'})));
-  assert.deepEqual(attempts.map(r=>r.status).sort(),[201,409]);
-  const created=attempts.find(r=>r.status===201).data.key;
-  assert.equal(Number(created.limit_yuan),8);
-  assert.deepEqual(created.model_ids,models);
-  assert.equal((await status()).unallocated_fen,'0');
-  assert.equal((await post(path,{label:'No remaining credit',models,limit_yuan:''})).status,409);
+  const attempts=await Promise.all(['One','Two'].map(label=>post(path,{label,models,limit_yuan:'',expected_unallocated_fen:'1000'})));
+  assert.deepEqual(attempts.map(r=>r.status),[201,201]);
+  for(const {data:{key}} of attempts){
+   assert.equal(Number(key.limit_yuan),10);
+   assert.deepEqual(key.model_ids,models);
+  }
+  assert.equal((await status()).unallocated_fen,'1000');
  }finally{
   appCfg.customerPaid=previous;
   appCfg.alipay.allowedEmails.delete(buyer.email);
@@ -1658,16 +1657,16 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal(Number((await admin.call('/api/staff/business/finance')).data.current.by_supplier.find(s=>s.id===s1.id).paid),0);
  assert.equal((await admin.call('/api/staff/business/finance?month=2026-13')).status,400);
 
- // Discount grants: staff propose, finance or the administrator decides, never the proposer.
- const grant=(j,body)=>post(j,'/api/staff/business/discounts',{name:'高校合作价',business_line:'direct',promo_code:'BIZTESTA',audience:'all',customer_price_percent:85,starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString(),reason:'年度合作',...body});
- assert.equal((await grant(biz,{customer_price_percent:100})).status,400);assert.equal((await grant(biz,{audience:'customer'})).status,400);
+ // Special customer codes require an administrator to approve and assign a code.
+ const grant=(j,body)=>post(j,'/api/staff/business/discounts',{name:'高校合作价',business_line:'direct',audience:'all',customer_price_percent:85,starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString(),reason:'高校年度合作申请',...body});
+ assert.equal((await grant(biz,{customer_price_percent:100})).status,400);
  const proposed=await grant(biz,{});assert.equal(proposed.status,201);assert.equal(proposed.data.status,'pending');
  assert.equal((await post(biz,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,403);
  assert.equal((await admin.call('/api/staff/members/biz-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,200);
  assert.equal((await biz.call('/api/staff/workspace/access')).data.finance,false);assert.equal((await biz.call('/api/staff/business/finance')).status,403);
- assert.equal((await post(biz,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,403,'the proposer cannot approve their own grant');
- assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/reject`)).status,400,'a rejection needs a reason');
- assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,200);
+ assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/reject`)).status,400);
+ const approval=await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`);
+ assert.equal(approval.status,200);assert.match(approval.data.promo_code,/^[A-Z]{8}$/);
  const direct=await grant(admin,{business_line:'general',promo_code:'BIZTESTB',audience:'customer',customer_id:enterprise.id,model_id:'glm-5.3',cap_yuan:'500'});assert.equal(direct.data.status,'active');
  assert.equal((await grant(admin,{business_line:'general',promo_code:'BIZTESTC',audience:'all',model_id:'no-such-model'})).status,400);
  const tagGrant=await grant(admin,{business_line:'general',promo_code:'BIZTESTD',audience:'tag',tag:'高校'});assert.equal(tagGrant.status,201);
@@ -1777,8 +1776,17 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
  assert.equal((await post(other.j,'/api/customer-credit/keys/'+made.data.key.id+'/revoke')).status,404);
  const secret=made.data.secret,call=body=>buyer.j.call('/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+secret},body});
  pilotFetch=async()=>Response.json({id:'fixture-upstream-id',choices:[{message:{content:'ok'}}],usage:{prompt_tokens:1000,completion_tokens:10,prompt_tokens_details:{cached_tokens:100}}},{headers:{'x-request-id':'paid-request-1'}});
- const result=await call({model:'deepseek-flash',messages:[{role:'user',content:'hello'}],max_tokens:100});assert.equal(result.status,200,JSON.stringify(result.data));
+ const catalogFixture=(await pool.query("INSERT INTO model_catalog(id,name,listed,credit_multiplier) VALUES('deepseek-flash','Test Flash',true,0.5) ON CONFLICT DO NOTHING RETURNING id")).rowCount;
+ await pool.query("UPDATE model_catalog SET credit_multiplier=0.5 WHERE id='deepseek-flash'");
+ const result=await call({model:'deepseek-flash',messages:[{role:'user',content:'hello'}],max_tokens:100});
+ if(catalogFixture)await pool.query("DELETE FROM model_catalog WHERE id='deepseek-flash'");
+ else await pool.query("UPDATE model_catalog SET credit_multiplier=1 WHERE id='deepseek-flash'");
+ assert.equal(result.status,200,JSON.stringify(result.data));
  const calls=(await buyer.j.call('/api/customer-credit/status')).data.calls;assert.equal(calls.length,1);assert.equal(calls[0].status,'settled');assert.equal(calls[0].input_tokens,'1000');
+ const {price_snapshot:snapshot}= (await pool.query('SELECT price_snapshot FROM customer_calls WHERE id=$1',[calls[0].id])).rows[0];
+ assert.equal(snapshot.credit_multiplier,0.5,'the selected route determines the stored billing multiplier');
+ const {holdYuan}=await import('../src/employee-credit.mjs');
+ assert.equal(calls[0].charged_yuan,holdYuan(snapshot,{input:1000,cached:100,output:10},snapshot.multiplier));
  const paid=Number(calls[0].charged_yuan);assert.ok(paid>0);const previous=(await wallet()).list_credit_fen;
  await settlePaidCall(pool,calls[0].id,'99',null,'test',null,null);assert.equal((await wallet()).list_credit_fen,previous,'settlement is idempotent');
  assert.equal((await call({model:'glm-5.3',messages:[{role:'user',content:'no'}],max_tokens:10})).status,403);
@@ -1841,7 +1849,7 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
 
  assert.ok(!compared.data.includes(secret));assert.ok(!compared.data.includes('official-fixture-secret'));compareFetch=fetch;
  // Unexpected supplier usage cannot exceed even a small key's remaining lifetime cap.
- assert.equal((await post(buyer.j,'/api/customer-credit/keys',{label:'overallocated',models:['deepseek-flash'],limit_yuan:'1'})).status,409,'a fully allocated account must free capacity first');
+ assert.equal((await post(buyer.j,'/api/customer-credit/keys',{label:'second Key',models:['deepseek-flash'],limit_yuan:'1'})).status,201,'Keys share one wallet');
  assert.equal((await post(buyer.j,'/api/customer-credit/keys/'+made.data.key.id+'/limit',{limit_yuan:'90'})).status,200);
  const capped=await post(buyer.j,'/api/customer-credit/keys',{label:'small cap',models:['deepseek-flash'],limit_yuan:'1'});assert.equal(capped.status,201,JSON.stringify(capped.data));
  const excess=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,price_snapshot,status,hold_yuan) VALUES($1,$2,$3,'deepseek-flash','{}','pending',0.01) RETURNING id",[order.account_id,capped.data.key.id,buyer.user.id])).rows[0].id;

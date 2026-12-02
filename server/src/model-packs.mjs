@@ -60,20 +60,28 @@ export async function quoteModelPack(db, code, account, cash, models) {
 
 // Reserve matching packs before shared credit. Other models reserve only their own
 // packs and the shared credit they still need. Hold the account lock for allocation.
+// Allocate dedicated credit to the lowest historical wallet prices first when
+// estimating existing holds. This reserves enough shared credit for any order
+// in which in-flight calls at different prices settle.
 export async function availableForModel(db, accountId, modelId, excludeCallId = null, walletPrice = null) {
  return (await db.query(`WITH balances AS (
    SELECT model_id,sum(remaining_fen) AS fen FROM credit_packs
    WHERE account_id=$1 AND remaining_fen>0 AND refund_id IS NULL GROUP BY model_id
   ), holds AS (
-   SELECT model_id,sum(hold_yuan)*100 AS fen FROM customer_calls
+   SELECT model_id,coalesce((price_snapshot->>'shared_wallet_price_bps')::integer,10000) AS bps,
+    sum(hold_yuan)*100 AS fen
+   FROM customer_calls
    WHERE account_id=$1 AND ($3::uuid IS NULL OR id<>$3) AND status IN ('pending','awaiting_bill')
-   GROUP BY model_id
+   GROUP BY 1,2
+  ), allocated AS (
+   SELECT h.*,greatest(0,coalesce(b.fen,0)-coalesce(sum(h.fen) OVER (
+    PARTITION BY h.model_id ORDER BY h.bps ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0)) AS dedicated
+   FROM holds h LEFT JOIN balances b ON b.model_id=h.model_id
   )
   SELECT (greatest(0,coalesce((SELECT fen FROM balances WHERE model_id=$2),0)
-    -coalesce((SELECT fen FROM holds WHERE model_id=$2),0))
+    -coalesce((SELECT sum(fen) FROM holds WHERE model_id=$2),0))
    + trunc(greatest(0,coalesce((SELECT fen FROM balances WHERE model_id IS NULL),0)
-    -coalesce((SELECT sum(greatest(0,h.fen-coalesce(b.fen,0)))
-       FROM holds h LEFT JOIN balances b ON b.model_id=h.model_id),0))
+    -coalesce((SELECT sum(greatest(0,fen-dedicated)*bps/10000) FROM allocated),0))
      *10000/coalesce($4::integer,10000),10))::text AS fen`,
  [accountId, modelId, excludeCallId, walletPrice])).rows[0].fen;
 }

@@ -2466,7 +2466,7 @@ document.addEventListener('change',e=>{
      throw err;
     }
     if(!panelOrg){try{localStorage.removeItem(modelIntentKey);}catch{}}
-    dialog('Key 只显示一次',keyIssuedGuide({secret:result.secret,baseUrl:result.base_url,modelIds:result.key.model_ids,note:`本 Key 消费上限 ¥${Number(result.key.limit_yuan).toFixed(2)}。调用按官网价扣额度。`}));
+    dialog('Key 只显示一次',keyIssuedGuide({secret:result.secret,baseUrl:result.base_url,modelIds:result.key.model_ids,note:`本 Key 消费上限 ¥${Number(result.key.limit_yuan).toFixed(2)}。调用按官方 Token 单价、高峰倍率和模型倍率计算。`}));
     // Show the one-time secret even if refreshing the list fails.
     const credit=await api('/api/customer-credit/status'+scope).catch(()=>null);
     if(credit&&paidScope()===scope){

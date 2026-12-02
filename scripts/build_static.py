@@ -148,10 +148,8 @@ def main():
     if args.domain == CN_DOMAIN:
         apply_cn_filing(assets)
     release = {
-        'app': 'oneapi', 'source_sha': sha, 'stage': 'identity-live',
-        'domain': args.domain, 'transactions_enabled': False,
-        'customer_registration_enabled': True, 'staff_login_enabled': True, 'inference_enabled': False,
-        'status': 'ok', 'business_ready': False,
+        'app': 'oneapi', 'source_sha': sha, 'status': 'ok',
+        'domain': args.domain, 'runtime_status': '/api/status',
     }
     assets['release.json'] = (json.dumps(release, sort_keys=True) + '\n').encode()
     assets['healthz'] = assets['release.json']
