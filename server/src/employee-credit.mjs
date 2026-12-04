@@ -436,7 +436,7 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
  // Account lock matches the gateway reservation lock; caps cannot race with new holds.
  const manageKey=manager=>async(req,res)=>{
   const org=manager?await requireManager(req):(await requireMember(req)).organization_id,keyId=id(req.params.key);
-  const label=text(req.body?.label,'Key 名称',50),raw=req.body?.limit_yuan;
+  const label=req.body?.label===undefined?null:text(req.body.label,'Key 名称',50),raw=req.body?.limit_yuan;
   const cap=raw===null||raw===''?null:String(raw??'');
   if(cap!==null&&(!moneyPattern.test(cap)||units(cap)<=0n))throw new HttpError(400,'消费上限需大于 0，最多两位小数；留空则共用员工额度');
   const result=await transaction(pool,async db=>{
@@ -450,8 +450,9 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
    const used=(await db.query(`SELECT ${USED_ON_KEY} AS used FROM employee_calls WHERE key_id=$1`,[keyId])).rows[0].used,money=await balance(db,target.owner_id);
    if(cap!==null&&units(cap)<units(used))throw new HttpError(409,'上限不能低于已消费和调用中预留的额度');
    if(cap!==null&&units(cap)>units(used)+units(money.available_yuan))throw new HttpError(409,'上限超过员工当前可用额度，请先由管理员调整员工总额度');
-   const key=(await db.query('UPDATE employee_api_keys SET label=$2,limit_yuan=$3 WHERE id=$1 RETURNING id,label,limit_yuan',[keyId,label,cap])).rows[0];
-   await audit(db,req.actor,'employee_credit.key_updated',org,keyId,{before,after:{label,limit_yuan:cap}});return key;
+   // Omitted label keeps the stored name so a cap change cannot replay a stale rename.
+   const name=label??before.label,key=(await db.query('UPDATE employee_api_keys SET label=$2,limit_yuan=$3 WHERE id=$1 RETURNING id,label,limit_yuan',[keyId,name,cap])).rows[0];
+   await audit(db,req.actor,'employee_credit.key_updated',org,keyId,{before,after:{label:name,limit_yuan:cap}});return key;
   });
   res.json({key:result});
  };

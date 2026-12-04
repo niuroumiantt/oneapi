@@ -68,6 +68,8 @@ test('staff API uses only preassigned company allowance and own keys',{skip:!url
   assert.equal((await call('/api/staff/self-api/keys/'+key+'/label',{label:'foreign'},b)).status,404);
   const renamed=await call('/api/staff/self-api/keys/'+key+'/label',{label:'Renamed',limit_yuan:null});
   assert.equal(renamed.status,200,JSON.stringify(renamed.data));assert.equal(renamed.data.key.label,'Renamed');assert.equal(Number(renamed.data.key.limit_yuan),5);
+  const capOnly=await call('/api/staff/self-api/keys/'+key+'/manage',{limit_yuan:6});
+  assert.equal(capOnly.status,200,JSON.stringify(capOnly.data));assert.equal(capOnly.data.key.label,'Renamed');assert.equal(Number(capOnly.data.key.limit_yuan),6);
   await Promise.all([call('/api/staff/self-api/keys/'+key+'/label',{label:'Concurrent rename'}),call('/api/staff/self-api/keys/'+key+'/manage',{label:'Manager edit',limit_yuan:7})]);
   assert.equal(Number((await pool.query('SELECT limit_yuan FROM employee_api_keys WHERE id=$1',[key])).rows[0].limit_yuan),7);
   assert.equal((await call('/api/staff/self-api/keys/'+key+'/label',{label:''})).status,400);

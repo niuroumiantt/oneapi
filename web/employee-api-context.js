@@ -16,13 +16,13 @@
    if(/[\\#\s]/.test(path)||!/^\/api\/customer-credit\/(?:status|usage(?:\/calls)?(?:\?.*)?|keys(?:\/[a-zA-Z0-9_-]+\/(?:label|limit|revoke))?)$/.test(path))throw Error('员工 API 仅使用公司分配额度。');
    let target=path.replace('/api/customer-credit/','/api/staff/self-api/');
    const keyAction=path.match(/^\/api\/customer-credit\/keys\/([a-zA-Z0-9_-]+)\/(label|limit|revoke)$/);
-   // Rename is deliberately independent of /manage: replaying a cached cap can
-   // overwrite a concurrent manager adjustment, even after a status refresh.
+   // Each field is written only through its own action: replaying a cached label
+   // or cap can overwrite a concurrent manager change, even after a status refresh.
    if(keyAction?.[2]==='label')body={label:body?.label};
    if(keyAction?.[2]==='limit'){
     const key=status?.keys?.find(k=>k.id===keyAction[1]);
     if(!key)throw Error('密钥状态已变化，请刷新后重试。');
-    target=target.replace(/\/limit$/,'/manage');body={...body,label:key.label};
+    target=target.replace(/\/limit$/,'/manage');body={limit_yuan:body?.limit_yuan};
    }
    const response=await fetch(target,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
    const data=await response.json();

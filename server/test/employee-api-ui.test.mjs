@@ -11,7 +11,7 @@ function context(){const requests=[],window={};vm.runInNewContext(adapter,{windo
 test('company adapter maps only own endpoints and keeps shared quota separate from key caps',async()=>{
  const {context:c,requests}=context();const status=await c.request('/api/customer-credit/status');
  assert.equal(status.list_credit_fen,'3725');assert.equal(status.unallocated_fen,'3725');assert.equal(status.keys[0].limit_yuan,null);assert.deepEqual(Array.from(status.keys[0].model_ids),['model']);
- await c.request('/api/customer-credit/keys/own/limit',{limit_yuan:'20'});assert.equal(requests[1].path,'/api/staff/self-api/keys/own/manage');assert.deepEqual(JSON.parse(requests[1].options.body),{limit_yuan:'20',label:'Own Key'});
+ await c.request('/api/customer-credit/keys/own/limit',{limit_yuan:'20'});assert.equal(requests[1].path,'/api/staff/self-api/keys/own/manage');assert.deepEqual(JSON.parse(requests[1].options.body),{limit_yuan:'20'});
  for(const path of ['/api/billing/personal','/api/customer-credit/packs','/api/customer-credit/status?org=other','/api/employee-credit/team'])await assert.rejects(c.request(path));
  await c.request('/api/customer-credit/keys/own/label',{label:'New name'});
  assert.equal(requests[2].path,'/api/staff/self-api/keys/own/label');
