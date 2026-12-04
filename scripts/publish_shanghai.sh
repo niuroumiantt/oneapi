@@ -32,15 +32,39 @@ bundle_sha=$(shasum -a 256 "$work/bundle.tgz" | awk '{print $1}')
 
 # An SSH wrapper can relay through m4, with the normal known-hosts checks.
 ssh_client=${ONEAPI_SHANGHAI_SSH:-ssh}
-"$ssh_client" -T root@47.101.153.99 "
+ssh_opts=(-o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ConnectTimeout=15)
+host=root@47.101.153.99
+stage=$("$ssh_client" "${ssh_opts[@]}" "$host" "
   set -eu
   umask 077
-  root=/srv/oneapi-data/oneapi-cutover-q72dymap
-  test -f \"\$root/production/compose.yml\"
-  mkdir -p \"\$root/releases\"
-  stage=\$(mktemp -d \"\$root/releases/${source_sha:0:12}.XXXXXX\")
-  cat > \"\$stage/bundle.tgz\"
-  printf '%s  %s\\n' '$bundle_sha' \"\$stage/bundle.tgz\" | sha256sum -c
-  tar -xzf \"\$stage/bundle.tgz\" -C \"\$stage\"
-  flock /run/oneapi-shanghai-release.lock bash \"\$stage/activate_release.sh\" '$source_sha' '$expected_web' '$expected_api' '$reuse_node'
-" < "$work/bundle.tgz"
+  test -f /srv/oneapi-data/oneapi-cutover-q72dymap/production/compose.yml
+  mkdir -p /srv/oneapi-data/oneapi-cutover-q72dymap/releases
+  mktemp -d /srv/oneapi-data/oneapi-cutover-q72dymap/releases/${source_sha:0:12}.XXXXXX
+")
+# The VPN link can black-hole sustained uploads. Send 1 MiB chunks, each
+# SHA-256 verified and landed via unique temp + atomic rename so a stalled
+# writer can never corrupt a retry; reassemble and verify the whole bundle.
+split -b 1048576 "$work/bundle.tgz" "$work/part."
+for part in "$work"/part.*; do
+  name=$(basename "$part")
+  want=$(shasum -a 256 "$part" | awk '{print $1}')
+  tries=0
+  while :; do
+    got=$("$ssh_client" "${ssh_opts[@]}" "$host" "sha256sum '$stage/$name' 2>/dev/null | cut -d' ' -f1" || true)
+    [[ $got == "$want" ]] && break
+    tries=$((tries+1))
+    [[ $tries -le 12 ]] || { echo "Bundle chunk $name failed to transfer." >&2; exit 1; }
+    echo "Uploading $name (try $tries)"
+    "$ssh_client" "${ssh_opts[@]}" "$host" "cat > '$stage/$name.$tries.tmp' && mv '$stage/$name.$tries.tmp' '$stage/$name'" < "$part" \
+      || echo "Chunk $name stalled; retrying"
+  done
+done
+"$ssh_client" "${ssh_opts[@]}" "$host" "
+  set -eu
+  umask 077
+  cat '$stage'/part.* > '$stage/bundle.tgz'
+  printf '%s  %s\n' '$bundle_sha' '$stage/bundle.tgz' | sha256sum -c
+  rm -f '$stage'/part.*
+  tar -xzf '$stage/bundle.tgz' -C '$stage'
+  flock /run/oneapi-shanghai-release.lock bash '$stage/activate_release.sh' '$source_sha' '$expected_web' '$expected_api' '$reuse_node'
+"
