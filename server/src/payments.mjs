@@ -130,7 +130,7 @@ function gateways(cfg,{alipay,wechat}){
    },
    async refund(r){
     // A refund already sent once is looked up first; only a refund WeChat has never seen is (re)created.
-    if(r.error_code){const q=await wechat.queryRefund(r.out_request_no);if(q.status===200)return refundOutcome(q.data,r);if(q.status!==404)return {outcome:'pending',code:String(q.data?.code||'HTTP_'+q.status)};}
+    if(r.was_attempted){const q=await wechat.queryRefund(r.out_request_no);if(q.status===200)return refundOutcome(q.data,r);if(q.status!==404)return {outcome:'pending',code:String(q.data?.code||'HTTP_'+q.status)};}
     const {status,data}=await wechat.refund({outTradeNo:r.out_trade_no,outRefundNo:r.out_request_no,amountFen:r.amount_fen,totalFen:r.order_amount_fen,reason:r.reason,notifyUrl:cfg.origin+'/api/payments/wechat/notify'});
     if(status===200)return refundOutcome(data,r);
     if(status<500&&WECHAT_REFUND_REJECTED.has(data?.code))return {outcome:'rejected',code:data.code};
@@ -345,15 +345,38 @@ export async function createPackRefund(db,{order,packId,reason,requestedBy,key,e
  await audit(db,{kind:'system',id:requestedBy},'billing.refund.requested',acct.organization_id,refund.id,{order_id:order.id,amount_fen:String(amount),reason,bonus_fen:q.bonus_fen,retained_fen:q.retained_fen,policy_ticket_id:policyTicketId,policy_override:Boolean(policyTicketId),restrictions:q.restrictions});
  return refund.id;
 }
-async function settleRefund(gw,pool,refundId){
- const r=(await pool.query('SELECT r.*,o.out_trade_no,o.provider,o.amount_fen AS order_amount_fen FROM payment_refunds r JOIN payment_orders o ON o.id=r.order_id WHERE r.id=$1',[refundId])).rows[0];
- if(r.status!=='pending')return r.status;
- if(!r.processing_at)await pool.query("UPDATE payment_refunds SET processing_at=now() WHERE id=$1 AND processing_at IS NULL AND status='pending'",[r.id]);
+async function settleRefund(gw,pool,refundId,{retryNow=false}={}){
+ // Short-lived database lease shared by HTTP requests and recovery workers.
+ // The fixed merchant reference survives crashes and is reused on every attempt.
+ const r=(await pool.query(`WITH candidate AS (
+   SELECT r.id,r.processing_at IS NOT NULL AS was_attempted
+   FROM payment_refunds r
+   WHERE r.id=$1 AND r.status='pending' AND (r.next_attempt_at<=now() OR ($2 AND r.error_code IS NOT NULL))
+   FOR UPDATE SKIP LOCKED
+  )
+  UPDATE payment_refunds r SET processing_at=coalesce(r.processing_at,now()),
+   next_attempt_at=now()+interval '5 minutes',error_code=NULL
+  FROM candidate c,payment_orders o
+  WHERE r.id=c.id AND o.id=r.order_id
+  RETURNING r.*,c.was_attempted,o.out_trade_no,o.provider,o.amount_fen AS order_amount_fen`,[refundId,retryNow])).rows[0];
+ if(!r)return (await pool.query('SELECT status FROM payment_refunds WHERE id=$1',[refundId])).rows[0]?.status;
  let result;
  try{result=await gw[r.provider].refund(r);}
  catch(e){result={outcome:'pending',code:e.message};console.error(JSON.stringify({event:'refund_unconfirmed',provider:r.provider,code:e.message}));}
  if(result.outcome==='pending'){await pool.query("UPDATE payment_refunds SET error_code=$2 WHERE id=$1 AND status='pending'",[r.id,String(result.code||'UNKNOWN').slice(0,120)]);return 'pending';}
  return finishRefund(pool,r.id,result,CHANNELS[r.provider].audit+'-refund');
+}
+export function refundRecovery(cfg,pool,clients){
+ const gw=gateways(cfg,clients);
+ return async ()=>{
+  const {rows}=await pool.query(`SELECT r.id FROM payment_refunds r JOIN payment_orders o ON o.id=r.order_id
+   WHERE r.status='pending' AND r.next_attempt_at<=now() AND o.provider=ANY($1::text[])
+   ORDER BY r.next_attempt_at,r.id LIMIT 10`,[Object.keys(gw)]);
+  for(const {id} of rows){
+   try{await settleRefund(gw,pool,id);}
+   catch(e){console.error(JSON.stringify({event:'refund_recovery_failed',refund_id:id,code:e.code||e.name}));}
+  }
+ };
 }
 const refundChannel=async(gw,pool,orderId)=>{const o=(await pool.query('SELECT provider FROM payment_orders WHERE id=$1',[orderId])).rows[0];if(!o)throw new HttpError(404,'订单不存在');if(!gw[o.provider])throw new HttpError(503,`${CHANNELS[o.provider].name}未启用，无法发起原路退款`);};
 
@@ -414,6 +437,6 @@ export function staffPaymentRoutes(app,pool,requireStaff,requireFinance,cfg,clie
   requireFinance(req);
   const refundId=id(req.params.refund),row=(await pool.query('SELECT order_id FROM payment_refunds WHERE id=$1',[refundId])).rows[0];if(!row)throw new HttpError(404,'退款记录不存在');
   await refundChannel(gw,pool,row.order_id);
-  res.json({refund_id:refundId,status:await settleRefund(gw,pool,refundId)});
+  res.json({refund_id:refundId,status:await settleRefund(gw,pool,refundId,{retryNow:true})});
  });
 }

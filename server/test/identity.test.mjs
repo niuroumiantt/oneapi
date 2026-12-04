@@ -1841,8 +1841,17 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
  assert.equal((await post(other.j,'/api/customer-credit/keys/'+made.data.key.id+'/revoke')).status,404);
  const secret=made.data.secret,call=body=>buyer.j.call('/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+secret},body});
  pilotFetch=async()=>Response.json({id:'fixture-upstream-id',choices:[{message:{content:'ok'}}],usage:{prompt_tokens:1000,completion_tokens:10,prompt_tokens_details:{cached_tokens:100}}},{headers:{'x-request-id':'paid-request-1'}});
- const result=await call({model:'deepseek-flash',messages:[{role:'user',content:'hello'}],max_tokens:100});assert.equal(result.status,200,JSON.stringify(result.data));
+ const catalogFixture=(await pool.query("INSERT INTO model_catalog(id,name,listed,credit_multiplier) VALUES('deepseek-flash','Test Flash',true,0.5) ON CONFLICT DO NOTHING RETURNING id")).rowCount;
+ await pool.query("UPDATE model_catalog SET credit_multiplier=0.5 WHERE id='deepseek-flash'");
+ const result=await call({model:'deepseek-flash',messages:[{role:'user',content:'hello'}],max_tokens:100});
+ if(catalogFixture)await pool.query("DELETE FROM model_catalog WHERE id='deepseek-flash'");
+ else await pool.query("UPDATE model_catalog SET credit_multiplier=1 WHERE id='deepseek-flash'");
+ assert.equal(result.status,200,JSON.stringify(result.data));
  const calls=(await buyer.j.call('/api/customer-credit/status')).data.calls;assert.equal(calls.length,1);assert.equal(calls[0].status,'settled');assert.equal(calls[0].input_tokens,'1000');
+ const {price_snapshot:snapshot}= (await pool.query('SELECT price_snapshot FROM customer_calls WHERE id=$1',[calls[0].id])).rows[0];
+ assert.equal(snapshot.credit_multiplier,0.5,'the selected route determines the stored billing multiplier');
+ const {holdYuan}=await import('../src/employee-credit.mjs');
+ assert.equal(calls[0].charged_yuan,holdYuan(snapshot,{input:1000,cached:100,output:10},snapshot.multiplier));
  const paid=Number(calls[0].charged_yuan);assert.ok(paid>0);const previous=(await wallet()).list_credit_fen;
  await settlePaidCall(pool,calls[0].id,'99',null,'test',null,null);assert.equal((await wallet()).list_credit_fen,previous,'settlement is idempotent');
  assert.equal((await call({model:'glm-5.3',messages:[{role:'user',content:'no'}],max_tokens:10})).status,403);

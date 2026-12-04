@@ -44,11 +44,11 @@ test('durable per-pack expiry protection on PostgreSQL',{skip:!url},async t=>{
   return (await query(`INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,price_snapshot,status,hold_yuan,created_at)
    VALUES($1,$2,$3,$4,$5,'pending',$6,clock_timestamp()+$7::interval) RETURNING id`,[f.account,f.key.key_id,f.owner,model,snapshot,hold,created]))[0].id;
  }
- await t.test('099 backfills exact principal idempotently without rewriting booked cash',async()=>{
+ await t.test('100 backfills exact principal idempotently without rewriting booked cash',async()=>{
   const f=await fixture(),shared=await pack(f,{face:100,cash:50,remaining:'99.4',paid:0,booked:0}),model=await pack(f,{face:100,cash:50,remaining:'98.2',paid:0,booked:1,model:'a'});
   await query('ALTER TABLE credit_packs ALTER COLUMN consumed_paid_fen DROP NOT NULL');
   await query('UPDATE credit_packs SET consumed_paid_fen=NULL WHERE id=ANY($1::uuid[])',[[shared,model]]);
-  const migration=await readFile(new URL('../migrations/099_credit_pack_reservations.sql',import.meta.url),'utf8');
+  const migration=await readFile(new URL('../migrations/100_credit_pack_reservations.sql',import.meta.url),'utf8');
   await query(migration);
   assert.equal((await balance(shared)).consumed_paid_fen,'0.6000000000');
   assert.equal((await balance(model)).consumed_paid_fen,'0.9000000000');
@@ -62,7 +62,7 @@ test('durable per-pack expiry protection on PostgreSQL',{skip:!url},async t=>{
   await query('ALTER TABLE credit_packs ALTER COLUMN consumed_paid_fen DROP NOT NULL');
   await query('UPDATE credit_packs SET removed_face_fen=50,consumed_paid_fen=NULL WHERE id=$1',[p]);
   await query('UPDATE billing_accounts SET total_spent_fen=70 WHERE id=$1',[f.account]);
-  await query(await readFile(new URL('../migrations/099_credit_pack_reservations.sql',import.meta.url),'utf8'));
+  await query(await readFile(new URL('../migrations/100_credit_pack_reservations.sql',import.meta.url),'utf8'));
   assert.equal((await balance(p)).consumed_paid_fen,'70.0000000000');assert.equal((await balance(p)).consumed_cash_fen,'70');
   const id=await reserve(f,'0.3','a');await settle(id,'0.3');
   const exhausted=await balance(p);

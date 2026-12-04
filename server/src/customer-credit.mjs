@@ -92,7 +92,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   const held=allocation.held_fen;
   const personal=!a.organization_id;
   const configured=cfg.customerPaid?.models?.length?customerCatalogModelIds(cfg,personal):undefined;
-  res.json({enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models:customerUsagePrices(routes,cfg,{personal}),configured_model_ids:configured,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls});
+  res.json({enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models:customerUsagePrices(routes,cfg,{personal}),configured_model_ids:configured,key_limit:MAX_PAID_KEYS,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls});
  });
  app.post('/api/customer-credit/keys',requireCustomer,async(req,res)=>{
   if(!paidEnabled(cfg))throw new HttpError(503,'客户付费调用尚未开放');

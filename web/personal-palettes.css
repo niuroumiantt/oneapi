@@ -153,13 +153,13 @@ html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="person
 html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] .account-popover :is(a,button):hover {
   background: var(--personal-hover);
 }
-html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] :is(.vip-inbox,.vip-inbox-state,.vip-inbox-items time,.ph-link,.ph-spent,.mm-status,.mm-price,.mm-foot,.site-footer a,.pc-route-state p,.ak-usage-label small) {
+html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] :is(.vip-inbox,.vip-inbox-state,.vip-inbox-items time,.ph-link,.ph-spent,.mm-status,.mm-price,.mm-foot,.site-footer a,.pc-route-state p) {
   color: var(--personal-muted);
 }
 html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] :is(.mm-status i,.live-dot i) {
   background: var(--personal-accent);
 }
-html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] :is(.pu-table th,.mc-config-field,.mc-secret input,.api-balance-line,.api-next) {
+html[data-site-theme="ink-green"] .personal-console[data-workspace-scope="personal"] :is(.pu-table th,.mc-config-field,.mc-secret input,.api-next) {
   background: var(--personal-surface);
   color: var(--personal-ink);
 }

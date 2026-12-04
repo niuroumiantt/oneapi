@@ -56,8 +56,9 @@ export function personalUsageRoutes(app,pool,requireCustomer){
  });
 }
 
-export async function readPersonalCalls(pool,owner,{period='month',page='0',size='3'}={},{allocated=false}={}){
+export async function readPersonalCalls(pool,owner,{period='month',page='0',size='3',key_id=null}={},{allocated=false}={}){
  if(!['month','week','all'].includes(period)||!/^\d{1,6}$/.test(String(page))||!['2','3','20','50','100'].includes(String(size)))throw new HttpError(400,'调用明细的时间范围或分页无效');
+ if(key_id!==null&&(typeof key_id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key_id)))throw new HttpError(400,'请选择有效的 Key');
  const offset=Number(page)*Number(size),limit=Number(size);
  const result=await pool.query(`WITH bounds AS (
   SELECT CASE $2::text WHEN 'month' THEN date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
@@ -77,7 +78,8 @@ export async function readPersonalCalls(pool,owner,{period='month',page='0',size
    ${FUNDING_LABEL_JOINS}
    WHERE cc.call_id=c.id) funding ON true`}
  WHERE ${allocated?'c.owner_id':'a.owner_id'}=$1 AND k.purpose='api' AND c.created_at>=bounds.start_at
- ORDER BY c.created_at DESC,c.id DESC LIMIT $3 OFFSET $4`,[owner,period,limit+1,offset]);
+ AND ($5::uuid IS NULL OR c.key_id=$5::uuid)
+ ORDER BY c.created_at DESC,c.id DESC LIMIT $3 OFFSET $4`,[owner,period,limit+1,offset,key_id]);
  return {period,page:Number(page),has_more:result.rows.length>limit,items:result.rows.slice(0,limit).map(row=>({...row,model_name:findOfficialModel(row.model_id)?.name||row.model_id}))};
 }
 

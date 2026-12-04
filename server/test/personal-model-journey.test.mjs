@@ -11,7 +11,7 @@ const wholeFen=value=>BigInt(String(value).split('.')[0]);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=catalog.slice(0,1)}={}){
  const context=vm.createContext({employeeApi:null,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
- return vm.runInContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',context);
+ return vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
 test('model market keeps unknown and unfeatured detail routes off the wrong model',()=>{
  const nodes={'market-detail':{},'model-grid':{}};
@@ -37,7 +37,7 @@ test('personal and embedded employee workspaces only link to public model profil
  for(const employeeApi of [null,{}]){
   const context=vm.createContext({window,employeeApi,catalog,esc,ico:()=>'',personalModelPages:{selected:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({}),personalModelBalance:()=>''});
   vm.runInContext(background,context);
-  const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
+  const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
   assert.match(html,/<a href="#market\/glm-5\.3"/);
   assert.match(html,/<td>GLM-5\.3-FlashX<\/td>/);
   assert.doesNotMatch(html,/#market\/glm-5\.3-flashx/);
@@ -46,13 +46,16 @@ test('personal and embedded employee workspaces only link to public model profil
  assert.match(entry,/model-background\.js[\s\S]*identity\.js/);
 });
 
-test('available model action is short and capability tags never wrap',()=>{
+test('direct Key action is offered in the candidate library and capability tags never wrap',()=>{
  const window={innerWidth:1500,innerHeight:900};
  const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:()=>'',personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
  vm.runInContext(readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8'),context);
- const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
- assert.match(html,/一键生成<\/button>/);
- assert.doesNotMatch(html,/一键生成 Key/);
+ const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
+ assert.match(html,/生成单模型 Key<\/button>/);
+ assert.doesNotMatch(html,/一键生成/);
+ const selected=vm.runInContext('personalModelCollection(catalog,true)',context);
+ assert.doesNotMatch(selected,/personal-model-use/);
+ assert.match(selected,/personal-model-remove/);
  assert.match(html,/<div class="mm-tags"><span>图文<\/span><span>编程<\/span><\/div>/);
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
  assert.match(css,/\.mm-tags\{display:flex;flex-wrap:nowrap;gap:6px\}/);
@@ -60,13 +63,13 @@ test('available model action is short and capability tags never wrap',()=>{
  assert.doesNotMatch(css,/\.mm-available th:nth-child\(2\) \{ width:56px; \}/);
  assert.match(css,/\.mm-available td:first-child a \{[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
  assert.doesNotMatch(css,/\.mm-available td:first-child a \{ overflow-wrap:anywhere; \}/);
- assert.match(css,/\.mm-available th:last-child \{ width:176px; \}/);
+ assert.match(css,/\.mm-available th:last-child \{ width:200px; \}/);
 });
 
 test('empty selected models show a right-to-left pick guide',()=>{
  const window={innerWidth:1500,innerHeight:900};
  const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:n=>`<i data-icon="${n}"></i>`,personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
- const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection([],true)',context);
+ const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection([],true)',context);
  assert.match(html,/mm-empty-guide/);
  assert.match(html,/mm-empty-arrows/);
  assert.match(html,/加入模型库/);
@@ -76,6 +79,17 @@ test('empty selected models show a right-to-left pick guide',()=>{
  assert.match(css,/mm-flow-dash/);
  assert.match(css,/mm-add-nudge/);
  assert.match(css,/mm-flow-bridge/);
+});
+
+test('historical model balances render decimal principal and tiny gifts without integer conversion errors',()=>{
+ const model={model_id:'deepseek-flash',name:'DeepSeek Flash',paid_fen:'911.1452360000',gift_fen:'0.0000000001',gift_code_fen:'0.0000000001'};
+ let detail;
+ const ctx=vm.createContext({personalBilling:{credit_scopes:[model],model_balances:[model]},esc,btn:()=>'',billingPager:()=>'',personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,dialog:(_title,html)=>detail=html});
+ vm.runInContext(section(' function personalScopeRows(',' function personalModelBalance('),ctx);
+ const html=vm.runInContext('personalScopedBalance(personalBilling)',ctx);
+ assert.match(html,/历史专属余额/);assert.match(html,/¥9.11/);assert.match(html,/赠送/);
+ vm.runInContext(section(' function modelPackBalances(',' async function modelPackOrders(')+'modelPackBalances()',ctx);
+ assert.match(detail,/剩余额度<\/dt><dd>¥9.11/);assert.doesNotMatch(detail,/NaN|Infinity/);
 });
 
 test('public market displays an observed peak price or labels the catalog fallback',async()=>{
@@ -116,9 +130,9 @@ const key={id:'test',label:'<script>',model_ids:['deepseek-flash'],limit_yuan:'1
 test('key manager keeps creation in model setup and retains revoked key records',()=>{
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'revoked',label:'hidden-key',revoked_at:'today'}]});
  assert.match(html,/创建通用 Key/);assert.match(html,/href="#personal\/connect\/all"/);assert.match(html,/href="#personal\/models"/);
- assert.match(html,/&lt;script&gt;/);assert.match(html,/hidden-key/);assert.match(html,/已停用 · 记录保留/);assert.doesNotMatch(html,/data-live="paid-create"|api-connection/);
- assert.match(html,/1 \/ 10 把有效 Key/);
- assert.match(html,/>对应模型<\/th>/);assert.match(html,/aria-valuetext="已用 ¥2.00 \/ 上限 ¥10.00"/);assert.match(html,/aria-valuenow="20.00"/);
+ assert.match(html,/&lt;script&gt;/);assert.match(html,/hidden-key/);assert.match(html,/data-tone="stopped">已停用/);assert.doesNotMatch(html,/data-live="paid-create"|api-connection/);
+ assert.match(html,/有效 Key<\/span><b>1 \/ 10/);
+ assert.match(html,/>可调用模型<\/th>/);assert.match(html,/aria-valuetext="已用 ¥2.00 \/ 上限 ¥10.00"/);assert.match(html,/aria-valuenow="20.00"/);
 });
 test('dedicated creation posts exactly one model even when other models are available',async()=>{
  const calls=[],context=vm.createContext({employeeApi:null,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:catalog,keys:[key],list_credit_fen:'10000',unallocated_fen:'9000'};}});
@@ -223,8 +237,8 @@ test('universal selection starts with open models and remains scoped to each acc
 test('key manager renders decimal-fen production balances without a BigInt exception',()=>{
  const context=vm.createContext({employeeApi:null,paidCredit:{models:catalog,keys:[key],list_credit_fen:'0.0000000000',unallocated_fen:'0'},ico:()=>'',esc});
  vm.runInContext(section(' const wholeFen=', ' const employeeCatalog='),context);
- vm.runInContext(section(' function personalApiContent(){',' function paidKeyPanel(){'),context);
- assert.match(vm.runInContext('personalApiContent()',context),/额度合计 <b>¥0.00<\/b>/);
+ vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){'),context);
+ assert.match(vm.runInContext('personalApiContent()',context),/账户可用额度<\/span><b>¥0.00<\/b>/);
  for(const [value,want] of [['10000.0000000000','¥100.00'],['9999.9999999999','¥99.99'],['900719925474099312.1234567890','¥9007199254740993.12'],['-123.456','-¥1.23']]){
   assert.equal(vm.runInContext(`personalMoney(${JSON.stringify(value)})`,context),want);
  }
@@ -242,17 +256,22 @@ test('model key creation accepts decimal-fen balances and still blocks zero cred
 test('selected collection scopes a new shared key to only chosen open models',async()=>{
  const open=[catalog[0],catalog[3],catalog[4]],calls=[],me={user:{id:'selected-owner'}};
  let chosen=[open[0].id,open[2].id,catalog[2].id];
+ const saved=new Map(),sessionStorage={getItem:key=>saved.get(key)||null,setItem:(key,value)=>saved.set(key,value)};
  const credit={enabled:true,models:open,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
- const context=vm.createContext({me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
+ const context=vm.createContext({employeeApi:null,sessionStorage,me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
  vm.runInContext(section(' const personalUnifiedSelections=new Map();',' function personalConnectModelId()')+section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  assert.equal(vm.runInContext('prepareSelectedModelKey()',context),true);
  await vm.runInContext("createPersonalModelKey('all','selected','10',personalUnifiedSelectedModels().map(m=>m.id))",context);
  assert.deepEqual(Array.from(calls[0].models),[open[0].id,open[2].id]);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedRestorableModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
+ vm.runInContext(`personalUnifiedSelections.set('selected-owner:all',['${open[0].id}']);saveLibraryKeySelection('selected-owner:all');personalUnifiedSelections.clear();personalLibraryKeyScopes.clear();`,context);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id]);
+ assert.deepEqual(Array.from(vm.runInContext('personalUnifiedRestorableModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
  chosen=[catalog[2].id];assert.equal(vm.runInContext('prepareSelectedModelKey()',context),false);
  chosen=[];assert.equal(vm.runInContext('prepareSelectedModelKey()',context),false);
  chosen=[open[1].id];me.user.id='other-owner';assert.equal(vm.runInContext('prepareSelectedModelKey()',context),true);
  assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[1].id]);
- me.user.id='selected-owner';assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id,open[2].id]);
+ me.user.id='selected-owner';assert.deepEqual(Array.from(vm.runInContext('personalUnifiedSelectedModels().map(m=>m.id)',context)),[open[0].id]);
 });
 
 
@@ -268,16 +287,28 @@ test('decimal unallocated credit permits issuing a reviewed key without rounding
  await assert.rejects(vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.01')",context));assert.equal(posts,1);
 });
 
-test('key manager folds stopped keys into a collapsed details and offers rename',()=>{
+test('key manager shows a single account balance and keeps stopped keys in their own fold',()=>{
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'k2',label:'Stopped',revoked_at:'today',used_yuan:'2.00'}]});
- assert.match(html,/data-live="paid-rename"/);assert.match(html,/1 \/ 10 把有效 Key/);
- assert.match(html,/api-stopped/);assert.match(html,/已停用的 Key/);
- assert.match(html,/ak-meter/);
- // stopped key lives inside a <details> that is collapsed by default (no open attribute)
+ assert.match(html,/管理 Key/);
+ assert.match(html,/有效 Key<\/span><b>1 \/ 10/);
+ assert.equal((html.match(/账户可用额度/g)||[]).length,1);
+ assert.match(html,/按 Key 名称或尾号搜索/);
+ assert.match(html,/data-live="key-detail"/);
  assert.match(html,/<details class="api-stopped">[\s\S]*id="key-k2"[\s\S]*<\/details>/);
  assert.doesNotMatch(html,/<details class="api-stopped" open/);
- // active key stays in the main table, outside the fold
  assert.match(html,/<tbody><tr[^>]*id="key-test"[\s\S]*?<\/tbody>/);
+});
+test('Key details and limit editor use the same budget as the list',()=>{
+ const selected={...key,used_yuan:'0.86',limit_yuan:'9.96'},paidCredit={list_credit_fen:'0',unallocated_fen:'0',keys:[selected]};
+ let dialog='';
+ const ctx=vm.createContext({employeeApi:null,paidCredit,esc,ico:()=>'',showDialog:value=>dialog=value,document:{getElementById:()=>null},form:(title,body)=>{dialog=body;},b:{dataset:{id:selected.id},closest:()=>true},action:'paid-limit'});
+ vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalKeyDetail(paidCredit.keys[0])',ctx);
+ assert.match(dialog,/¥0.86<\/b> \/ ¥9.96/);
+ assert.match(dialog,/含未结算调用的预占/);
+ assert.match(dialog,/data-live="key-usage"/);
+ vm.runInContext("(()=>{"+section("   else if(action==='paid-limit'){","   else if(action==='paid-rename')").replace('else if','if')+"})()",ctx);
+ assert.match(dialog,/当前上限 ¥9.96，已用 ¥0.86/);
+ assert.match(dialog,/最多可减少 <b>¥9.10/);
 });
 test('usage by key renders each key name as a link back to key management',()=>{
  // No `org` in the context on purpose: personalUsageContent() must not reference it.

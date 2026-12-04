@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- window.showDialog=content=>{document.querySelector('#dialog-content').innerHTML=content;document.querySelector('#config-dialog').showModal();};
+ window.showDialog=content=>{document.querySelector('#dialog-content').innerHTML=content;const dialog=document.querySelector('#config-dialog');if(!dialog.open)dialog.showModal();};
  let timer;
  window.showToast=message=>{const toast=document.querySelector('#toast');toast.textContent=message;toast.classList.add('visible');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('visible'),3500);};
  document.querySelector('#config-dialog').addEventListener('close',()=>document.querySelector('#dialog-content').replaceChildren());

@@ -11,7 +11,7 @@ import {migrate} from '../src/migrate.mjs';
 import {businessConsoleRoutes,customerBusinessRoutes,requireFinance} from '../src/business-console.mjs';
 import {cwRoutes} from '../src/cw-partners.mjs';
 import {billingRoutes} from '../src/billing.mjs';
-import {paymentRoutes,staffPaymentRoutes,creditPaidOrder,finishRefund} from '../src/payments.mjs';
+import {paymentRoutes,staffPaymentRoutes,creditPaidOrder,finishRefund,refundRecovery} from '../src/payments.mjs';
 import {refundQuote,settlePaidCall,expirePackGifts} from '../src/pack-ledger.mjs';
 import {vipActivationProgress} from '../src/vip-recharges.mjs';
 const url=process.env.TEST_REFUND_POLICY_DATABASE_URL,skip=!url;
@@ -369,4 +369,44 @@ test('shared recharge uses the model rate and consumes paid balance across order
  firstQuote=await refundQuote(pool,first.pack.id);
  assert.equal(firstQuote.bonus_fen,'1800');
  assert.deepEqual(await wallet(),{list_credit_fen:'1800.0000000000',cash_balance_fen:'0',total_spent_fen:'13000'});
+});
+
+
+test('discounted in-flight calls reserve shared credit in wallet units',{skip},async()=>{
+ const buyer=await person();
+ await paid(buyer,1000);
+ const key=(await pool.query(`INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan)
+  VALUES($1,$2,'day1', $3,'fixture',ARRAY['deepseek-flash'],100) RETURNING id`,[buyer.account.id,buyer.user,randomUUID()])).rows[0].id;
+ const backend=paidBackend(pool,{customerPaid:{usagePrices:{'deepseek-flash':5000}}});
+ const reserve=()=>backend.reserve({key:{account_id:buyer.account.id,key_id:key,owner_id:buyer.user,limit_yuan:'100'},
+  model:{id:'deepseek-flash',rates:{},multiplier:1},route:{credentialId:null},hold:'10',origin:{client:'fixture'}});
+ const ids=await Promise.all([reserve(),reserve()]);
+ await assert.rejects(reserve(),e=>e.status===402);
+ for(const id of ids)await settlePaidCall(pool,id,'10',{},'fixture',null,1);
+ const {list_credit_fen:balance}=(await pool.query('SELECT list_credit_fen FROM billing_accounts WHERE id=$1',[buyer.account.id])).rows[0];
+ assert.equal(Number(balance),0);
+});
+
+test('recovery resumes a persisted refund by merchant reference and posts success once',{skip},async()=>{
+ const buyer=await person();
+ const {pack,order}=await paid(buyer);
+ refundMode='PROCESSING';
+ let pending;
+ try{pending=await selfRefund(buyer,pack,10000);}finally{refundMode='SUCCESS';}
+ assert.equal(pending.data.status,'pending');
+ const refundId=pending.data.refund_id;
+ await pool.query("UPDATE payment_refunds SET next_attempt_at=now() WHERE id=$1",[refundId]);
+ const ref=(await pool.query('SELECT out_request_no FROM payment_refunds WHERE id=$1',[refundId])).rows[0].out_request_no;
+ let queries=0;
+ const recover=refundRecovery(cfg,pool,{wechat:{
+  queryRefund:async outRefundNo=>{
+   if(outRefundNo!==ref)return {status:200,data:{out_refund_no:outRefundNo,status:'PROCESSING'}};
+   queries++;
+   return {status:200,data:{out_refund_no:ref,out_trade_no:order.out_trade_no,status:'SUCCESS'}};
+  },
+  refund:async()=>assert.fail('the channel already knows the reference')
+ }});
+ await Promise.all([recover(),recover()]);
+ assert.equal(queries,1);
+ assert.equal((await pool.query('SELECT status FROM payment_refunds WHERE id=$1',[refundId])).rows[0].status,'succeeded');
 });

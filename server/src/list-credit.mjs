@@ -1,5 +1,5 @@
 // Official list-price credit packs: metering uses face value; cash is paid at purchase.
-// See docs/handoff/list-credit-billing.md.
+// Current policy: docs/day1/business-rules.md.
 
 /** Customer-facing policy copy: refunds and invoices are two sides of the same paid cash. */
 export const REFUND_POLICY_ZH =

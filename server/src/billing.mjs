@@ -28,6 +28,7 @@ export async function readCreditScopes(pool,accountId){
  const credit=creditBalanceSQL();
  return (await pool.query(`SELECT model_id,
    sum(${credit.paid})::text paid_fen,
+   sum(${credit.paid})::text paid_credit_fen,
    sum(${credit.gift})::text gift_fen,
    sum(${credit.remaining})::text list_credit_exact_fen,
    sum(CASE WHEN o.discount_snapshot->>'gift_code'='true' THEN ${credit.gift} ELSE 0 END)::text gift_code_fen,

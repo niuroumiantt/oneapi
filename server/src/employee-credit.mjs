@@ -550,11 +550,11 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   if(!route)throw new HttpError(503,'这个模型暂时不可用','model_unavailable');
   const model=Object.freeze({...route.model,rates:Object.freeze({...route.model.rates}),multiplier:effectiveMultiplier(route.model,new Date(),cfg.employeeCredit?.holidays)});
   // Company/org gates (C6/C10) then person seat TPM (items 5–6). Slots free when the response closes.
-  const estimate=estimateTokens(input);
+  const estimate=estimateTokens(input),admittedTokens=estimate+output;
   const limits=await gatewayLimits(pool,key.organization_id);
   if(abort.signal.aborted)return;
-  try{slot=gate.admit(key.organization_id,estimate,limits);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
-  try{seatSlot=seat.admit(key.owner_id,estimate,SEAT_TPM);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  try{slot=gate.admit(key.organization_id??key.account_id,admittedTokens,limits);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  try{seatSlot=seat.admit(key.owner_id,admittedTokens,SEAT_TPM);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
   const {multiplier}=model,hold=holdYuan(model.rates,{input,output},multiplier);
   const summary=!backend&&key.purpose!=='compare'&&await summariesOn(pool,cfg)?callSummary(req.body.messages):null;
   if(abort.signal.aborted)return;
