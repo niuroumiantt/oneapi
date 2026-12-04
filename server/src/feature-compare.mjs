@@ -5,9 +5,10 @@ import {costSafeFetch} from './output-guard.mjs';
 import { randomUUID } from 'node:crypto';
 import { HttpError, audit, id, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { FEATURES, syntheticBody, featuresOf, judge } from './acceptance.mjs';
+import { syntheticBody, judge } from './acceptance.mjs';
+import { FEATURES, featuresOf } from './request-profiles.mjs';
 import { employeeRequest, employeeRoutes, upstreamSecret } from './employee-credit.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 import { routeFetch } from './output-guard.mjs';
 import { findOfficialModel } from './official-models.mjs';
 

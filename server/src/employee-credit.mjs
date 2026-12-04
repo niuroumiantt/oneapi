@@ -1,5 +1,5 @@
 import {movePool,reclaimSettledCredit} from './company-credit.mjs';
-import { recordProfile } from './acceptance.mjs';
+import { recordProfile } from './request-profiles.mjs';
 import express from 'express';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { HttpError,hash,id,text,token,transaction,audit,vault } from './core.mjs';
 import { isManager } from './organizations.mjs';
 import { OFFICIAL_MODELS,findOfficialModel,priceMultiplier,capabilityTags,publicCapabilities,defaultOutputTokens } from './official-models.mjs';
-import { listedIds } from './model-catalog.mjs';
+import { listedIds } from './model-listing.mjs';
 import { routeFetch } from './output-guard.mjs';
 import { createGate,createSeatGate,gatewayLimits,estimateTokens,SEAT_CONCURRENT,SEAT_TPM } from './gateway-limits.mjs';
 import { OFFICIAL_VENDORS,STANDBY_VENDORS } from './eval-keys.mjs';
@@ -159,14 +159,8 @@ async function deepseekKey(cfg){
 
 /** Official models that currently have a working upstream route. */
 export async function employeeRoutes(db,cfg,{includePaused=false}={}){
- // Credit multiplier (our price coefficient) is operational data in model_catalog:
- // effective charge = official token price x peak multiplier x credit multiplier.
- // Fall back to the code default when the column/table is not yet present.
- let creditMultipliers=new Map();
- try{
-  const cm=(await db.query('SELECT id,credit_multiplier FROM model_catalog')).rows;
-  creditMultipliers=new Map(cm.map(r=>[r.id,Number(r.credit_multiplier)]));
- }catch{}
+ const cm=(await db.query('SELECT id,credit_multiplier FROM model_catalog')).rows;
+ const creditMultipliers=new Map(cm.map(r=>[r.id,Number(r.credit_multiplier)]));
  const wanted=OFFICIAL_MODELS.filter(m=>m.upstream==='kerapi').map(m=>m.upstreamModel);
  const rows=(await db.query(`SELECT e.model_id,e.base_url,e.credential_id,c.credential_ciphertext,c.credential_fingerprint,c.priority
   FROM supplier_lab_endpoints e JOIN supplier_lab_credentials c ON c.id=e.credential_id JOIN supplier_lab_suppliers s ON s.id=e.supplier_id
@@ -461,6 +455,17 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
   });
   res.json({key:result});
  };
+ app.post('/api/employee-credit/keys/:key/label',requireCustomer,async(req,res)=>{
+  const {organization_id:org}=await requireMember(req),keyId=id(req.params.key),label=text(req.body?.label,'Key 名称',50);
+  const key=await transaction(pool,async db=>{
+   const updated=(await db.query(`UPDATE employee_api_keys SET label=$3
+    WHERE id=$1 AND owner_id=$2 AND purpose='api' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+    RETURNING id,label,limit_yuan`,[keyId,req.customer.id,label])).rows[0];
+   if(!updated)throw new HttpError(404,'有效 Key 不存在');
+   await audit(db,req.actor,'employee_credit.key_renamed',org,keyId,{label});return updated;
+  });
+  res.json({key});
+ });
  app.post('/api/employee-credit/keys/:key/manage',requireCustomer,manageKey(false));
  app.post('/api/employee-credit/team/keys/:key/manage',requireCustomer,manageKey(true));
  app.post('/api/employee-credit/keys/:key/revoke',requireCustomer,async(req,res)=>{
@@ -524,27 +529,36 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
    .map(r=>({id:r.model.id,object:'model',owned_by:'semifly',name:r.model.name,tags:capabilityTags(r.model),capabilities:publicCapabilities(r.model,MAX_OUTPUT)}))});
  });
  app.post('/v1/chat/completions',(req,res,next)=>isEmployee(req)?parser(req,res,next):next('route'),async(req,res)=>{
+  const abort=new AbortController();
+  let slot,seatSlot,totalTimer,idleTimer,response,upstreamStarted=false;
+  const freeSlots=()=>{const action=upstreamStarted?'release':'cancel';seatSlot?.[action]();slot?.[action]();};
+  const disconnected=()=>{if(!res.writableEnded)abort.abort();freeSlots();};
+  res.once('close',disconnected);
+  try{
+  if(res.destroyed)return;
   const key=await authenticate(req);
   await limit(key,res);
   const origin=callClient(name=>req.get(name));
   let shaped;try{shaped=employeeRequest(req.body);}catch(e){if(e instanceof HttpError&&e.status===400){const rejected=recordProfile(pool,origin,req.body,e.message);!backend&&key.purpose!=='compare'&&captureHook?.(key.key_id,rejected,origin,e.message);}throw e;}
-  const {model,payload,stream,input,output}=shaped,signature=recordProfile(pool,origin,req.body);
+  const {model:requestedModel,payload,stream,input,output}=shaped,signature=recordProfile(pool,origin,req.body);
+  const modelId=requestedModel.id;
   !backend&&key.purpose!=='compare'&&captureHook?.(key.key_id,signature,origin,null);
-  if(key.model_ids&&!key.model_ids.includes(model.id))throw new HttpError(403,`这把 Key 只能调用：${key.model_ids.join('、')}`,'model_not_allowed');
+  if(key.model_ids&&!key.model_ids.includes(modelId))throw new HttpError(403,`这把 Key 只能调用：${key.model_ids.join('、')}`,'model_not_allowed');
   const listed=await listedIds(pool);
-  if(listed&&!listed.has(model.id))throw new HttpError(503,'这个模型暂未开放','model_unavailable');
-  const route=(await (backend?backend.routes():employeeRoutes(pool,cfg))).find(r=>r.model.id===model.id);
+  if(listed&&!listed.has(modelId))throw new HttpError(503,'这个模型暂未开放','model_unavailable');
+  const route=(await (backend?backend.routes():employeeRoutes(pool,cfg))).find(r=>r.model.id===modelId);
   if(!route)throw new HttpError(503,'这个模型暂时不可用','model_unavailable');
+  const model=Object.freeze({...route.model,rates:Object.freeze({...route.model.rates}),multiplier:effectiveMultiplier(route.model,new Date(),cfg.employeeCredit?.holidays)});
   // Company/org gates (C6/C10) then person seat TPM (items 5–6). Slots free when the response closes.
   const estimate=estimateTokens(input);
-  let slot,seatSlot;
-  try{slot=gate.admit(key.organization_id,estimate,await gatewayLimits(pool,key.organization_id));}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
-  try{seatSlot=seat.admit(key.owner_id,estimate,SEAT_TPM);}catch(e){slot.cancel();if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
-  const freeSlots=()=>{seatSlot?.release();slot.release();};
-  res.once('close',freeSlots);if(res.destroyed)freeSlots();
-  const multiplier=effectiveMultiplier(model,new Date(),cfg.employeeCredit?.holidays),hold=holdYuan(model.rates,{input,output},multiplier);
+  const limits=await gatewayLimits(pool,key.organization_id);
+  if(abort.signal.aborted)return;
+  try{slot=gate.admit(key.organization_id,estimate,limits);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  try{seatSlot=seat.admit(key.owner_id,estimate,SEAT_TPM);}catch(e){if(e.retryAfter)res.set('Retry-After',String(e.retryAfter));throw e;}
+  const {multiplier}=model,hold=holdYuan(model.rates,{input,output},multiplier);
   const summary=!backend&&key.purpose!=='compare'&&await summariesOn(pool,cfg)?callSummary(req.body.messages):null;
-  const callId=await (backend?backend.reserve({key,model:{...model,multiplier},route,hold,origin}):transaction(pool,async db=>{
+  if(abort.signal.aborted)return;
+  const callId=await (backend?backend.reserve({key,model,route,hold,origin}):transaction(pool,async db=>{
    // The row lock serialises reservations so concurrent calls cannot overspend.
    await db.query('SELECT user_id FROM employee_credit_accounts WHERE user_id=$1 FOR UPDATE',[key.owner_id]);
    if(!await activeMember(db,cfg,key.owner_id))throw new HttpError(403,'当前账号不是公司员工');
@@ -562,28 +576,29 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
    // estimated_input_tokens: used for channel fee when KerAPI's log says it charged nothing (H6 / #15).
    return (await db.query(`INSERT INTO ${calls}(key_id,owner_id,model_id,credential_id,upstream,price_snapshot,status,hold_yuan,estimated_input_tokens,client,client_detail,summary,profile_signature,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[key.key_id,key.owner_id,model.id,route.credentialId,model.upstream,{...model.rates,multiplier,credit_multiplier:model.creditMultiplier??1},hold,estimate,origin.client,origin.detail,summary,signature,GATEWAY_INSTANCE])).rows[0].id;
   // Refused here (balance, key cap, this person's own limit): the call never reaches KerAPI, so it uses no tokens.
-  })).catch(e=>{seatSlot.cancel();slot.cancel();throw e;});
+  }));
   const call={id:callId,ownerId:key.owner_id,rates:model.rates,multiplier,slot,seatSlot};
-  const started=performance.now(),abort=new AbortController();
+  const started=performance.now();
+  if(abort.signal.aborted){await fail(callId,'CLIENT_CLOSED',started);return;}
   const totalMs=cfg.employeeCredit?.timeouts?.total??UPSTREAM_TIMEOUT_MS,idleMs=cfg.employeeCredit?.timeouts?.idle??UPSTREAM_IDLE_MS;
   // cut: which of our own limits ended the upstream request ('idle' or 'total'); null while neither has.
-  const limitHit=new AbortController();let cut=null,idleTimer=null;
+  const limitHit=new AbortController(),signal=AbortSignal.any([abort.signal,limitHit.signal]);let cut=null;
   const stop=kind=>{cut??=kind;limitHit.abort(Object.assign(new Error('upstream '+kind+' timeout'),{name:'TimeoutError'}));};
-  const totalTimer=setTimeout(()=>stop('total'),totalMs);
+  totalTimer=setTimeout(()=>stop('total'),totalMs);
   // Called whenever the upstream shows life. Streams only: a non-streamed reply is silent until it is complete.
   const touch=()=>{if(!stream)return;clearTimeout(idleTimer);idleTimer=setTimeout(()=>stop('idle'),idleMs);};
   const timeoutText=()=>cut==='idle'?`上游连续 ${Math.round(idleMs/1000)} 秒没有输出，已中断`:`这次请求超过了 ${Math.round(totalMs/60000)} 分钟的时长上限，已中断`;
-  // 'finish' also fires 'close'; only a close before the response ended is a disconnect.
-  res.on('close',()=>{clearTimeout(totalTimer);clearTimeout(idleTimer);if(!res.writableEnded)abort.abort();});
   touch();
-  let response,upstreamKey,used=route;
+  let upstreamKey,used=route;
   const candidates=[route,...(route.fallbacks||[])];
   for(let i=0;i<candidates.length;i++){
   const candidate=candidates[i],last=i===candidates.length-1;
   try{
+   signal.throwIfAborted();
    upstreamKey=await upstreamSecret(candidate,cfg);
+   signal.throwIfAborted();
    const upstreamModel=candidate.upstreamModel||candidate.model.upstreamModel;
-   response=await routeFetch(pool,upstreamFetch,upstreamModel,`${candidate.baseUrl}/chat/completions`,{method:'POST',headers:{Authorization:'Bearer '+upstreamKey,'Content-Type':'application/json'},body:JSON.stringify({...payload,model:upstreamModel}),redirect:'error',signal:AbortSignal.any([abort.signal,limitHit.signal])});
+   response=await routeFetch(pool,(...args)=>{signal.throwIfAborted();upstreamStarted=true;return upstreamFetch(...args);},upstreamModel,`${candidate.baseUrl}/chat/completions`,{method:'POST',headers:{Authorization:'Bearer '+upstreamKey,'Content-Type':'application/json'},body:JSON.stringify({...payload,model:upstreamModel}),redirect:'error',signal});
   }catch(error){
    if(!last&&!cut&&error.name!=='TimeoutError'&&!abort.signal.aborted){console.warn(JSON.stringify({event:'upstream_failover',call:callId,from:candidate.credentialId,reason:error.name}));continue;}
    const timedOut=Boolean(cut)||error.name==='TimeoutError',clientGone=!timedOut&&abort.signal.aborted;
@@ -613,7 +628,9 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   }
   res.set('X-Semifly-Call-Id',callId);
   // Kept while the answer is still coming: if this process stops midway, the call settles from KerAPI's log (D6).
-  if(requestId)pool.query(`UPDATE ${calls} SET upstream_request_id=$2 WHERE id=$1 AND status='pending'`,[callId,requestId]).catch(()=>{});
+  if(requestId)await pool.query(`UPDATE ${calls} SET upstream_request_id=$2 WHERE id=$1 AND status='pending'`,[callId,requestId]).catch(()=>{
+   console.error(JSON.stringify({event:'call_request_id_save_failed',call:callId}));
+  });
   if(!stream){
    let result;
    try{result=await response.json();}
@@ -630,30 +647,47 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   }
   res.status(200).set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache','X-Accel-Buffering':'no'});res.flushHeaders();
   const decoder=new TextDecoder(),reader=response.body.getReader();let tail='',usage=null;
+  const cancelReader=()=>{reader.cancel().catch(()=>{});};
+  signal.addEventListener('abort',cancelReader,{once:true});
   const inspect=line=>{if(!line.startsWith('data:')||!line.includes('"usage"'))return;try{const seen=usageFrom(JSON.parse(line.slice(5)).usage);if(seen)usage=seen;}catch{}};
   try{
+   signal.throwIfAborted();
    while(true){
     touch();
     const {done,value}=await reader.read();
     if(done)break;
     const lines=(tail+decoder.decode(value,{stream:true})).split('\n');tail=lines.pop();if(tail.length>1048576)tail='';
     lines.forEach(inspect);
-    if(!res.write(value))await Promise.race([once(res,'drain'),once(res,'close')]);
+    signal.throwIfAborted();
+    if(!res.write(value))await once(res,'drain',{signal});
     if(res.destroyed)break;
    }
    inspect(tail);
   }catch{/* A dropped stream may still be billed, so it keeps the hold below. */}
   finally{
+   signal.removeEventListener('abort',cancelReader);
+   clearTimeout(totalTimer);clearTimeout(idleTimer);
    await reader.cancel().catch(()=>{});
-   await answered(call,requestId,usage,started);
-   // The caller hung up midway: it keeps what it received and the call settles from KerAPI's log (docs/14-gateway-settings.md D4).
-   if(!cut&&abort.signal.aborted)await pool.query(`UPDATE ${calls} SET error_code=$2 WHERE id=$1`,[call.id,'CLIENT_CLOSED']).catch(()=>{});
-   if(cut){
-    await pool.query(`UPDATE ${calls} SET error_code=$2 WHERE id=$1`,[call.id,cut==='idle'?'UPSTREAM_IDLE_TIMEOUT':'UPSTREAM_TIMEOUT']).catch(()=>{});
-    // Tell the client why the stream stops; OpenAI SDKs raise an error for a chunk that carries `error`. No [DONE] follows.
-    if(!res.destroyed)res.write(`data: ${JSON.stringify({error:{message:timeoutText(),type:'server_error',code:'upstream_timeout',request_id:req.requestId||null}})}\n\n`);
+   try{
+    await answered(call,requestId,usage,started);
+    if(!cut&&abort.signal.aborted)await pool.query(`UPDATE ${calls} SET error_code=$2 WHERE id=$1`,[call.id,'CLIENT_CLOSED']).catch(()=>{});
+    if(cut){
+     await pool.query(`UPDATE ${calls} SET error_code=$2 WHERE id=$1`,[call.id,cut==='idle'?'UPSTREAM_IDLE_TIMEOUT':'UPSTREAM_TIMEOUT']).catch(()=>{});
+     if(!res.destroyed)res.write(`data: ${JSON.stringify({error:{message:timeoutText(),type:'server_error',code:'upstream_timeout',request_id:req.requestId||null}})}\n\n`);
+    }
+   }finally{
+    if(!res.destroyed){
+     if(signal.aborted&&res.writableNeedDrain)res.destroy();
+     else res.end();
+    }
    }
-   res.end();
+  }
+  }finally{
+   clearTimeout(totalTimer);clearTimeout(idleTimer);
+   res.off('close',disconnected);
+   abort.abort();
+   freeSlots();
+   if(response?.body&&!response.body.locked)await response.body.cancel().catch(()=>{});
   }
  });
 }

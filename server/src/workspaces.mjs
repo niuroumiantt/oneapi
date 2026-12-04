@@ -1,8 +1,9 @@
-import { HttpError, id, text, transaction, audit, hash,hasBusiness } from './core.mjs';
+import { HttpError, id, transaction, audit, hash,hasBusiness } from './core.mjs';
+import { isBusinessOwner } from './staff-policy.mjs';
 import { supplierReadiness } from './supplier-readiness.mjs';
 
 export function requireTechnical(req) {
- if(req.staff?.status!=='active'||!(req.staff.role==='platform_admin'||req.staff.technical_access===true))throw new HttpError(403,'需要技术运维权限');
+ if(!isBusinessOwner(req.staff))throw new HttpError(403,'需要技术运维权限');
 }
 export function requireBusiness(req) {
  if(!hasBusiness(req.staff))throw new HttpError(403,'需要业务运营权限');
@@ -42,7 +43,7 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
  app.get('/api/staff/select-menu.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/select-menu.js',import.meta.url).pathname,{dotfiles:'allow'})});
  app.get('/api/staff/table-sort.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/table-sort.js',import.meta.url).pathname,{dotfiles:'allow'})});
  app.get('/api/staff/workspace/bridge.js',requireStaff,(req,res)=>{requireBusiness(req);res.type('js').sendFile(new URL('../private/workspace-bridge.js',import.meta.url).pathname,{dotfiles:'allow'})});
- app.get('/api/staff/workspace/plan',requireStaff,(req,res)=>{requireBusiness(req);res.redirect(302,'/api/staff/console#'+(req.staff.role==='platform_admin'||req.staff.technical_access?'technical/servers':'business/overview'))});
+ app.get('/api/staff/workspace/plan',requireStaff,(req,res)=>{requireBusiness(req);res.redirect(302,'/api/staff/console#'+(isBusinessOwner(req.staff)?'technical/servers':'business/overview'))});
  app.get('/api/staff/workspace/view',requireStaff,(req,res)=>{requireBusiness(req);res.sendFile(new URL('../private/workspace.html',import.meta.url).pathname,{dotfiles:'allow'})});
  app.get('/api/staff/workspace/console.js',requireStaff,(req,res)=>{requireBusiness(req);res.type('js').sendFile(new URL('../private/workspace.js',import.meta.url).pathname,{dotfiles:'allow'})});
  for(const [name,type] of [['js','js'],['css','css']]){
@@ -51,19 +52,10 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
    res.type(type).sendFile(new URL('../private/employee-sales.'+name,import.meta.url).pathname,{dotfiles:'allow'});
   });
  }
- app.get('/api/staff/workspace/access',requireStaff,(req,res)=>res.json({business:hasBusiness(req.staff),owner:req.staff.status==='active'&&req.staff.role==='platform_admin',technical:req.staff.status==='active'&&req.staff.role==='platform_admin',finance:req.staff.status==='active'&&req.staff.role==='platform_admin'}));
- app.put('/api/staff/members/:subject/technical-access',requireStaff,async(req,res)=>{
-  if(req.staff.role!=='platform_admin'||req.staff.status!=='active')throw new HttpError(403,'仅平台管理员可分配技术权限');
-  const subject=text(req.params.subject,'员工标识',120),enabled=req.body?.enabled;
-  if(typeof enabled!=='boolean')throw new HttpError(400,'请选择授权或撤销');
-  await transaction(pool,async db=>{
-   await db.query('SELECT pg_advisory_xact_lock(148921,2)');
-   if(!(await db.query("SELECT 1 FROM staff_members WHERE subject=$1 AND role='platform_admin' AND status='active'",[req.staff.subject])).rowCount)throw new HttpError(403,'权限已变化');
-   if(!(await db.query("SELECT 1 FROM staff_members WHERE subject=$1 AND status='active'",[subject])).rowCount)throw new HttpError(404,'员工须先获准登录');
-   if(enabled)await db.query('INSERT INTO staff_technical_access(subject,granted_by) VALUES($1,$2) ON CONFLICT(subject) DO NOTHING',[subject,req.staff.subject]);
-   else await db.query('DELETE FROM staff_technical_access WHERE subject=$1',[subject]);
-   await audit(db,req.actor,'staff.technical_access_changed',null,subject,{enabled});
-  });res.json({ok:true});
+ app.get('/api/staff/workspace/access',requireStaff,(req,res)=>res.json({business:hasBusiness(req.staff),owner:isBusinessOwner(req.staff),technical:isBusinessOwner(req.staff),finance:isBusinessOwner(req.staff)}));
+ app.put('/api/staff/members/:subject/technical-access',requireStaff,(req,res)=>{
+  requireTechnical(req);
+  throw new HttpError(410,'技术授权开关已停用；技术权限仅属于有效老板身份，历史授权不再生效');
  });
  app.get('/api/staff/workspace/overview',requireStaff,async(req,res)=>{
   requireBusiness(req);
@@ -77,7 +69,7 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
    pool.query('SELECT id,display_name,product_code FROM model_products ORDER BY created_at DESC LIMIT 200'),
    pool.query('SELECT l.*,p.display_name FROM model_listing_requests l JOIN model_products p ON p.id=l.product_id ORDER BY l.created_at DESC LIMIT 100')]);
   const readiness=[];for(const p of products.rows){try{const ev=await listingEvidence(pool,p.id);readiness.push({...p,ready:true,input_fen:ev.price.input_fen_per_million,output_fen:ev.price.output_fen_per_million})}catch(e){if(!(e instanceof HttpError))throw e;readiness.push({...p,ready:false,reason:e.message})}}
-  res.json({suppliers:suppliers.rows,reports:reports.rows,products:readiness,listings:listings.rows,can_manage:hasBusiness(req.staff),technical_access:req.staff.role==='platform_admin'||req.staff.technical_access===true});
+  res.json({suppliers:suppliers.rows,reports:reports.rows,products:readiness,listings:listings.rows,can_manage:hasBusiness(req.staff),technical_access:isBusinessOwner(req.staff)});
  });
  app.get('/api/staff/lab/handoffs',requireStaff,async(req,res)=>{requireTechnical(req);res.json((await pool.query(`SELECT v.id,v.lab_run_id,v.lab_endpoint_id,v.conclusion,v.usage_check,v.sample_count,v.created_at,o.model_name FROM supplier_validation_runs v JOIN supplier_offers o ON o.id=v.offer_id WHERE v.lab_run_id IS NOT NULL ORDER BY v.created_at DESC LIMIT 100`)).rows)});
  app.post('/api/staff/lab/runs/:id/handoff',requireStaff,async(req,res)=>{
@@ -117,7 +109,7 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
   });res.json({...row,customer_inference_enabled:false});
  });
  app.post('/api/staff/workspace/listings/:id/withdraw',requireStaff,async(req,res)=>{
-  if(req.staff.role==='platform_admin'||req.staff.technical_access===true)requireTechnical(req);else businessWrite(req);
+  if(isBusinessOwner(req.staff))requireTechnical(req);else businessWrite(req);
   const listing=id(req.params.id);await transaction(pool,async db=>{const r=await db.query("UPDATE model_listing_requests SET status='withdrawn' WHERE id=$1 AND status<>'withdrawn' RETURNING id",[listing]);if(!r.rowCount)throw new HttpError(404,'记录不存在或已撤回');await audit(db,req.actor,'catalog.withdrawn',null,listing)});res.json({ok:true});
  });
  app.get('/api/catalog/published',async(req,res)=>{

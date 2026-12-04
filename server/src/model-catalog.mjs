@@ -13,7 +13,7 @@ const catalogId = value => {
   return value;
 };
 import { requireTechnical } from './workspaces.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 
 async function readLimited(response) {
   const reader = response.body.getReader(); let size = 0; const chunks = [];
@@ -21,21 +21,6 @@ async function readLimited(response) {
     while (true) { const { done, value } = await reader.read(); if (done) break; size += value.byteLength; if (size > 262144) throw Error('RESPONSE_TOO_LARGE'); chunks.push(value); }
     return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
   } finally { reader.cancel().catch(() => {}); }
-}
-
-// ---- shared read for the gateway / model market ----
-// Which catalog models are currently listed (online). Cached for 60s.
-// Safety: if the catalog table is empty (not yet seeded), return null to signal
-// "no listing data — do NOT filter", so nothing flips offline on an empty table.
-const listingCache = { at: 0, ids: null };
-export async function listedIds(pool) {
-  if (Date.now() - listingCache.at < 60000) return listingCache.ids;
-  const { rows } = await pool.query('SELECT id FROM model_catalog WHERE listed');
-  // Empty table = not seeded = treat as "everything stays as-is".
-  const total = (await pool.query('SELECT count(*)::int AS n FROM model_catalog')).rows[0].n;
-  listingCache.at = Date.now();
-  listingCache.ids = total === 0 ? null : new Set(rows.map(r => r.id));
-  return listingCache.ids;
 }
 
 // A vendor endpoint with a live key we can probe.

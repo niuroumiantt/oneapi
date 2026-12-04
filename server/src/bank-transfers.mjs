@@ -1,6 +1,6 @@
 import {HttpError,id,text,transaction,audit} from './core.mjs';
 import {isManager} from './organizations.mjs';
-import {fen} from './business-console.mjs';
+import {fen} from './money-input.mjs';
 export const bankDay=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 export function transferDay(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value||value>bankDay()||value<'2020-01-01')throw new HttpError(400,'请填写有效的转账日期，不能晚于今天');

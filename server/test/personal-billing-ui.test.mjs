@@ -9,6 +9,15 @@ test('billing keeps sub-cent consumption visible without rounding it into cash o
  assert.equal(money('0.1250000000'),'¥0.00125');assert.equal(money('250.0000000000'),'¥2.50');assert.equal(money('0'),'¥0.00');
  assert.equal(money('0.0000000001'),'< ¥0.000001');assert.equal(money('9007199254740993123'),'¥90071992547409931.23');
 });
+test('refund summary uses account totals rather than the visible pack page',()=>{
+ const code=source.slice(source.indexOf('function creditBarBlock(){'),source.indexOf('const OVERVIEW_MAX_KEYS='));
+ const context={personalBilling:{credit_split:{paid_fen:'20500',red_fen:'20500',refundable_fen:'20500'},packs:[{refundable_fen:'100'}]},panelOrg:null,personalMoney:money,refundRoute:'billing/personal/refunds'};
+ const html=vm.runInNewContext(code+';creditBarBlock()',context);
+ assert.match(html,/当前可自助退 ¥205\.00/);assert.match(html,/去退款/);
+ context.personalBilling.credit_split.refundable_fen='0';
+ const blocked=vm.runInNewContext(code+';creditBarBlock()',context);
+ assert.match(blocked,/当前可自助退 ¥0\.00/);assert.doesNotMatch(blocked,/去退款/);
+});
 test('personal billing detail navigation never reuses global data-view routing',()=>{
  const section=source.slice(source.indexOf(' async function personalBillingPage('),source.indexOf(' async function billingPage('));
  assert.doesNotMatch(section,/data-view=/);assert.match(section,/data-billing-view="invoice-history"/);assert.match(section,/const billingRecordCache=\{\}/);

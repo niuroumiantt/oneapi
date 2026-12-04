@@ -7,7 +7,7 @@
 //   - two keys are the same secret → warning (it is not a standby)
 import { HttpError, audit } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 import { syncSupplierModels } from './upstream.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 import { IGNORES_MAX_TOKENS, forgetGuardCache, guardedModels, COST_BLOCK_MESSAGE } from './output-guard.mjs';

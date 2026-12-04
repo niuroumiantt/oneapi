@@ -3,14 +3,14 @@
 import { HttpError, audit, hash, id, text, transaction, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
+import { OFFICIAL_BASE_URLS } from './supplier-url.mjs';
 
 // Hosts here are always allowed for reference keys, so ops never has to edit the allowed-host list to add an official vendor.
 export const OFFICIAL_VENDORS = Object.freeze({
- deepseek: { name: 'DeepSeek 官方', base_url: 'https://api.deepseek.com', family: 'deepseek', region: '中国大陆', suggested: ['deepseek-chat', 'deepseek-reasoner'], console: 'https://platform.deepseek.com' },
- zhipu: { name: '智谱 GLM（国内）', base_url: 'https://open.bigmodel.cn/api/paas/v4', family: 'glm', region: '中国大陆', suggested: OFFICIAL_MODELS.filter(m => m.family === 'glm').map(m => m.upstreamModel), console: 'https://open.bigmodel.cn' },
- zai: { name: 'Z.ai GLM（国际）', base_url: 'https://api.z.ai/api/paas/v4', family: 'glm', region: '海外', suggested: OFFICIAL_MODELS.filter(m => m.family === 'glm').map(m => m.upstreamModel), console: 'https://z.ai' }
+ deepseek: { name: 'DeepSeek 官方', base_url: OFFICIAL_BASE_URLS.deepseek, family: 'deepseek', region: '中国大陆', suggested: ['deepseek-chat', 'deepseek-reasoner'], console: 'https://platform.deepseek.com' },
+ zhipu: { name: '智谱 GLM（国内）', base_url: OFFICIAL_BASE_URLS.zhipu, family: 'glm', region: '中国大陆', suggested: OFFICIAL_MODELS.filter(m => m.family === 'glm').map(m => m.upstreamModel), console: 'https://open.bigmodel.cn' },
+ zai: { name: 'Z.ai GLM（国际）', base_url: OFFICIAL_BASE_URLS.zai, family: 'glm', region: '海外', suggested: OFFICIAL_MODELS.filter(m => m.family === 'glm').map(m => m.upstreamModel), console: 'https://z.ai' }
 });
-export const OFFICIAL_HOSTS = Object.values(OFFICIAL_VENDORS).map(v => new URL(v.base_url).hostname);
 // Vendors whose official API may back up KerAPI for employee traffic (mainland only), and which of our models each can serve.
 export const STANDBY_VENDORS = Object.freeze(['deepseek', 'zhipu']);
 const standbyCandidates = v => OFFICIAL_MODELS.filter(m => m.upstream === 'kerapi' && m.family === v.family).map(m => ({ id: m.id, name: m.name, kerapi_model: m.upstreamModel }));

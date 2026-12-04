@@ -16,7 +16,18 @@ test('employee workflow allows recruitment, own-customer handlers, service and a
  assert.doesNotThrow(()=>enforceStaffSurface(request('/api/staff/business/discounts','POST',employee,{body:{business_line:'direct'}})));
  assert.throws(()=>enforceStaffSurface(request('/api/staff/business/discounts','POST')), {status:403});
 });
-test('owner surface, approval decisions, public answer edits and unknown future APIs fail closed',()=>{
+test('VIP special-code decisions are the only newly allowed employee approval route',()=>{
+ const route='/api/staff/cw/:partner/code-requests/:request/decision';
+ for(const role of ['operations','support','finance','supply']) {
+  const staff={...employee,role};
+  assert.doesNotThrow(()=>enforceStaffSurface(request(route,'POST',staff)));
+  for(const method of ['GET','HEAD','PUT','PATCH','DELETE'])assert.throws(()=>enforceStaffSurface(request(route,method,staff)),{status:403});
+  assert.throws(()=>enforceStaffSurface(request(route,'POST',staff,{query:{surface:'owner'}})),{status:403});
+ }
+ for(const staff of [{...employee,status:'suspended'},{...employee,role:'pending'}])assert.throws(()=>enforceStaffSurface(request(route,'POST',staff)),{status:403});
+ for(const path of ['/api/staff/cw/:partner/activation-exceptions/:request/decision','/api/staff/cw/:partner/discount-requests/:request/decision','/api/staff/cw/codes/:code/review','/api/staff/cw/payouts/:payout/review','/api/staff/cw/:partner/code-requests/:request/approve','/api/staff/cw/:partner/contract'])assert.throws(()=>enforceStaffSurface(request(path,'POST')),{status:403});
+});
+test('owner surface, other approval decisions, public answer edits and unknown future APIs fail closed',()=>{
  assert.throws(()=>enforceStaffSurface(request('/api/staff/workspace/view','GET',employee,{query:{surface:'owner'}})),{status:403});
  for(const route of ['/api/staff/cw/:partner/owner','/api/staff/cw/:partner/discount-requests/:request/decision','/api/staff/business/answers','/api/staff/future-financial-api'])assert.throws(()=>enforceStaffSurface(request(route,'POST')),{status:403});
  assert.throws(()=>enforceStaffSurface(request('/api/staff/business/discounts/:grant/:action','POST',employee,{params:{action:'approve'}})),{status:403});

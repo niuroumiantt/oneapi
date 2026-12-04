@@ -4,7 +4,7 @@ import {costSafeFetch} from './output-guard.mjs';
 // (adding one adds it to every live key) and keys are managed per supplier (a new key gets every model at once).
 import { HttpError, audit, hash, id, text, transaction, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 import { employeeRoutes } from './employee-credit.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 

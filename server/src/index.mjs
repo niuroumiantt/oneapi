@@ -17,6 +17,8 @@ import { config } from './core.mjs';
 import { createApp } from './app.mjs';
 import { heartbeat,markStopped,releaseInterruptedCalls,HEARTBEAT_MS } from './gateway-instance.mjs';
 const cfg=config(),pool=new pg.Pool({connectionString:cfg.databaseURL,max:10,connectionTimeoutMillis:5000,idleTimeoutMillis:30000});
+// Idle client errors must not become unhandled events; never log connection/error details.
+pool.on('error',()=>console.error(JSON.stringify({event:'db_pool_error'})));
 const {app,mail}=createApp(pool,cfg);await pool.query('SELECT 1');
 // Register this process and release calls a stopped one left open, before taking new calls (docs/14-gateway-settings.md C4, D6).
 const lifeline=async()=>{try{await heartbeat(pool);const r=await releaseInterruptedCalls(pool);if(r.released)console.log(JSON.stringify({event:'gateway_interrupted_calls_released',...r}));}catch(e){console.error('gateway_heartbeat_unavailable',String(e?.message||e).slice(0,200));}};

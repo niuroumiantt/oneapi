@@ -15,6 +15,17 @@ const units=v=>{const [a,b='']=String(v).split('.');return BigInt(a)*SCALE+BigIn
 const decimal=v=>`${v/SCALE}.${String(v%SCALE).padStart(12,'0')}`;
 const rate=v=>{if(!/^(?:0|[1-9]\d{0,5})(?:\.\d{1,6})?$/.test(String(v)))throw new HttpError(400,'预估单价须为 0 至 999999 的非负数，最多 6 位小数，单位为元/百万 Token');return String(v);};
 
+// Supplier probes require reported cache usage when a cache-specific rate is configured.
+export function calculateProbeCostYuan(endpoint, input, cached, output) {
+  if (input === null || output === null || endpoint.input_yuan_per_m === null || endpoint.output_yuan_per_m === null) return null;
+  if (endpoint.cached_input_yuan_per_m !== null && cached === null) return null;
+  if (cached !== null && cached > input) return null;
+  const units = rate => BigInt(String(rate).replace('.', '').padEnd(String(rate).split('.')[0].length + 6, '0'));
+  const hit = cached ?? 0;
+  const total = BigInt(input - hit) * units(endpoint.input_yuan_per_m) + BigInt(hit) * units(endpoint.cached_input_yuan_per_m ?? endpoint.input_yuan_per_m) + BigInt(output) * units(endpoint.output_yuan_per_m);
+  return `${total / 1000000000000n}.${String(total % 1000000000000n).padStart(12, '0')}`;
+}
+
 export function referencePriceSnapshot(reference,model,manual,date=new Date(),holidays=new Set()){
  if(manual?.mode==='manual')return {kind:'user_entered',provider:reference.provider,model,currency:'CNY',unit:'CNY_per_million_tokens',rates:{input:rate(manual.input),cached:rate(manual.cached),output:rate(manual.output)},multiplier:1,at:date.toISOString(),label:'用户填写的单价（未核验）'};
  if(manual&&manual.mode!=='auto')throw new HttpError(400,'请选择自动或手动预估单价');

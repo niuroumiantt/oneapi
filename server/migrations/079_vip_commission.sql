@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS vip_invite_codes (
   CHECK(used_count <= max_uses)
 );
 
--- cw_codes: mark a code as the VIP's self-code (50%, no commission); sell codes floor at 50.
+-- Ordinary issuance enforces the 50% floor; two-stage special approvals may go below it.
 ALTER TABLE cw_codes ADD COLUMN IF NOT EXISTS is_self_code boolean NOT NULL DEFAULT false;
 ALTER TABLE cw_codes DROP CONSTRAINT IF EXISTS cw_codes_customer_price_percent_check;
 ALTER TABLE cw_codes ADD CONSTRAINT cw_codes_customer_price_percent_check
-  CHECK(customer_price_percent BETWEEN 50 AND 100);
+  CHECK(customer_price_percent BETWEEN 1 AND 100);
 
 -- Commission becomes dynamic: commission_bps = (customer_price_percent - 40) * 100.
 -- rate_bps on cw_codes and cw_commissions must no longer be pinned to 1000.

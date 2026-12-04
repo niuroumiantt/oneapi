@@ -3,7 +3,8 @@ import {usageRoutes} from './usage-reconciliation.mjs';
 import { requireTechnical } from './workspaces.mjs';
 import { HttpError, audit, hash, id, text, transaction, vault } from './core.mjs';
 import { syncSupplierModels } from './upstream.mjs';
-import { OFFICIAL_HOSTS } from './eval-keys.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
+import { calculateProbeCostYuan } from './compare-pricing.mjs';
 
 export const CASES = Object.freeze([
   { id: 'arithmetic', name: '事实与计算', prompt: '请只输出 17 乘以 23 的整数结果。', expected: '严格等于 391', maxTokens: 32, grade: output => output.trim() === '391' },
@@ -20,24 +21,6 @@ export function csvCell(value) {
   return `"${safe.replaceAll('\"', '\"\"')}"`;
 }
 const validRate = value => value === null || value === '' || value === undefined ? null : /^\d{1,6}(\.\d{1,6})?$/.test(String(value)) ? String(value) : (() => { throw new HttpError(400, '费率必须是非负金额，最多六位小数'); })();
-export function calculateProbeCostYuan(endpoint, input, cached, output) {
-  if (input === null || output === null || endpoint.input_yuan_per_m === null || endpoint.output_yuan_per_m === null) return null;
-  if (endpoint.cached_input_yuan_per_m !== null && cached === null) return null;
-  if (cached !== null && cached > input) return null;
-  const units = rate => BigInt(String(rate).replace('.', '').padEnd(String(rate).split('.')[0].length + 6, '0'));
-  const hit = cached ?? 0;
-  const total = BigInt(input - hit) * units(endpoint.input_yuan_per_m) + BigInt(hit) * units(endpoint.cached_input_yuan_per_m ?? endpoint.input_yuan_per_m) + BigInt(output) * units(endpoint.output_yuan_per_m);
-  return `${total / 1000000000000n}.${String(total % 1000000000000n).padStart(12, '0')}`;
-}
-export function validateLabBaseUrl(raw) {
-  let url; try { url = new URL(raw); } catch { throw new HttpError(400, 'API 地址不正确'); }
-  const hosts = new Set([...OFFICIAL_HOSTS, ...(process.env.SUPPLIER_LAB_ALLOWED_HOSTS || 'api.deepseek.com').split(',').map(x => x.trim().toLowerCase()).filter(Boolean)]);
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.port || !hosts.has(url.hostname.toLowerCase())) throw new HttpError(400, 'API 地址必须是已授权的 HTTPS 主机；由运维配置允许的主机名单');
-  if (!/^\/(?:[a-zA-Z0-9._~/-]*)$/.test(url.pathname) || url.pathname.includes('..')) throw new HttpError(400, 'API 路径不正确');
-  // Upstream consoles (new-api/one-api "channel" strings) give the bare origin; the OpenAI-compatible API lives under /v1.
-  if (url.pathname === '/') url.pathname = '/v1';
-  return url.toString().replace(/\/$/, '');
-}
 async function readLimited(response) {
   const reader = response.body.getReader(); let size = 0; const chunks = [];
   try {

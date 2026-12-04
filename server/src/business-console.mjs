@@ -9,9 +9,10 @@ import { HttpError, id, text, transaction, audit, hasBusiness } from './core.mjs
 import { OFFICIAL_MODELS } from './official-models.mjs';
 import { isManager } from './organizations.mjs';
 import { REFUND_POLICY_ZH } from './list-credit.mjs';
+import { fen } from './money-input.mjs';
 
 export const hasFinance = isBusinessOwner;
-const isAdmin = staff => staff?.status === 'active' && staff.role === 'platform_admin';
+const isAdmin = isBusinessOwner;
 function requireBusiness(req) { if (!hasBusiness(req.staff)) throw new HttpError(403, '需要业务运营权限'); }
 export function requireFinance(req) { if (!hasFinance(req.staff)) throw new HttpError(403, '需要财务权限'); }
 
@@ -20,14 +21,6 @@ export const CATEGORIES = ['question', 'billing', 'invoice', 'bug', 'feedback', 
 const METHODS = ['bank', 'alipay', 'wechat', 'card', 'other'];
 const TAX_NUMBER = /^[0-9A-Z]{15,20}$/;
 
-/** "12.5" yuan to fen. Money never passes through floating point. */
-export function fen(value, label, maxYuan = 100000000) {
- const raw = String(value ?? '').trim();
- if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(raw)) throw new HttpError(400, `${label}需为最多两位小数的人民币金额`);
- const [whole, decimal = ''] = raw.split('.'), amount = Number(whole) * 100 + Number(decimal.padEnd(2, '0'));
- if (amount < 1 || amount > maxYuan * 100) throw new HttpError(400, `${label}超出允许范围`);
- return amount;
-}
 function day(value, label) {
  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value + 'T00:00:00Z'))) throw new HttpError(400, `${label}不正确`);
  return value;
@@ -218,19 +211,9 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
  acquisitionRoutes(app,pool,requireStaff,cfg);
  const staffName = async subject => (await pool.query('SELECT name FROM staff_members WHERE subject=$1', [subject])).rows[0]?.name || null;
 
- app.put('/api/staff/members/:subject/finance-access', requireStaff, async (req, res) => {
-  if (!isAdmin(req.staff)) throw new HttpError(403, '仅平台管理员可分配财务权限');
-  const subject = text(req.params.subject, '员工标识', 120), enabled = req.body?.enabled;
-  if (typeof enabled !== 'boolean') throw new HttpError(400, '请选择授权或撤销');
-  await transaction(pool, async db => {
-   await db.query('SELECT pg_advisory_xact_lock(148921,2)');
-   if (!(await db.query("SELECT 1 FROM staff_members WHERE subject=$1 AND role='platform_admin' AND status='active'", [req.staff.subject])).rowCount) throw new HttpError(403, '权限已变化');
-   if (!(await db.query("SELECT 1 FROM staff_members WHERE subject=$1 AND status='active'", [subject])).rowCount) throw new HttpError(404, '员工须先获准登录');
-   if (enabled) await db.query('INSERT INTO staff_finance_access(subject,granted_by) VALUES($1,$2) ON CONFLICT(subject) DO NOTHING', [subject, req.staff.subject]);
-   else await db.query('DELETE FROM staff_finance_access WHERE subject=$1', [subject]);
-   await audit(db, req.actor, 'staff.finance_access_changed', null, subject, { enabled });
-  });
-  res.json({ ok: true });
+ app.put('/api/staff/members/:subject/finance-access', requireStaff, (req, res) => {
+  requireFinance(req);
+  throw new HttpError(410, '财务授权开关已停用；财务权限仅属于有效老板身份，历史授权不再生效');
  });
 
  // ---- Dashboard -------------------------------------------------------------------------------
@@ -276,7 +259,7 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
   const c = counts.rows[0];
   if (!finance) { delete c.invoices_requested; delete c.refunds_pending; delete c.bank_transfers_pending; }
   res.json({
-   staff: { name: req.staff.name, role: req.staff.role, finance, technical: req.staff.role === 'platform_admin' || req.staff.technical_access === true, admin: isAdmin(req.staff) },
+   staff: { name: req.staff.name, role: req.staff.role, finance, technical: isBusinessOwner(req.staff), admin: isAdmin(req.staff) },
    counts: c, top_customers: top.rows,
    finance: finance && !summary ? await financeReport(pool, accountingMonth()) : null
   });
@@ -572,7 +555,7 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
    // Quick codes are effective immediately; special requests wait for the boss and receive no code until approval.
    const status = quick ? 'active' : 'pending';
    const row = await transaction(pool, async db => {
-    if (customer && !(await db.query(`SELECT 1 FROM customers c WHERE c.id=$1 AND ${customerScope()}`, [customer, isAdmin(req.staff), req.staff.subject])).rowCount) throw new HttpError(404, '客户不存在或不在你的负责范围');
+    if (customer && !(await db.query(`SELECT 1 FROM customers c WHERE c.id=$1 AND ${customerScope('c','$2','$3')}`, [customer, isAdmin(req.staff), req.staff.subject])).rowCount) throw new HttpError(404, '客户不存在或不在你的负责范围');
     const promo = quick ? await reserveDirectCode(db) : null;
     const created = (await db.query(`INSERT INTO discount_grants(name,audience,customer_id,customer_price_percent,cap_fen,starts_at,ends_at,reason,status,created_by,decided_by,decided_at,grant_mode)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,status,grant_mode`, [name, audience, customer, percent, cap, starts, ends, reason, status, req.staff.subject, status === 'active' ? req.staff.subject : null, status === 'active' ? new Date() : null, quick ? 'quick' : 'special'])).rows[0];

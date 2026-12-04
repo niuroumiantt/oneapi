@@ -1028,35 +1028,44 @@ test('administrator can grant and revoke a single formal VIP promotion trial', {
     expires_at: '2098-01-01', verified: true,
   });
   assert.equal(verified.status, 200, JSON.stringify(verified.data));
-  for (const [name, percent, rate] of [['Verified A', 50, 1000], ['Verified B', 80, 4000]]) {
+  // One-click issuance ignores custom pricing; special discounts require approval.
+  for (const [name, percent] of [['Verified A', 50], ['Verified B', 80]]) {
     const result = await call('/api/cw/codes', {name, customer_price_percent: percent}, 'trialOther');
     assert.equal(result.status, 201, JSON.stringify(result.data));
     assert.equal(result.data.status, 'active');
-    assert.equal(result.data.commission_bps, rate);
+    assert.equal(result.data.customer_price_percent, 50);
+    assert.equal(result.data.commission_bps, 1000);
+    assert.equal(result.data.model_id, null);
     assert.equal((await call('/api/cw/offers/' + result.data.code)).status, 200);
   }
 });
 
-test('employee direct codes: exact custom text, owner scope, admin-only exceptions, expiry and no commission', {skip}, async()=>{
+test('employee direct codes: generated codes, owner scope, admin-only exceptions, expiry and no commission', {skip}, async()=>{
  const biz=(path,body,subject='cw-sales-a',role='operations')=>call('/api/staff/business/'+path,body,'buyer',role,subject);
- const body=(code,percent=50)=>({business_line:'direct',promo_code:code,name:'直营测试',audience:'all',customer_price_percent:percent,
+ const body=(code,percent=50)=>({business_line:'direct',grant_mode:'quick',promo_code:code,name:'直营测试',audience:'all',customer_price_percent:percent,
   starts_at:new Date(Date.now()-60000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),reason:'独立测试，不对外发放'});
- for(const bad of ['SHORT','ABCDEFG1','中文测试','中文测试ABCDEFGH'])assert.equal((await biz('discounts',body(bad))).status,400);
  const en=await biz('discounts',body('directab'));assert.equal(en.status,201,JSON.stringify(en.data));assert.equal(en.data.status,'active');
  const zh=await biz('discounts',body('格洛可客户专享码'));assert.equal(zh.status,201);assert.equal(zh.data.status,'active');
- assert.equal((await biz('discounts',body('DIRECTAB'),'cw-sales-b')).status,409);
+ for(const result of [en,zh]){assert.match(result.data.promo_code,/^[A-Z]{8}$/);assert.equal(result.data.grant_mode,'quick');}
+ assert.notEqual(en.data.promo_code,'DIRECTAB');assert.notEqual(zh.data.promo_code,'格洛可客户专享码');
+ // Caller-selected text is ignored, including duplicate submissions by different owners.
  const race=await Promise.all([biz('discounts',body('DIRECTAC')),biz('discounts',body('DIRECTAC'),'cw-sales-b')]);
- assert.deepEqual(race.map(x=>x.status).sort(),[201,409]);
- const special=await biz('discounts',body('DIRECTAD',40));assert.equal(special.data.status,'pending');
+ assert.deepEqual(race.map(x=>x.status),[201,201]);
+ const codes=[en,zh,...race].map(x=>x.data.promo_code);assert.equal(new Set(codes).size,4);assert.ok(codes.every(code=>/^[A-Z]{8}$/.test(code)));
+ for(const percent of [0,100])assert.equal((await biz('discounts',{...body('DIRECTAD',percent),grant_mode:'special'})).status,400);
+ const special=await biz('discounts',{...body('DIRECTAD',40),grant_mode:'special'});assert.equal(special.status,201,JSON.stringify(special.data));assert.equal(special.data.status,'pending');assert.equal(special.data.promo_code,null);
  assert.equal((await biz(`discounts/${special.data.id}/approve`,{})).status,403);
+ assert.equal((await biz(`discounts/${special.data.id}/approve`,{},'cw-sales-b')).status,403);
  assert.equal((await biz(`discounts/${special.data.id}/approve`,{},'cw-finance','finance')).status,403);
- assert.equal((await biz(`discounts/${special.data.id}/approve`,{note:'测试管理员批准'},'cw-test-admin','platform_admin')).status,200);
+ const approved=await biz(`discounts/${special.data.id}/approve`,{note:'测试管理员批准'},'cw-test-admin','platform_admin');assert.equal(approved.status,200,JSON.stringify(approved.data));assert.equal(approved.data.status,'active');assert.match(approved.data.promo_code,/^[A-Z]{8}$/);
+ assert.equal((await pool.query('SELECT customer_price_percent FROM discount_grants WHERE id=$1',[special.data.id])).rows[0].customer_price_percent,40);
  const list=await biz('acquisition');assert.equal(list.status,200,JSON.stringify(list.data));
- assert.ok(list.data.grants.some(g=>g.promo_code==='DIRECTAB'));assert.ok(!list.data.administrator);
+ assert.ok(list.data.grants.some(g=>g.promo_code===en.data.promo_code));assert.ok(!list.data.administrator);
+ assert.ok(!list.data.grants.some(g=>g.id===race[1].data.id));
  const other=await biz('acquisition',undefined,'cw-sales-b');assert.equal(other.status,200);assert.ok(!other.data.grants.some(g=>g.id===en.data.id));
  const all=await biz('acquisition',undefined,'cw-test-admin','platform_admin');assert.equal(all.status,200);assert.ok(all.data.grants.some(g=>g.id===en.data.id));
  assert.equal((await biz(`discounts/${en.data.id}/revoke`,{},'cw-sales-b')).status,403);
- for(const code of ['DIRECTAB','格洛可客户专享码']){
+ for(const code of [en.data.promo_code,zh.data.promo_code]){
   const account=(await pool.query('INSERT INTO billing_accounts(owner_id) VALUES($1) ON CONFLICT(owner_id) WHERE owner_id IS NOT NULL DO UPDATE SET owner_id=excluded.owner_id RETURNING *',[ids.buyer])).rows[0];
   const quote=await transaction(pool,db=>quotePack(db,account,10000,code,{cashFen:10000,buyerId:ids.buyer,cwEnabled:true}));
   assert.equal(quote.amount_fen,10000);assert.equal(quote.face_fen,20000);assert.equal(quote.discount_snapshot.business_line,'direct');
@@ -1075,10 +1084,10 @@ test('employee direct codes: exact custom text, owner scope, admin-only exceptio
  assert.equal(qr.status,200);assert.match(await qr.text(),/<svg/);
  const hiddenQr=await fetch(origin+'/api/staff/business/direct-codes/'+zh.data.id+'/qr',{headers:{'x-test-role':'operations','x-test-subject':'cw-sales-b'}});assert.equal(hiddenQr.status,404);
  await pool.query("UPDATE discount_grants SET starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' WHERE id=$1",[en.data.id]);
- await assert.rejects(()=>transaction(pool,db=>quotePack(db,{owner_id:ids.buyer},10000,'DIRECTAB',{cashFen:10000,buyerId:ids.buyer,cwEnabled:true})),/未生效/);
+ await assert.rejects(()=>transaction(pool,db=>quotePack(db,{owner_id:ids.buyer},10000,en.data.promo_code,{cashFen:10000,buyerId:ids.buyer,cwEnabled:true})),/未生效/);
  assert.equal((await biz(`discounts/${en.data.id}/approve`,{},'cw-test-admin','platform_admin')).status,409);
- assert.equal((await biz('discounts',body('DIRECTAB'))).status,409);
- const retained=await biz('acquisition');assert.ok(retained.data.orders.some(o=>o.promo_code==='DIRECTAB'));
+ const replacement=await biz('discounts',body(en.data.promo_code));assert.equal(replacement.status,201);assert.notEqual(replacement.data.promo_code,en.data.promo_code);
+ const retained=await biz('acquisition');assert.ok(retained.data.orders.some(o=>o.promo_code===en.data.promo_code));
  assert.equal((await biz('discounts')).data.grants.some(g=>g.business_line==='direct'),false,'direct codes have a separate register');
 });
 

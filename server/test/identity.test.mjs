@@ -163,10 +163,13 @@ test('real billing reads are isolated and cannot credit funds without a merchant
  assert.equal((await owner.j.call('/api/billing/recharge',{method:'POST',body:{amount_fen:500}})).status,404);
  const accountId=(await pool.query('INSERT INTO billing_accounts(owner_id,cash_balance_fen,list_credit_fen,total_spent_fen) VALUES($1,1200,1200,300) RETURNING id',[owner.user.id])).rows[0].id;
  await pool.query("INSERT INTO billing_ledger(account_id,kind,amount_fen,balance_after_fen,reference_kind,reference_id) VALUES($1,'recharge',500,500,'payment','test-payment-1'),($1,'recharge',1000,1500,'payment','test-payment-2'),($1,'usage',-300,1200,'usage','test-usage-1')",[accountId]);
+ // Spendable credit is read from reconciled packs, not the account's cached balance alone.
+ await pool.query("INSERT INTO credit_packs(account_id,source_kind,source_id,face_fen,cash_fen,remaining_fen,consumed_cash_fen,consumed_paid_fen) VALUES($1,'payment',$2,500,500,200,300,300),($1,'payment',$3,1000,1000,1000,0,0)",[accountId,randomUUID(),randomUUID()]);
  const funded=await owner.j.call('/api/billing/personal');assert.equal(funded.data.total_recharged_fen,'1500');assert.equal(funded.data.total_spent_fen,'300');assert.equal(funded.data.cash_balance_fen,'1200');assert.equal(funded.data.list_credit_fen,'1200');assert.equal(funded.data.entries.length,3);
  assert.equal((await other.j.call('/api/billing/personal')).data.total_recharged_fen,'0');
  const orgAccountId=(await pool.query('INSERT INTO billing_accounts(organization_id,cash_balance_fen,list_credit_fen,total_spent_fen) VALUES($1,2200,2200,300) RETURNING id',[orgA.id])).rows[0].id;
  await pool.query("INSERT INTO billing_ledger(account_id,kind,amount_fen,balance_after_fen,reference_kind,reference_id) VALUES($1,'recharge',2500,2500,'payment','test-org-payment-1'),($1,'usage',-300,2200,'usage','test-org-usage-1')",[orgAccountId]);
+ await pool.query("INSERT INTO credit_packs(account_id,source_kind,source_id,face_fen,cash_fen,remaining_fen,consumed_cash_fen,consumed_paid_fen) VALUES($1,'payment',$2,2500,2500,2200,300,300)",[orgAccountId,randomUUID()]);
  const fundedOrg=await owner.j.call(`/api/billing/organizations/${orgA.id}`);assert.equal(fundedOrg.data.total_recharged_fen,'2500');assert.equal(fundedOrg.data.total_spent_fen,'300');assert.equal(fundedOrg.data.cash_balance_fen,'2200');assert.equal(fundedOrg.data.list_credit_fen,'2200');
  assert.equal((await other.j.call(`/api/billing/organizations/${orgA.id}`)).status,403);
 });
@@ -1243,7 +1246,7 @@ test('cash-first checkout keeps ¥100 cash and gives ¥200 credit with a regular
  const legacy=await post(quotePath,{face_fen:10000,promo_code:'cash50'});
  assert.deepEqual([legacy.data.amount_fen,legacy.data.face_fen],[10000,10000]);
 });
-test('discounted checkout retains three amounts and a paid multi-model Key can atomically use unallocated credit',async()=>{
+test('discounted checkout retains three amounts and multi-model Keys share ceilings without overdrawing the wallet',async()=>{
  identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;
  const admin=jar();await staffLogin(admin);
  const buyer=await user('billing-journeys');appCfg.alipay.allowedEmails.add(buyer.email);
@@ -1278,21 +1281,53 @@ test('discounted checkout retains three amounts and a paid multi-model Key can a
 
   const path='/api/customer-credit/keys';
   const status=async()=>(await buyer.j.call('/api/customer-credit/status')).data;
+  const accountId=(await status()).account_id;
+  assert.equal((await pool.query('SELECT account_id FROM payment_orders WHERE id=$1',[order.id])).rows[0].account_id,accountId);
   assert.deepEqual((await status()).models.map(m=>m.id).sort(),models.sort());
   assert.equal((await status()).unallocated_fen,'1000');
   assert.equal((await post(path,{label:'Explicit limit',models:[models[0]],limit_yuan:'2.00'})).status,201);
-  assert.equal((await status()).unallocated_fen,'800');
+  assert.equal((await status()).unallocated_fen,'1000','key ceilings do not reserve prepaid credit');
 
-  const stale=await post(path,{label:'Old preview',models,limit_yuan:'',expected_unallocated_fen:'1000'});
+  const stale=await post(path,{label:'Old preview',models,limit_yuan:'',expected_unallocated_fen:'800'});
   assert.equal(stale.status,409);
-  assert.match(stale.data.error,/可分配额度已变化/);
-  const attempts=await Promise.all(['One','Two'].map(label=>post(path,{label,models,limit_yuan:'',expected_unallocated_fen:'800'})));
-  assert.deepEqual(attempts.map(r=>r.status).sort(),[201,409]);
-  const created=attempts.find(r=>r.status===201).data.key;
-  assert.equal(Number(created.limit_yuan),8);
-  assert.deepEqual(created.model_ids,models);
+  assert.match(stale.data.error,/账户剩余额度已变化/);
+  assert.equal((await post(path,{label:'Above wallet',models,limit_yuan:'10.01'})).status,409);
+  const attempts=await Promise.all(['One','Two'].map(label=>post(path,{label,models,limit_yuan:'',expected_unallocated_fen:'1000'})));
+  assert.deepEqual(attempts.map(r=>r.status),[201,201]);
+  const keys=attempts.map(r=>r.data.key);
+  assert.notEqual(keys[0].id,keys[1].id);
+  for(const key of keys){
+   assert.equal(Number(key.limit_yuan),10);assert.deepEqual(key.model_ids,models);
+   const owner=(await pool.query('SELECT account_id,owner_id FROM customer_api_keys WHERE id=$1',[key.id])).rows[0];
+   assert.deepEqual(owner,{account_id:accountId,owner_id:buyer.user.id});
+   for(const action of ['limit','revoke'])assert.equal((await other.j.call(`${path}/${key.id}/${action}`,{method:'POST',body:{limit_yuan:'1'}})).status,404);
+  }
+  assert.ok(!(await other.j.call('/api/customer-credit/status')).data.keys.some(k=>keys.some(own=>own.id===k.id)));
+  assert.equal((await status()).unallocated_fen,'1000');
+
+  // Actual calls, not key creation, compete for the one wallet under the account lock.
+  const {paidBackend}=await import('../src/customer-credit.mjs');
+  const {settlePaidCall}=await import('../src/pack-ledger.mjs');
+  const backend=paidBackend(pool,appCfg);
+  const reserve=(key,hold)=>backend.reserve({key:{key_id:key.id,account_id:accountId,owner_id:buyer.user.id,limit_yuan:key.limit_yuan},model:{id:models[0],rates:{},multiplier:1},route:{credentialId:credential},hold,origin:{client:'shared-cap-test'}});
+  const holds=await Promise.allSettled(keys.map(key=>reserve(key,'6')));
+  assert.equal(holds.filter(r=>r.status==='fulfilled').length,1);
+  const rejected=holds.find(r=>r.status==='rejected');assert.equal(rejected.reason.status,402);
+  const winner=holds.findIndex(r=>r.status==='fulfilled'),loser=1-winner;
+  assert.equal((await status()).unallocated_fen,'400');
+  await settlePaidCall(pool,holds[winner].value,'6',{},'fixture',null,1);
+  const last=await reserve(keys[loser],'4');
+  await assert.rejects(reserve(keys[winner],'0.01'),{status:402});
+  await settlePaidCall(pool,last,'9',{},'fixture',null,1);
+  const charged=(await pool.query('SELECT actual_yuan,charged_yuan FROM customer_calls WHERE id=$1',[last])).rows[0];
+  assert.equal(Number(charged.actual_yuan),9);assert.equal(Number(charged.charged_yuan),4,'settlement cannot spend beyond the shared wallet');
+  const totals=(await pool.query('SELECT list_credit_fen,cash_balance_fen,total_spent_fen FROM billing_accounts WHERE id=$1',[accountId])).rows[0];
+  assert.equal(Number(totals.list_credit_fen),0);assert.equal(Number(totals.cash_balance_fen),0);assert.equal(Number(totals.total_spent_fen),500);
+  const consumed=(await pool.query('SELECT remaining_fen,consumed_cash_fen FROM credit_packs WHERE id=$1',[pack.id])).rows[0];
+  assert.equal(Number(consumed.remaining_fen),0);assert.equal(Number(consumed.consumed_cash_fen),500);
   assert.equal((await status()).unallocated_fen,'0');
-  assert.equal((await post(path,{label:'No remaining credit',models,limit_yuan:''})).status,409);
+  for(const key of keys)await assert.rejects(reserve(key,'0.01'),{status:402});
+  assert.equal((await post(path,{label:'No remaining credit',models,limit_yuan:''})).status,402);
  }finally{
   appCfg.customerPaid=previous;
   appCfg.alipay.allowedEmails.delete(buyer.email);
@@ -1336,7 +1371,11 @@ test('two workspaces share credentials, actual acceptance and fail-closed catalo
  identity={sub:'technical-fixture',email:'technical@example.test',name:'Technician',staff_approved:true};const tech=jar();await staffLogin(tech);
  assert.equal((await admin.call('/api/staff/members/technical-fixture',{method:'PATCH',body:{role:'support',status:'active'}})).status,200);await staffLogin(tech);
  assert.equal((await tech.call('/api/staff/lab/config')).status,403);assert.equal((await tech.call('/api/staff/lab/view')).status,403);assert.equal((await tech.call('/api/staff/observability')).status,403);assert.equal((await jar().call('/api/staff/observability')).status,401);
- assert.equal((await admin.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:true}})).status,200);
+ assert.equal((await admin.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:true}})).status,410);
+ assert.equal((await tech.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:true}})).status,403);
+ await pool.query("INSERT INTO staff_technical_access(subject,granted_by) VALUES('technical-fixture','staff-owner') ON CONFLICT(subject) DO NOTHING");
+ assert.equal((await tech.call('/api/staff/me')).data.staff.technical_access,false);
+ assert.equal((await admin.call('/api/staff/members')).data.find(m=>m.subject==='technical-fixture').technical_access,false);
  assert.equal((await tech.call('/api/staff/lab/config')).status,403,'legacy technical flag does not widen employee access');
  await admin.call('/api/staff/members/technical-fixture',{method:'PATCH',body:{role:'platform_admin',status:'active'}});await staffLogin(tech);
  assert.equal((await tech.call('/api/staff/lab/config')).status,200);assert.equal((await tech.call('/api/staff/observability')).status,200);
@@ -1415,7 +1454,8 @@ test('two workspaces share credentials, actual acceptance and fail-closed catalo
  assert.ok(!(await jar().call('/api/catalog/published')).data.products.some(p=>p.id===product.data.id));
  await pool.query("UPDATE staff_members SET role='operations' WHERE subject='technical-fixture'");
  await staffLogin(tech);
- assert.equal((await admin.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:false}})).status,200);
+ assert.equal((await admin.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:false}})).status,410);
+ assert.equal((await pool.query("SELECT 1 FROM staff_technical_access WHERE subject='technical-fixture'")).rowCount,1,'retired endpoint preserves historical grants');
  assert.equal((await tech.call('/api/staff/lab/config')).status,403);
  assert.equal((await jar().call('/api/staff/workspace/console')).location,'/api/staff/login?next=business');
 });
@@ -1658,16 +1698,39 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal(Number((await admin.call('/api/staff/business/finance')).data.current.by_supplier.find(s=>s.id===s1.id).paid),0);
  assert.equal((await admin.call('/api/staff/business/finance?month=2026-13')).status,400);
 
- // Discount grants: staff propose, finance or the administrator decides, never the proposer.
- const grant=(j,body)=>post(j,'/api/staff/business/discounts',{name:'高校合作价',business_line:'direct',promo_code:'BIZTESTA',audience:'all',customer_price_percent:85,starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString(),reason:'年度合作',...body});
- assert.equal((await grant(biz,{customer_price_percent:100})).status,400);assert.equal((await grant(biz,{audience:'customer'})).status,400);
- const proposed=await grant(biz,{});assert.equal(proposed.status,201);assert.equal(proposed.data.status,'pending');
+ // Direct special discounts require an administrator; codes are issued only on approval.
+ const grant=(j,body)=>post(j,'/api/staff/business/discounts',{name:'高校合作价',business_line:'direct',grant_mode:'special',promo_code:'BIZTESTA',audience:'all',customer_price_percent:85,starts_at:new Date().toISOString(),ends_at:new Date(Date.now()+30*86400000).toISOString(),reason:'高校年度合作申请',...body});
+ // Customer-bound direct grants preserve owner scope in both quick and special modes.
+ const otherCustomer=(await customers()).find(c=>c.user_id===outsider.user.id);
+ await pool.query('UPDATE customers SET owner_subject=$2 WHERE id=$1',[otherCustomer.id,'staff-owner']);
+ for(const grant_mode of ['quick','special']){
+  const denied=await grant(biz,{grant_mode,customer_id:otherCustomer.id});
+  assert.equal(denied.status,404,`${grant_mode}: another owner's customer is hidden: ${JSON.stringify(denied.data)}`);
+  for(const [actor,customer_id] of [[biz,personal.id],[admin,personal.id]]){
+   const allowed=await grant(actor,{grant_mode,customer_id});
+   assert.equal(allowed.status,201,`${grant_mode}: ${JSON.stringify(allowed.data)}`);
+   assert.equal(allowed.data.status,grant_mode==='quick'?'active':'pending');
+   assert.equal(allowed.data.grant_mode,grant_mode);
+   if(grant_mode==='quick')assert.match(allowed.data.promo_code,/^[A-Z]{8}$/);
+   else assert.equal(allowed.data.promo_code,null);
+   const saved=(await pool.query('SELECT customer_id,audience,business_line FROM discount_grants WHERE id=$1',[allowed.data.id])).rows[0];
+   assert.deepEqual(saved,{customer_id,audience:'customer',business_line:'direct'});
+  }
+ }
+ assert.equal((await grant(biz,{customer_price_percent:100})).status,400);
+ assert.equal((await grant(biz,{reason:'年度合作'})).status,400,'special requests require at least five characters of justification');
+ const proposed=await grant(biz,{});assert.equal(proposed.status,201,JSON.stringify(proposed.data));assert.equal(proposed.data.status,'pending');assert.equal(proposed.data.promo_code,null);
  assert.equal((await post(biz,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,403);
- assert.equal((await admin.call('/api/staff/members/biz-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,200);
+ assert.equal((await admin.call('/api/staff/members/biz-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
+ await pool.query("INSERT INTO staff_finance_access(subject,granted_by) VALUES('biz-fixture','staff-owner') ON CONFLICT(subject) DO NOTHING");
+ assert.equal((await biz.call('/api/staff/me')).data.staff.finance_access,false);
+ assert.equal((await admin.call('/api/staff/members')).data.find(m=>m.subject==='biz-fixture').finance_access,false);
+ assert.equal((await admin.call('/api/staff/members/biz-fixture/finance-access',{method:'PUT',body:{enabled:false}})).status,410);
+ assert.equal((await pool.query("SELECT 1 FROM staff_finance_access WHERE subject='biz-fixture'")).rowCount,1,'retired endpoint preserves historical grants');
  assert.equal((await biz.call('/api/staff/workspace/access')).data.finance,false);assert.equal((await biz.call('/api/staff/business/finance')).status,403);
  assert.equal((await post(biz,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,403,'the proposer cannot approve their own grant');
  assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/reject`)).status,400,'a rejection needs a reason');
- assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,200);
+ const approved=await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`);assert.equal(approved.status,200,JSON.stringify(approved.data));assert.match(approved.data.promo_code,/^[A-Z]{8}$/);assert.notEqual(approved.data.promo_code,'BIZTESTA');
  const direct=await grant(admin,{business_line:'general',promo_code:'BIZTESTB',audience:'customer',customer_id:enterprise.id,model_id:'glm-5.3',cap_yuan:'500'});assert.equal(direct.data.status,'active');
  assert.equal((await grant(admin,{business_line:'general',promo_code:'BIZTESTC',audience:'all',model_id:'no-such-model'})).status,400);
  const tagGrant=await grant(admin,{business_line:'general',promo_code:'BIZTESTD',audience:'tag',tag:'高校'});assert.equal(tagGrant.status,201);
@@ -1692,7 +1755,8 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal((await post(admin,`/api/staff/business/answers/${answer.data.id}/archive`)).status,200);assert.deepEqual((await buyer.j.call('/api/support/answers')).data,[]);
 });
 test('business console helpers parse money, months and tags strictly',async()=>{
- const {fen,accountingMonth,tagList,invoiceable}=await import('../src/business-console.mjs');
+ const {accountingMonth,tagList,invoiceable}=await import('../src/business-console.mjs');
+ const {fen}=await import('../src/money-input.mjs');
  assert.equal(fen('12.5','金额'),1250);assert.equal(fen('0.01','金额'),1);
  for(const bad of ['0','-1','1.234','1e3','','abc',' 1,000'])assert.throws(()=>fen(bad,'金额'),/金额/,bad);
  assert.equal(accountingMonth(undefined,new Date('2026-12-31T16:30:00Z')),'2027-01','Beijing time decides the month');assert.equal(accountingMonth('2026-11'),'2026-11');
@@ -1717,8 +1781,8 @@ test('list-credit refund formula and dual-approval bank transfer',async()=>{
  assert.equal((await admin.call('/api/staff/members/finance-b',{method:'PATCH',body:{role:'platform_admin',status:'active'}})).status,200);
  identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',staff_approved:true};await staffLogin(fa);
  identity={sub:'finance-b',email:'finance-b@example.test',name:'Finance B',staff_approved:true};await staffLogin(fb);
- assert.equal((await admin.call('/api/staff/members/finance-a/finance-access',{method:'PUT',body:{enabled:true}})).status,200);
- assert.equal((await admin.call('/api/staff/members/finance-b/finance-access',{method:'PUT',body:{enabled:true}})).status,200);
+ assert.equal((await admin.call('/api/staff/members/finance-a/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
+ assert.equal((await admin.call('/api/staff/members/finance-b/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
 
  const buyer=await user('bank-xfer'),org=await organization(buyer,'Bank Xfer Co');
  await pool.query('SELECT ensure_customers()');
@@ -1841,15 +1905,19 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
 
  assert.ok(!compared.data.includes(secret));assert.ok(!compared.data.includes('official-fixture-secret'));compareFetch=fetch;
  // Unexpected supplier usage cannot exceed even a small key's remaining lifetime cap.
- assert.equal((await post(buyer.j,'/api/customer-credit/keys',{label:'overallocated',models:['deepseek-flash'],limit_yuan:'1'})).status,409,'a fully allocated account must free capacity first');
- assert.equal((await post(buyer.j,'/api/customer-credit/keys/'+made.data.key.id+'/limit',{limit_yuan:'90'})).status,200);
- const capped=await post(buyer.j,'/api/customer-credit/keys',{label:'small cap',models:['deepseek-flash'],limit_yuan:'1'});assert.equal(capped.status,201,JSON.stringify(capped.data));
+ const beforeKey=(await buyer.j.call('/api/customer-credit/status')).data;
+ const capped=await post(buyer.j,'/api/customer-credit/keys',{label:'small shared cap',models:['deepseek-flash'],limit_yuan:'1'});assert.equal(capped.status,201,JSON.stringify(capped.data));
+ const afterKey=(await buyer.j.call('/api/customer-credit/status')).data;
+ assert.equal(afterKey.unallocated_fen,beforeKey.unallocated_fen,'a second key does not reserve wallet credit');
+ assert.equal(afterKey.keys.find(k=>k.id===made.data.key.id).limit_yuan,beforeKey.keys.find(k=>k.id===made.data.key.id).limit_yuan,'the first key need not release any capacity');
+ assert.equal((await post(other.j,'/api/customer-credit/keys/'+capped.data.key.id+'/limit',{limit_yuan:'2'})).status,404);
  const excess=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,price_snapshot,status,hold_yuan) VALUES($1,$2,$3,'deepseek-flash','{}','pending',0.01) RETURNING id",[order.account_id,capped.data.key.id,buyer.user.id])).rows[0].id;
  await settlePaidCall(pool,excess,'9',{input:1,output:1},'test',null,null);
  const cappedCall=(await pool.query('SELECT actual_yuan,charged_yuan FROM customer_calls WHERE id=$1',[excess])).rows[0];assert.equal(Number(cappedCall.actual_yuan),9);assert.equal(Number(cappedCall.charged_yuan),1);
  // Pending work blocks refunds. Reservations are also counted against the per-key cap.
  const account=(await pool.query('SELECT * FROM billing_accounts WHERE id=$1',[order.account_id])).rows[0];
- const reserved=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan) VALUES($1,$2,$3,'deepseek-flash',$4,'{}','pending',99.999) RETURNING id",[account.id,made.data.key.id,buyer.user.id,cred])).rows[0].id;
+ // Reserve only the remaining wallet: an impossible historical hold triggers a separate reconciliation error.
+ const reserved=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan) SELECT id,$2,$3,'deepseek-flash',$4,'{}','pending',list_credit_fen/100 FROM billing_accounts WHERE id=$1 RETURNING id",[account.id,made.data.key.id,buyer.user.id,cred])).rows[0].id;
  const pack=(await wallet()).packs[0];assert.match((await refundQuote(pool,pack.id)).blocked,/调用/);
  assert.equal((await call({model:'deepseek-flash',messages:[{role:'user',content:'hi'}],max_tokens:32768})).status,402);
  await pool.query("UPDATE customer_calls SET status='failed' WHERE id=$1",[reserved]);
@@ -1899,7 +1967,8 @@ test('payment rounding, actual channel cost isolation and audited admin waiver',
  assert.equal((await admin.call(path+'/refund-quote?fee_percent=0')).data.net_fen,'500');
  identity={sub:'fee-finance-fixture',email:'fee-finance@example.test',name:'Finance',staff_approved:true};const financeStaff=jar();await staffLogin(financeStaff);
  await admin.call('/api/staff/members/fee-finance-fixture',{method:'PATCH',body:{role:'operations',status:'active'}});
- await admin.call('/api/staff/members/fee-finance-fixture/finance-access',{method:'PUT',body:{enabled:true}});await staffLogin(financeStaff);
+ assert.equal((await admin.call('/api/staff/members/fee-finance-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
+ await pool.query("INSERT INTO staff_finance_access(subject,granted_by) VALUES('fee-finance-fixture','staff-owner') ON CONFLICT(subject) DO NOTHING");await staffLogin(financeStaff);
  assert.equal((await financeStaff.call(path+'/refund-quote')).status,403);
 
  const body={reason:'unused funds',expected_amount_fen:500,idempotency_key:'rounding-refund-000001'};

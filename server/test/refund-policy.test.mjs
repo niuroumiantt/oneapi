@@ -112,10 +112,15 @@ test('pending/refunded orders do not satisfy activation and cannot race activati
 test('special discount minimum, admin approval, payment acceptance and immutable order terms',{skip},async()=>{
  const w=await person();const created=await api('/api/staff/business/discounts',{business_line:'direct',audience:'all',name:'一次一万三折',promo_code:'SPECIALX',customer_price_percent:30,non_refundable:true,min_cash_yuan:'10000',starts_at:new Date(Date.now()-1000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),reason:'特殊优惠约定'},{staff:'sales'});assert.equal(created.status,201,JSON.stringify(created));assert.equal(created.data.status,'pending');
  assert.equal((await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'test'},{staff:'finance'})).status,403);
- assert.equal((await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'同意门槛和不退款条款'},{staff:'admin'})).status,200);
- assert.equal((await api('/api/billing/quote',{cash_fen:999900,promo_code:'SPECIALX'},{user:w.user})).status,400);
- const quote=await api('/api/billing/quote',{cash_fen:1000000,promo_code:'SPECIALX'},{user:w.user});assert.equal(quote.status,200);assert.equal(quote.data.amount_fen,1000000);assert.equal(quote.data.discount_snapshot.refund_policy.non_refundable,true);
- const body={cash_fen:1000000,promo_code:'SPECIALX',expected_cash_fen:1000000,expected_face_fen:quote.data.face_fen,idempotency_key:randomUUID()};
+ assert.equal(created.data.promo_code,null);
+ assert.equal((await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'test'},{staff:'sales'})).status,403);
+ const approved=await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'同意门槛和不退款条款'},{staff:'admin'});assert.equal(approved.status,200,JSON.stringify(approved));
+ const promo_code=approved.data.promo_code;assert.match(promo_code,/^[A-Z]{8}$/);assert.notEqual(promo_code,'SPECIALX');
+ assert.equal((await api('/api/billing/quote',{cash_fen:1000000,promo_code:'SPECIALX'},{user:w.user})).status,400,'caller-selected text was never issued');
+ const below=await api('/api/billing/quote',{cash_fen:999900,promo_code},{user:w.user});assert.equal(below.status,400);assert.match(below.data.error,/单笔实付至少/);
+ const quote=await api('/api/billing/quote',{cash_fen:1000000,promo_code},{user:w.user});assert.equal(quote.status,200,JSON.stringify(quote));assert.equal(quote.data.amount_fen,1000000);assert.equal(quote.data.face_fen,3333333);assert.equal(quote.data.discount_snapshot.refund_policy.non_refundable,true);
+ assert.equal(quote.data.discount_snapshot.refund_policy.minimum_cash_fen,'1000000');
+ const body={cash_fen:1000000,promo_code,expected_cash_fen:1000000,expected_face_fen:quote.data.face_fen,idempotency_key:randomUUID()};
  assert.equal((await api('/api/billing/personal/wechat-orders',body,{user:w.user})).status,409);
  const checkout=await api('/api/billing/personal/wechat-orders',{...body,accepted_refund_policy:quote.data.discount_snapshot.refund_policy_key},{user:w.user});assert.equal(checkout.status,201,JSON.stringify(checkout));
  const order=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[checkout.data.order.id])).rows[0];await creditPaidOrder(pool,order.out_trade_no,{provider:'wechat_native',tradeNo:randomUUID(),totalFen:1000000},'test');
@@ -158,15 +163,47 @@ test('gift expiry cannot turn into cash consumption, and closed tickets cannot a
  assert.equal((await selfRefund(w,p.pack,9999)).status,409,'stale confirmed amount cannot refund');
 });
 
-test('model code → confirmed payment → isolated metering → original-order refund → monthly statement',{skip},async()=>{
- cfg.cw.modelPacks=true;
+test('retired model sale entries reject explicitly while general promotion codes remain usable',{skip},async()=>{
+ const vip=await person({vip:true,state:'active'}),buyer=await person();
+ await pool.query("UPDATE cw_partners SET promotion_trial_until=now()+interval '7 days' WHERE id=$1",[vip.partner]);
+ const settings={model_id:'deepseek-flash',min_price_bps:5000,cost_bps:3500};
+ for(const body of [null,settings]){
+  assert.equal((await api('/api/staff/cw/model-pack-offers',body,{user:vip.user})).status,401);
+  assert.equal((await api('/api/staff/cw/model-pack-offers',body,{staff:'sales'})).status,403);
+  const rejected=await api('/api/staff/cw/model-pack-offers',body,{staff:'admin'});
+  assert.equal(rejected.status,409,JSON.stringify(rejected.data));assert.match(rejected.data.error,/模型专属优惠已停用/);
+ }
+ for(const body of [{model_id:'deepseek-flash',model_price_bps:5000},{model_price_bps:5000}]){
+  const rejected=await api('/api/cw/codes',body,{user:vip.user});
+  assert.equal(rejected.status,409);assert.match(rejected.data.error,/模型专属优惠已停用/);
+ }
+ // Existing active model codes must not open a new-sale path, including forged confirmations.
+ const legacy=(await pool.query(`INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id,model_price_bps)
+  VALUES($1,'RETDTEST','retired fixture',50,1000,'active',now()-interval '1 day',now()+interval '7 days','deepseek-flash',5000) RETURNING code`,[vip.partner])).rows[0];
+ const request={cash_fen:5000,promo_code:legacy.code,expected_cash_fen:5000,expected_face_fen:10000,model_pack_confirmation:'stale-confirmation',idempotency_key:randomUUID()};
+ for(const path of ['/api/billing/quote','/api/billing/personal/wechat-orders']){
+  const rejected=await api(path,request,{user:buyer.user});
+  assert.equal(rejected.status,409,JSON.stringify(rejected.data));assert.match(rejected.data.error,/模型专属优惠已停用/);
+ }
+ assert.equal((await pool.query('SELECT count(*)::int n FROM payment_orders WHERE created_by=$1',[buyer.user])).rows[0].n,0);
+ const made=await api('/api/cw/codes',{}, {user:vip.user});
+ assert.equal(made.status,201,JSON.stringify(made.data));assert.equal(made.data.model_id,null);
+ assert.equal(made.data.customer_price_percent,50);assert.equal(made.data.commission_bps,1000);
+ const quote=await api('/api/billing/quote',{cash_fen:5000,promo_code:made.data.code},{user:buyer.user});
+ assert.equal(quote.status,200);assert.equal(quote.data.amount_fen,5000);assert.equal(quote.data.face_fen,10000);
+ assert.equal(quote.data.discount_snapshot.model_pack,undefined);assert.equal(quote.data.discount_snapshot.model_pack_confirmation,undefined);
+ const checkout=await api('/api/billing/personal/wechat-orders',{cash_fen:5000,promo_code:made.data.code,expected_cash_fen:5000,expected_face_fen:10000,idempotency_key:randomUUID()},{user:buyer.user});
+ assert.equal(checkout.status,201,JSON.stringify(checkout.data));
+ const order=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[checkout.data.order.id])).rows[0];
+ await creditPaidOrder(pool,order.out_trade_no,{provider:'wechat_native',tradeNo:randomUUID(),totalFen:5000},'test-only');
+ assert.equal((await pool.query('SELECT model_id FROM credit_packs WHERE source_id=$1',[order.id])).rows[0].model_id,null);
+});
+
+test('historical model snapshots retain payment replay, isolated metering, refunds, fixed commission and monthly statements',{skip},async()=>{
  try {
   const vip=await person({vip:true,state:'active'}),buyer=await person(),buyer2=await person();
-  await pool.query("UPDATE cw_partners SET promotion_trial_until=now()+interval '7 days' WHERE id=$1",[vip.partner]);
   await pool.query(`INSERT INTO model_pack_offers(model_id,min_price_bps,settlement_bps)
    VALUES ('deepseek-flash',5000,4000),('glm-5.3',7000,5800),('glm-5.3-flash',8000,6500)`);
-  assert.equal((await api('/api/cw/codes',{name:'Missing model'},{user:vip.user})).status,400);
-  assert.equal((await api('/api/cw/codes',{name:'Below floor',model_id:'glm-5.3',model_price_bps:6999},{user:vip.user})).status,409);
   const backend=paidBackend(pool,cfg);
   const {id:keyId}= (await pool.query(`INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan)
    VALUES($1,$2,'test',$3,'test',$4,1000) RETURNING id`,[buyer.account.id,buyer.user,randomUUID(),cfg.customerPaid.models])).rows[0];
@@ -180,21 +217,24 @@ test('model code → confirmed payment → isolated metering → original-order 
   ];
   const orders=[];
   for(const [model,rate,cash] of examples){
-   const made=await api('/api/cw/codes',{name:model+' '+rate,model_id:model,model_price_bps:rate},{user:vip.user});
-   assert.equal(made.status,201,JSON.stringify(made.data));
-   const promo_code=made.data.code;
-   const quote=await api('/api/billing/quote',{cash_fen:cash,promo_code},{user:buyer.user});
-   assert.equal(quote.status,200,JSON.stringify(quote.data));
-   assert.equal(quote.data.face_fen,10000);
-   assert.equal(quote.data.discount_snapshot.model_pack.id,model);
-   assert.equal((await api('/api/billing/quote',{cash_fen:cash,promo_code},{user:vip.user})).status,400);
-   const request={cash_fen:cash,promo_code,expected_cash_fen:cash,expected_face_fen:10000,idempotency_key:randomUUID()};
-   assert.equal((await api('/api/billing/personal/wechat-orders',request,{user:buyer.user})).status,409);
-   request.model_pack_confirmation=quote.data.discount_snapshot.model_pack_confirmation;
-   const checkout=await api('/api/billing/personal/wechat-orders',request,{user:buyer.user});
-   assert.equal(checkout.status,201,JSON.stringify(checkout.data));
-   const order=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[checkout.data.order.id])).rows[0];
-   assert.equal((await api('/api/billing/personal/wechat-orders',request,{user:buyer.user})).data.order.id,order.id);
+   // Seed an already issued code and pending order, never sell a new model pack.
+   const code=(await pool.query(`INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id,model_price_bps)
+    VALUES($1,$2,'historical rate', $3,1000,'active',now()-interval '1 day',now()+interval '7 days',$4,$5) RETURNING *`,
+    [vip.partner,'HSTRATE'+String.fromCharCode(65+orders.length),rate/100,model,rate])).rows[0];
+   const offer=(await pool.query('SELECT id,cost_bps FROM model_pack_offers WHERE model_id=$1 AND enabled',[model])).rows[0];
+   const confirmation=randomUUID(),request={cash_fen:cash,promo_code:code.code,expected_cash_fen:cash,expected_face_fen:10000,model_pack_confirmation:confirmation,idempotency_key:randomUUID()};
+   const snapshot={percent:rate/100,promo_code:code.code,requested_code:code.code,requested_cash_fen:cash,model_pack_confirmation:confirmation,
+    model_pack:{id:model,offer_id:offer.id,price_bps:rate,cost_bps:offer.cost_bps,commission_basis:'consumed_cash_v1',commission_bps:1000},
+    cw:{partner_id:vip.partner,code_id:code.id,is_self_code:false,rate_bps:1000,basis:'consumed_cash_v1'}};
+   const order=(await pool.query(`INSERT INTO payment_orders(out_trade_no,account_id,created_by,provider,amount_fen,face_fen,discount_snapshot,idempotency_key,expires_at)
+    VALUES($1,$2,$3,'wechat_native',$4,10000,$5,$6,now()+interval '15 minutes') RETURNING *`,
+    ['T'+randomUUID(),buyer.account.id,buyer.user,cash,snapshot,request.idempotency_key])).rows[0];
+   const replay=await api('/api/billing/personal/wechat-orders',request,{user:buyer.user});
+   assert.equal(replay.status,200,JSON.stringify(replay.data));assert.equal(replay.data.order.id,order.id);
+   assert.equal(replay.data.order.discount.model_pack.price_bps,rate);
+   assert.equal(replay.data.order.discount.model_pack.cost_bps,undefined);
+   for(const patch of [{model_pack_confirmation:undefined},{model_pack_confirmation:'changed'},{expected_cash_fen:cash+1},{expected_face_fen:10001}])
+    assert.equal((await api('/api/billing/personal/wechat-orders',{...request,...patch},{user:buyer.user})).status,409);
    const receipt={provider:'wechat_native',tradeNo:randomUUID(),totalFen:cash};
    const results=await Promise.all(Array.from({length:2},()=>creditPaidOrder(pool,order.out_trade_no,receipt,'local-fixture')));
    assert.equal(results.filter(x=>x.credited).length,1);
@@ -240,7 +280,7 @@ test('model code → confirmed payment → isolated metering → original-order 
   }
   const vipView=await api('/api/cw/me',undefined,{user:vip.user});
   assert.equal(vipView.status,200,JSON.stringify(vipView.data));
-  assert.deepEqual(vipView.data.activity.promotion,{paid_fen:'26500',used_fen:'7600',used_quota_fen:'11000',refunded_fen:'18900',commission_fen:'760'});
+  assert.deepEqual(vipView.data.activity.promotion,{paid_fen:'26500',used_fen:'7600',used_quota_fen:'11000',refunded_fen:'18900',commission_fen:'760',net_paid_fen:'7600'});
   assert.equal(vipView.data.activity.personal.paid_fen,'0');
   const account=(await pool.query('SELECT cash_balance_fen,list_credit_fen,total_spent_fen FROM billing_accounts WHERE id=$1',[buyer.account.id])).rows[0];
   assert.deepEqual(account,{cash_balance_fen:'0',list_credit_fen:'0.0000000000',total_spent_fen:'7600'});
@@ -254,61 +294,29 @@ test('model code → confirmed payment → isolated metering → original-order 
   assert.ok(!JSON.stringify(statement.snapshot).includes(buyer.user));
   await migrate(pool,auth);
   assert.equal((await pool.query('SELECT consumed_cash_fen FROM credit_packs WHERE id=$1',[orders[0].packId])).rows[0].consumed_cash_fen,'1000');
- } finally {cfg.cw.modelPacks=false;refundMode='SUCCESS';}
-});
-
-test('platform floors, 35% cost snapshots and fixed 10% cash commission reconcile for every model',{skip},async()=>{
- cfg.cw.modelPacks=true;
- try {
-  const vip=await person({vip:true,state:'active'});
-  await pool.query("UPDATE cw_partners SET promotion_trial_until=now()+interval '7 days' WHERE id=$1",[vip.partner]);
-  const settings={model_id:'deepseek-flash',min_price_bps:5000,cost_bps:3500};
-  assert.equal((await api('/api/staff/cw/model-pack-offers',settings,{user:vip.user})).status,401);
-  assert.equal((await api('/api/staff/cw/model-pack-offers',settings,{staff:'sales'})).status,403);
-  assert.equal((await api('/api/staff/cw/model-pack-offers',{...settings,cost_bps:4600},{staff:'admin'})).status,400);
-  assert.equal((await api('/api/staff/cw/model-pack-offers',{...settings,model_id:'unknown'},{staff:'admin'})).status,400);
-  assert.equal((await api('/api/staff/cw/model-pack-offers',null,{user:vip.user})).status,401);
-  assert.equal((await api('/api/staff/cw/model-pack-offers',null,{staff:'sales'})).status,403);
-  const catalog=await api('/api/staff/cw/model-pack-offers',null,{staff:'admin'});
-  assert.equal(catalog.status,200);
-  assert.deepEqual(catalog.data.offers.map(offer=>offer.model_id).sort(),[...cfg.customerPaid.models].sort());
-  for(const model of cfg.customerPaid.models){
-   const setting=await api('/api/staff/cw/model-pack-offers',{...settings,model_id:model},{staff:'admin'});
-   assert.equal(setting.status,200,JSON.stringify(setting));
-   assert.equal((await api('/api/staff/cw/model-pack-offers',{...settings,model_id:model},{staff:'admin'})).data.id,setting.data.id);
-   assert.equal((await api('/api/cw/codes',{name:'under floor',model_id:model,model_price_bps:4999},{user:vip.user})).status,409);
-   const made=await api('/api/cw/codes',{name:model+' fixed ten',model_id:model,model_price_bps:5000,commission_bps:9999,cost_bps:0},{user:vip.user});
-   assert.equal(made.status,201);assert.equal(made.data.commission_bps,1000);
-   const vipView=await api('/api/cw/me',null,{user:vip.user});
-   const offer=vipView.data.model_pack_offers.find(offer=>offer.model_id===model);
-   assert.equal(offer.min_price_bps,5000);
-   assert.equal(offer.commission_bps,1000);
-   assert.equal(offer.cost_bps,undefined);
+  // Historical 35% procurement snapshots retain fixed 10% cash commission for every model.
+  const fixedVip=await person({vip:true,state:'active'});
+  for(const [index,model] of cfg.customerPaid.models.entries()){
+   const code=(await pool.query(`INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id,model_price_bps)
+    VALUES($1,$2,'historical fixed ten',50,1000,'active',now()-interval '1 day',now()+interval '7 days',$3,5000) RETURNING id`,
+    [fixedVip.partner,'HSTCASH'+String.fromCharCode(65+index),model])).rows[0];
    const buyer=await person();
-   const q=await api('/api/billing/quote',{cash_fen:5000,promo_code:made.data.code},{user:buyer.user});
-   assert.equal(q.status,200);assert.equal(q.data.face_fen,10000);
-   assert.equal(q.data.discount_snapshot.model_pack.cost_bps,undefined);
-   assert.equal(q.data.discount_snapshot.cw.rate_bps,1000);
-   assert.equal(q.data.discount_snapshot.cw.basis,'consumed_cash_v1');
-   const orderBody={cash_fen:5000,promo_code:made.data.code,expected_cash_fen:5000,expected_face_fen:10000,model_pack_confirmation:q.data.discount_snapshot.model_pack_confirmation,idempotency_key:randomUUID()};
-   // A new cost version invalidates the checkout confirmation, even with the same customer price.
-   await api('/api/staff/cw/model-pack-offers',{...settings,model_id:model,cost_bps:3600},{staff:'admin'});
-   assert.equal((await api('/api/billing/personal/wechat-orders',orderBody,{user:buyer.user})).status,409);
-   await api('/api/staff/cw/model-pack-offers',{...settings,model_id:model},{staff:'admin'});
-   const fresh=await api('/api/billing/quote',{cash_fen:5000,promo_code:made.data.code},{user:buyer.user});
-   orderBody.model_pack_confirmation=fresh.data.discount_snapshot.model_pack_confirmation;
-   const created=await api('/api/billing/personal/wechat-orders',orderBody,{user:buyer.user});assert.equal(created.status,201);
-   const order=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[created.data.order.id])).rows[0];
-   await creditPaidOrder(pool,order.out_trade_no,{provider:'wechat_native',tradeNo:randomUUID(),totalFen:5000},'test-only');
-   const pack=(await pool.query('SELECT * FROM credit_packs WHERE source_id=$1',[order.id])).rows[0];
+   const {order,pack}=await paid(buyer,5000,10000,{
+    model_pack:{id:model,price_bps:5000,cost_bps:3500,commission_basis:'consumed_cash_v1',commission_bps:1000},
+    cw:{partner_id:fixedVip.partner,code_id:code.id,is_self_code:false,rate_bps:1000,basis:'consumed_cash_v1'}});
+   // Current code/offer changes cannot reprice a historical paid order or its procurement cost.
+   await pool.query('UPDATE cw_codes SET model_price_bps=6000,customer_price_percent=60,commission_bps=2000 WHERE id=$1',[code.id]);
+   await pool.query('UPDATE model_pack_offers SET min_price_bps=9000,cost_bps=4000 WHERE model_id=$1 AND enabled',[model]);
+   assert.equal(order.discount_snapshot.model_pack.price_bps,5000);
    assert.equal(order.discount_snapshot.model_pack.cost_bps,3500);
    assert.equal(pack.model_cost_bps,3500);
-   assert.equal(JSON.stringify(created.data).includes('cost_bps'),false);
+   const view=await api('/api/billing/payment-orders/'+order.id,undefined,{user:buyer.user});
+   assert.equal(view.status,200);assert.equal(view.data.order.discount.model_pack.price_bps,5000);
+   assert.equal(view.data.order.discount.cw.rate_bps,1000);assert.equal(view.data.order.discount.cw.basis,'consumed_cash_v1');
+   assert.equal(JSON.stringify(view.data).includes('cost_bps'),false);
    assert.equal(JSON.stringify((await api('/api/billing/personal',undefined,{user:buyer.user})).data).includes('cost_bps'),false);
    assert.equal(JSON.stringify((await api('/api/billing/personal/records?kind=recharge',undefined,{user:buyer.user})).data).includes('cost_bps'),false);
    assert.equal((await pool.query('SELECT unlocked_fen FROM cw_commissions WHERE order_id=$1',[order.id])).rows[0].unlocked_fen,'0');
-   await api('/api/staff/cw/model-pack-offers',{...settings,model_id:model,min_price_bps:6000,cost_bps:4000},{staff:'admin'});
-   assert.equal((await api('/api/billing/quote',{cash_fen:5000,promo_code:made.data.code},{user:buyer.user})).status,409);
    const key=(await pool.query("INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,'test',$3,'test',$4,1000) RETURNING id",[buyer.account.id,buyer.user,randomUUID(),[model]])).rows[0].id;
    const call=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,price_snapshot,status,hold_yuan) VALUES($1,$2,$3,$4,'{}','pending',40) RETURNING id",[buyer.account.id,key,buyer.user,model])).rows[0].id;
    await settlePaidCall(pool,call,'40',{},'fixture',null,1);
@@ -320,10 +328,10 @@ test('platform floors, 35% cost snapshots and fixed 10% cash commission reconcil
    assert.equal((await pool.query('SELECT bonus_fen FROM payment_refunds WHERE id=$1',[refund.data.refund_id])).rows[0].bonus_fen,'3000.0000000000');
    assert.equal((await pool.query('SELECT unlocked_fen FROM cw_commissions WHERE order_id=$1',[order.id])).rows[0].unlocked_fen,'200');
   }
-  const view=(await api('/api/cw/me',undefined,{user:vip.user})).data;
-  assert.equal(JSON.stringify(view.model_pack_offers).includes('cost_bps'),false);
+  const view=(await api('/api/cw/me',undefined,{user:fixedVip.user})).data;
+  assert.equal(JSON.stringify(view).includes('cost_bps'),false);
   assert.equal(view.activity.promotion.used_fen,'6000');assert.equal(view.activity.promotion.commission_fen,'600');
- }finally{cfg.cw.modelPacks=false;}
+ } finally {refundMode='SUCCESS';}
 });
 
 test('sub-cent calls, zero use, fully used and legacy spread orders retain exact lifetime outcomes',{skip},async()=>{

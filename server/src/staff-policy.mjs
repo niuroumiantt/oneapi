@@ -14,13 +14,14 @@ const employeeReads = new Set([
  '/api/staff/cw','/api/staff/cw/order-lookup','/api/staff/cw/:partner'
 ]);
 const employeeWrites = new Set([
- '/api/staff/self-api/keys','/api/staff/self-api/keys/:key/manage','/api/staff/self-api/keys/:key/revoke',
+ '/api/staff/self-api/keys','/api/staff/self-api/keys/:key/label','/api/staff/self-api/keys/:key/manage','/api/staff/self-api/keys/:key/revoke',
  '/api/staff/self-api/compare/models','/api/staff/self-api/compare/attachment','/api/staff/self-api/compare/run',
  '/api/staff/business/customers/:customer','/api/staff/business/customers/:customer/notes',
  '/api/staff/business/tickets/:ticket/reply','/api/staff/business/tickets/:ticket/triage',
  '/api/staff/cw/invite-codes','/api/staff/cw/invite-codes/:code/status',
  '/api/staff/cw/:partner/followups','/api/staff/cw/:partner/confirm','/api/staff/cw/:partner/activate',
- '/api/staff/cw/:partner/activation-exceptions','/api/staff/cw/:partner/task-code','/api/staff/cw/:partner/discount-requests'
+ '/api/staff/cw/:partner/activation-exceptions','/api/staff/cw/:partner/task-code','/api/staff/cw/:partner/discount-requests',
+ '/api/staff/cw/:partner/code-requests/:request/decision'
 ]);
 export function enforceStaffSurface(req) {
  if(isBusinessOwner(req.staff))return;

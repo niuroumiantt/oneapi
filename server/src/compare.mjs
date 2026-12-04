@@ -7,7 +7,8 @@ import { randomInt } from 'node:crypto';
 import { HttpError, audit, id, text, transaction, vault } from './core.mjs';
 import { storeReferenceKey } from './eval-keys.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { validateLabBaseUrl, calculateProbeCostYuan } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
+import { calculateProbeCostYuan } from './compare-pricing.mjs';
 
 const filler = n => Array.from({ length: n }, (_, i) => `第${i + 1}条记录：本周仓库盘点正常，货架 ${(i * 37) % 97} 号无异常，温度 ${18 + (i % 5)} 度。`).join('\n');
 const haystack = (() => { const rows = filler(160).split('\n'); rows.splice(97, 0, '特别说明：新启用的冷链仓库编号是 K-7342，仅限生鲜货物入库。'); return rows.join('\n'); })();

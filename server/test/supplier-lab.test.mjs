@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startSupplierRun, calculateProbeCostYuan, csvCell, runSupplierProbe, supplierLabRoutes, validateLabBaseUrl } from '../src/supplier-lab.mjs';
+import { startSupplierRun, csvCell, runSupplierProbe, supplierLabRoutes } from '../src/supplier-lab.mjs';
+import { calculateProbeCostYuan } from '../src/compare-pricing.mjs';
+import { validateLabBaseUrl } from '../src/supplier-url.mjs';
 import { vault } from '../src/core.mjs';
 
 test('procurement cost splits cached and uncached input at exact token precision', () => {
@@ -22,6 +24,33 @@ test('supplier key can only be sent to explicitly allowed HTTPS hosts', () => {
     for (const url of ['http://supplier.example.test', 'https://supplier.example.test.evil.test', 'https://supplier.example.test:8443', 'https://user:pass@supplier.example.test', 'https://supplier.example.test/v1?key=secret']) {
       assert.throws(() => validateLabBaseUrl(url));
     }
+  } finally {
+    if (previous === undefined) delete process.env.SUPPLIER_LAB_ALLOWED_HOSTS;
+    else process.env.SUPPLIER_LAB_ALLOWED_HOSTS = previous;
+  }
+});
+
+test('URL leaf retains official hosts, per-call allowlists and native URL normalization', () => {
+  const previous = process.env.SUPPLIER_LAB_ALLOWED_HOSTS;
+  process.env.SUPPLIER_LAB_ALLOWED_HOSTS = ' SUPPLIER.EXAMPLE.TEST , ';
+  try {
+    for (const [input, expected] of [
+      ['https://api.deepseek.com', 'https://api.deepseek.com/v1'],
+      ['https://open.bigmodel.cn/api/paas/v4', 'https://open.bigmodel.cn/api/paas/v4'],
+      ['https://api.z.ai/api/paas/v4/', 'https://api.z.ai/api/paas/v4'],
+      ['https://SUPPLIER.EXAMPLE.TEST:443/a/../v1/', 'https://supplier.example.test/v1']
+    ]) assert.equal(validateLabBaseUrl(input), expected);
+    for (const input of ['not a url', 'https://supplier.example.test/v1#key',
+      'https://supplier.example.test/a%20b', 'https://supplier.example.test/a..b',
+      'https://supplier.example.test/v1%2fother', 'https://127.0.0.1/v1']) {
+      assert.throws(() => validateLabBaseUrl(input), error => error.status === 400, input);
+    }
+    process.env.SUPPLIER_LAB_ALLOWED_HOSTS = 'second.example.test';
+    assert.equal(validateLabBaseUrl('https://second.example.test'), 'https://second.example.test/v1');
+    assert.throws(() => validateLabBaseUrl('https://supplier.example.test'));
+    delete process.env.SUPPLIER_LAB_ALLOWED_HOSTS;
+    assert.equal(validateLabBaseUrl('https://api.deepseek.com'), 'https://api.deepseek.com/v1');
+    assert.throws(() => validateLabBaseUrl('https://second.example.test'));
   } finally {
     if (previous === undefined) delete process.env.SUPPLIER_LAB_ALLOWED_HOSTS;
     else process.env.SUPPLIER_LAB_ALLOWED_HOSTS = previous;
@@ -107,7 +136,7 @@ test('manual bill comparison rejects empty and overlapping probe periods', async
   try {
     supplierLabRoutes(app, { connect: async () => db }, () => {});
     const handler = routes.get('/api/staff/lab/reconciliations');
-    const req = { body: { endpoint_id: endpointId, period_start: '2026-11-01T00:00:00Z', period_end: '2026-11-01T01:00:00Z', supplier_billed_yuan: '0.006', note: 'statement-123' }, staff: { status: 'active', role: 'supply', technical_access:true, subject: 'staff-1' }, actor: { kind: 'staff', id: 'staff-1' } };
+    const req = { body: { endpoint_id: endpointId, period_start: '2026-11-01T00:00:00Z', period_end: '2026-11-01T01:00:00Z', supplier_billed_yuan: '0.006', note: 'statement-123' }, staff: { status: 'active', role: 'platform_admin', subject: 'staff-1' }, actor: { kind: 'staff', id: 'staff-1' } };
     const res = { status(code) { assert.equal(code, 201); return this; }, json(value) { assert.equal(value.probe_calls, 1); } };
     await assert.rejects(handler({ ...req, body: { ...req.body, note: '' } }, res), /账单编号/);
     await assert.rejects(handler(req, res), /没有本台测试交易/);

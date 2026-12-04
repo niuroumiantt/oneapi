@@ -6,9 +6,10 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError, audit, id, text, transaction, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { FEATURES, replayBody, featuresOf, judge } from './acceptance.mjs';
+import { replayBody, judge } from './acceptance.mjs';
+import { FEATURES, featuresOf } from './request-profiles.mjs';
 import { employeeRequest, employeeRoutes, upstreamSecret, setCaptureHook } from './employee-credit.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 import { routeFetch } from './output-guard.mjs';
 
 export const KNOWN_AGENTS = [

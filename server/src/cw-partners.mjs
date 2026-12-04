@@ -1120,10 +1120,13 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
       if (!r) throw new HttpError(404, '特批申请不存在');
       const isOwner = p.owner_subject === req.staff.subject;
       const isBoss = isAdmin(req.staff);
+      // Approvals and rejections use the same stage-specific authority as the UI.
+      // Both rows stay locked through issuance, so retries cannot issue another code.
+      if (!['pending_boss', 'pending_owner'].includes(r.status)) throw new HttpError(409, '该特批申请已经处理过');
+      if (r.status === 'pending_boss' && !isBoss) throw new HttpError(403, '特批申请须由老板先审批');
+      if (r.status === 'pending_owner' && !isOwner) throw new HttpError(403, '最终审批须由该 VIP 的负责员工完成');
       let next = r.status, issued = null;
       if (state === 'rejected') {
-        if (!isBoss && !isOwner) throw new HttpError(403, '只有老板或负责员工可退回特批申请');
-        if (!['pending_boss', 'pending_owner'].includes(r.status)) throw new HttpError(409, '该申请已处理');
         next = 'rejected';
         await db.query(
           `UPDATE vip_code_requests SET status='rejected',
@@ -1133,7 +1136,6 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
           [rid, req.staff.subject, note],
         );
       } else if (r.status === 'pending_boss') {
-        if (!isBoss) throw new HttpError(403, '特批申请须由老板先审批');
         if (r.boss_by === req.staff.subject) throw new HttpError(409, '提出人不能审批自己的申请');
         next = 'pending_owner';
         await db.query(
@@ -1141,7 +1143,9 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
           [rid, req.staff.subject, note],
         );
       } else if (r.status === 'pending_owner') {
-        if (!isOwner) throw new HttpError(403, '最终审批须由该 VIP 的负责员工完成');
+        // Model-scoped codes are retired. Never silently broaden a historical
+        // request into an all-model code; it can still be rejected and resubmitted.
+        if (r.model_ids.length) throw new HttpError(409, '历史模型专属申请不能发放通用码，请退回后重新申请全模型特批');
         const { expires_at: expiresAt } = (await db.query(
           `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
              FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
@@ -1149,7 +1153,7 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
         )).rows[0];
         if (!expiresAt || new Date(expiresAt) <= new Date())
           throw new HttpError(409, '该 VIP 的合同或试用资格已失效，不能发码');
-        const name = r.model_ids.length ? '特批推广码' : '通用特批码';
+        const name = '通用特批码';
         issued = (await db.query(
           `INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id)
            VALUES($1,$2,$3,$4,$5,'active',statement_timestamp(),$6,NULL)

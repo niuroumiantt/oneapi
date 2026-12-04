@@ -10,7 +10,7 @@ import { randomInt } from 'node:crypto';
 import { HttpError, audit, hash, id, text, token, transaction, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
 import { employeeRequest, employeeRoutes, upstreamSecret } from './employee-credit.mjs';
-import { validateLabBaseUrl } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
 import { judgeItem } from './compare.mjs';
 import { routeFetch } from './output-guard.mjs';
 

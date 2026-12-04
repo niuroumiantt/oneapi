@@ -1,4 +1,5 @@
 import {availableForModel} from './model-packs.mjs';
+import {prepareCredit,allocateCredit,saveReservation,fenUnits,visibleCredit} from './credit-pack-balances.mjs';
 import {performance} from 'node:perf_hooks';
 import {HttpError,hash,id,text,token,transaction,audit} from './core.mjs';
 import {employeeRoutes,holdYuan,officialFromLog,usageFrom} from './employee-credit.mjs';
@@ -30,19 +31,29 @@ export function paidBackend(pool,cfg){return {
   return k;
  },
  async reserve({key,model,route,hold,origin}){
-  return transaction(pool,async db=>{
+  const result=await transaction(pool,async db=>{
    const a=(await db.query('SELECT * FROM billing_accounts WHERE id=$1 FOR UPDATE',[key.account_id])).rows[0];
+   const state=await prepareCredit(db,a.id);
+   // Commit the one-time historical snapshot even when an old overbooking blocks admission.
+   if(state.shortfalls.length)return {shortfalls:state.shortfalls};
    const n=(await db.query(`SELECT count(*) FILTER(WHERE status='pending')::int AS active FROM customer_calls WHERE account_id=$1 AND status IN ('pending','awaiting_bill')`,[a.id])).rows[0];
    if(n.active>=10)throw new HttpError(429,'当前付费账户同时最多 10 个请求','concurrency_limit_exceeded');
    const prices=cfg.customerPaid.usagePrices;
    const walletPrice=!key.organization_id&&Object.keys(prices||{}).length?(prices[model.id]??10000):null;
-   const available=await availableForModel(db,a.id,model.id,null,walletPrice);
+   const available=await availableForModel(db,a.id,model.id,null,walletPrice,state);
    const enough=(await db.query('SELECT $1::numeric >= $2::numeric*100 AS ok',[available,hold])).rows[0].ok;
    if(!enough)throw new HttpError(402,'该模型可用额度不足，请充值或调小 max_tokens');
    const spent=(await db.query("SELECT coalesce(sum(coalesce(charged_yuan,CASE WHEN status IN ('pending','awaiting_bill') THEN hold_yuan END)),0) AS n FROM customer_calls WHERE key_id=$1",[key.key_id])).rows[0].n;
    if(!(await db.query('SELECT $1::numeric+$2::numeric <= $3::numeric AS ok',[spent,hold,key.limit_yuan])).rows[0].ok)throw new HttpError(402,'这把 Key 的消费上限不足','key_limit_reached');
-   return (await db.query(`INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan,client,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9) RETURNING id`,[a.id,key.key_id,key.owner_id,model.id,route.credentialId,{...model.rates,multiplier:model.multiplier,credit_multiplier:model.creditMultiplier??1,shared_wallet_price_bps:walletPrice},hold,origin.client,GATEWAY_INSTANCE])).rows[0].id;
+   const callId=(await db.query(`INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,credential_id,price_snapshot,status,hold_yuan,client,gateway_instance) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9) RETURNING id`,[a.id,key.key_id,key.owner_id,model.id,route.credentialId,{...model.rates,multiplier:model.multiplier,credit_multiplier:model.creditMultiplier??1,shared_wallet_price_bps:walletPrice},hold,origin.client,GATEWAY_INSTANCE])).rows[0].id;
+   const target=(await db.query('SELECT ($1::numeric*100)::text AS fen',[hold])).rows[0].fen;
+   const plan=allocateCredit(state,model.id,fenUnits(target),walletPrice);
+   if(plan.shortfall!==0n)throw Error('CREDIT_RESERVE_CONSERVATION');
+   await saveReservation(db,state,callId,plan);
+   return callId;
   });
+  if(result?.shortfalls)throw new HttpError(409,'历史调用预占不足：'+JSON.stringify(result.shortfalls),'credit_reservation_shortfall');
+  return result;
  },
  async answered(call,requestId,usage,started){
   const latency=Math.round(performance.now()-started);
@@ -63,8 +74,8 @@ async function paidKeyAllocation(db,accountId){
  // Each key's limit is its own spending ceiling, not a slice of the account wallet. Every key may be
  // set to the full remaining account balance; the sums may exceed it because all keys share one pool
  // (the pool is consumed on call and stops everyone once exhausted).
- return (await db.query(`SELECT list_credit_fen::text, greatest(0,floor(list_credit_fen))::text AS unallocated_fen
-   FROM billing_accounts WHERE id=$1`,[accountId])).rows[0];
+ await db.query('SELECT id FROM billing_accounts WHERE id=$1 FOR UPDATE',[accountId]);
+ return visibleCredit(await prepareCredit(db,accountId));
 }
 export const MAX_PAID_KEYS=10;
 
@@ -77,11 +88,11 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
     (SELECT count(*)::int FROM customer_calls c WHERE c.key_id=k.id) AS calls
     FROM customer_api_keys k WHERE k.account_id=$1 AND k.purpose='api' ORDER BY k.created_at DESC`,[a.id])).rows;
   const calls=(await pool.query('SELECT id,model_id,status,charged_yuan,input_tokens,cached_input_tokens,output_tokens,latency_ms,error_code,created_at FROM customer_calls WHERE account_id=$1 ORDER BY created_at DESC LIMIT 100',[a.id])).rows;
-  const held=(await pool.query("SELECT coalesce(sum(hold_yuan)*100,0) AS n FROM customer_calls WHERE account_id=$1 AND status IN ('pending','awaiting_bill')",[a.id])).rows[0].n;
-  const allocation=await paidKeyAllocation(pool,a.id);
+  const allocation=await transaction(pool,db=>paidKeyAllocation(db,a.id));
+  const held=allocation.held_fen;
   const personal=!a.organization_id;
   const configured=cfg.customerPaid?.models?.length?customerCatalogModelIds(cfg,personal):undefined;
-  res.json({enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models:customerUsagePrices(routes,cfg,{personal}),configured_model_ids:configured,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,unallocated_fen:allocation.unallocated_fen});
+  res.json({enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models:customerUsagePrices(routes,cfg,{personal}),configured_model_ids:configured,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls});
  });
  app.post('/api/customer-credit/keys',requireCustomer,async(req,res)=>{
   if(!paidEnabled(cfg))throw new HttpError(503,'客户付费调用尚未开放');
@@ -117,9 +128,10 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   if(delta===null&&(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0))throw new HttpError(400,'请输入新的额度消费上限');
   const kid=id(req.params.key);let nextLimit;
   const r=await transaction(pool,async db=>{
+   const allocation=await paidKeyAllocation(db,a.id);
    const k=(await db.query('SELECT id,limit_yuan FROM customer_api_keys WHERE id=$1 AND account_id=$2 FOR UPDATE',[kid,a.id])).rows[0];if(!k)throw new HttpError(404,'Key 不存在');
    const used=Number((await db.query("SELECT coalesce(sum(coalesce(charged_yuan,CASE WHEN status IN ('pending','awaiting_bill') THEN hold_yuan END)),0) AS n FROM customer_calls WHERE key_id=$1",[kid])).rows[0].n);
-   const current=Number(k.limit_yuan),row=(await db.query('SELECT list_credit_fen FROM billing_accounts WHERE id=$1 FOR UPDATE',[a.id])).rows[0],remaining=Number(row.list_credit_fen)/100;
+   const current=Number(k.limit_yuan),remaining=Number(allocation.available_fen)/100;
    if(delta!==null){
     const change=Number(delta);
     if(change>remaining+0.0001)throw new HttpError(409,`最多可增加 ¥${remaining.toFixed(2)}（当前个人可用额度）`);

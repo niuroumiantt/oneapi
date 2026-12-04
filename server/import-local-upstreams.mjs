@@ -1,7 +1,7 @@
 // One-time, operator-invoked migration. Input arrives on stdin; never log credentials.
 import pg from 'pg';
 import {config,vault,hash,transaction,audit} from './src/core.mjs';
-import {validateLabBaseUrl} from './src/supplier-lab.mjs';
+import {validateLabBaseUrl} from './src/supplier-url.mjs';
 if((process.env.SUPPLIER_LAB_SECRET||'').length<32)throw Error('credential_encryption_not_configured');
 const cfg=config(),box=vault(process.env.SUPPLIER_LAB_SECRET||''),pool=new pg.Pool({connectionString:cfg.databaseURL});
 try {

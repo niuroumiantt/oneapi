@@ -162,12 +162,10 @@ export function paymentRoutes(app,pool,requireCustomer,cfg,clients){
    await db.query('SELECT id FROM billing_accounts WHERE id=$1 FOR UPDATE',[account.id]);
    const existing=(await db.query('SELECT * FROM payment_orders WHERE created_by=$1 AND idempotency_key=$2',[req.customer.id,key])).rows[0];
    if(existing){if((existing.discount_snapshot.model_pack_confirmation??null)!==(req.body?.model_pack_confirmation??null)||(req.body?.expected_face_fen!==undefined&&Number(req.body.expected_face_fen)!==Number(existing.face_fen))||(req.body?.expected_cash_fen!==undefined&&Number(req.body.expected_cash_fen)!==Number(existing.amount_fen))||(cashInput===null)!==(existing.discount_snapshot.requested_cash_fen===undefined)||existing.account_id!==account.id||(cashInput===null?Number(existing.face_fen)!==face:Number(existing.discount_snapshot.requested_cash_fen)!==cashInput)||existing.provider!==provider||String(existing.discount_snapshot.requested_code||'')!==String(req.body?.promo_code||'').trim().toUpperCase())throw new HttpError(409,'订单信息已变化，请重新下单');return {order:existing,created:false};}
-   const quote=await quotePack(db,account,face,req.body?.promo_code,{cashFen:cashInput,buyerId:req.customer.id,cwEnabled:!!cfg.cw?.enabled,models:cfg.cw?.modelPacks&&cfg.customerPaid?.enabled?cfg.customerPaid.models:[]});
+   const quote=await quotePack(db,account,face,req.body?.promo_code,{cashFen:cashInput,buyerId:req.customer.id,cwEnabled:!!cfg.cw?.enabled});
    if(req.body?.expected_cash_fen!==undefined&&Number(req.body.expected_cash_fen)!==quote.amount_fen)throw new HttpError(409,'优惠已变化，请重新查看实付金额');
    if(req.body?.expected_face_fen!==undefined&&Number(req.body.expected_face_fen)!==quote.face_fen)throw new HttpError(409,'到账额度已变化，请重新确认');
    if(cashInput!==null&&req.body?.expected_face_fen===undefined)throw new HttpError(400,'请先确认本次到账额度');
-   if(quote.discount_snapshot.model_pack_confirmation&&(quote.discount_snapshot.model_pack_confirmation!==req.body?.model_pack_confirmation||req.body?.expected_cash_fen===undefined))
-    throw new HttpError(409,'模型或报价已变化，请重新核对后付款');
    if(quote.discount_snapshot.refund_policy?.non_refundable && req.body?.accepted_refund_policy!==quote.discount_snapshot.refund_policy_key)throw new HttpError(409,'请先阅读并确认本次优惠的不可自助退款约定；规则变化后需要重新确认');
    quote.discount_snapshot.refund_policy_accepted_at=quote.discount_snapshot.refund_policy?.non_refundable?new Date().toISOString():null;
    quote.discount_snapshot.requested_code=String(req.body?.promo_code||'').trim().toUpperCase();
@@ -184,7 +182,7 @@ export function paymentRoutes(app,pool,requireCustomer,cfg,clients){
  }
  app.post('/api/billing/quote',requireCustomer,async(req,res)=>{
   const account=await accountFor(pool,req.customer.id,req.body?.organization_id?id(req.body.organization_id):null,{create:true});
-  const quote=await transaction(pool,db=>quotePack(db,account,parseRechargeFen(req.body?.face_fen??req.body?.cash_fen),req.body?.promo_code,{cashFen:req.body?.cash_fen===undefined?null:parseRechargeFen(req.body.cash_fen),buyerId:req.customer.id,cwEnabled:!!cfg.cw?.enabled,models:cfg.cw?.modelPacks&&cfg.customerPaid?.enabled?cfg.customerPaid.models:[]}));
+  const quote=await transaction(pool,db=>quotePack(db,account,parseRechargeFen(req.body?.face_fen??req.body?.cash_fen),req.body?.promo_code,{cashFen:req.body?.cash_fen===undefined?null:parseRechargeFen(req.body.cash_fen),buyerId:req.customer.id,cwEnabled:!!cfg.cw?.enabled}));
   const models=!account.organization_id&&req.body?.include_model_prices===true&&paidEnabled(cfg)
    ?customerUsagePrices(await paidRoutes(pool,cfg),cfg,{personal:true}):undefined;
   res.json({...quote,discount_snapshot:publicDiscount(quote.discount_snapshot),models});

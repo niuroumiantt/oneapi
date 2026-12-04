@@ -5,7 +5,8 @@ import {costSafeFetch} from './output-guard.mjs';
 // shown next to the employees' real peak concurrency on the same model.
 import { HttpError, audit, id, vault } from './core.mjs';
 import { requireTechnical } from './workspaces.mjs';
-import { validateLabBaseUrl, calculateProbeCostYuan } from './supplier-lab.mjs';
+import { validateLabBaseUrl } from './supplier-url.mjs';
+import { calculateProbeCostYuan } from './compare-pricing.mjs';
 import { findOfficialModel } from './official-models.mjs';
 
 const memo = n => Array.from({ length: n }, (_, i) => `第${i + 1}段：项目组本周完成了接口联调、文档更新和两次回归测试，客户反馈主要集中在响应速度、错误提示和账单明细三个方面，下周计划优化缓存策略并补充监控告警。`).join('\n');

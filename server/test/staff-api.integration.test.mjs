@@ -54,7 +54,7 @@ test('staff API uses only preassigned company allowance and own keys',{skip:!url
   const all=await call('/api/staff/self-api/usage?period=all');assert.equal(all.data.totals.calls,'41');assert.equal(all.data.totals.cash_fen,'150');
   const other=await call('/api/staff/self-api/usage?period=all',null,b);assert.equal(other.data.totals.cash_fen,'900');
   const detail=await call('/api/staff/self-api/usage/calls?period=all&size=3&page=0');assert.equal(detail.status,200,JSON.stringify(detail.data));assert.equal(detail.data.items.length,3);assert.equal(detail.data.has_more,true);assert.equal(detail.data.items[0].cash_fen,'1');
-  const large=await call('/api/staff/self-api/usage/calls?period=all&size=100');assert.equal(large.status,200,JSON.stringify(large.data));assert.equal(large.data.items.length,40);assert.equal(large.data.has_more,false);
+  const large=await call('/api/staff/self-api/usage/calls?period=all&size=100');assert.equal(large.status,200,JSON.stringify(large.data));assert.equal(large.data.items.length,41);assert.equal(large.data.has_more,false);
   assert.equal((await call('/api/staff/self-api/usage/calls?size=200')).status,400);
   await pool.query('UPDATE employee_api_keys SET revoked_at=now() WHERE id=$1',[another.data.key.id]);
   assert.equal((await call('/api/staff/self-api/usage?period=all',null,b)).data.totals.calls,'1');
@@ -65,6 +65,12 @@ test('staff API uses only preassigned company allowance and own keys',{skip:!url
   assert.equal((await call('/api/staff/self-api/keys/'+key+'/revoke',{},b)).status,404);
   assert.equal((await call('/api/staff/self-api/keys/'+key+'/manage',{label:'new',limit_yuan:500})).status,409);
   assert.equal((await call('/api/staff/self-api/keys/'+key+'/manage',{label:'new',limit_yuan:5})).status,200);
+  assert.equal((await call('/api/staff/self-api/keys/'+key+'/label',{label:'foreign'},b)).status,404);
+  const renamed=await call('/api/staff/self-api/keys/'+key+'/label',{label:'Renamed',limit_yuan:null});
+  assert.equal(renamed.status,200,JSON.stringify(renamed.data));assert.equal(renamed.data.key.label,'Renamed');assert.equal(Number(renamed.data.key.limit_yuan),5);
+  await Promise.all([call('/api/staff/self-api/keys/'+key+'/label',{label:'Concurrent rename'}),call('/api/staff/self-api/keys/'+key+'/manage',{label:'Manager edit',limit_yuan:7})]);
+  assert.equal(Number((await pool.query('SELECT limit_yuan FROM employee_api_keys WHERE id=$1',[key])).rows[0].limit_yuan),7);
+  assert.equal((await call('/api/staff/self-api/keys/'+key+'/label',{label:''})).status,400);
   const view=await call('/api/staff/self-api/status');assert.equal(view.data.keys[0].secret,undefined);
   assert.ok((await call('/api/staff/self-api/status',null,b)).data.keys.every(k=>k.id!==key));
  });

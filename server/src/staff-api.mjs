@@ -30,7 +30,7 @@ export function staffApiRoutes(app,pool,cfg,requireStaff){
  app.get('/api/staff/self-api/usage/chart',requireStaff,identity,async(req,res)=>res.json(await readPersonalUsageChart(pool,req.customer.id,new Date(),{allocated:true})));
  app.get('/api/staff/self-api/usage',requireStaff,identity,async(req,res)=>res.json(await readPersonalUsage(pool,req.customer.id,req.query.period||'month',{allocated:true})));
  app.get('/api/staff/self-api/usage/calls',requireStaff,identity,async(req,res)=>res.json(await readPersonalCalls(pool,req.customer.id,req.query,{allocated:true})));
- const routes={get:new Set(['/status']),post:new Set(['/keys','/keys/:key/manage','/keys/:key/revoke'])};
+ const routes={get:new Set(['/status']),post:new Set(['/keys','/keys/:key/label','/keys/:key/manage','/keys/:key/revoke'])};
  const adapter=Object.fromEntries(['get','post','put'].map(method=>[method,(path,_auth,...handlers)=>{
   const suffix=path.replace('/api/employee-credit','');
   if(routes[method]?.has(suffix))app[method]('/api/staff/self-api'+suffix,requireStaff,identity,...handlers);

@@ -63,6 +63,21 @@ test('available model action is short and capability tags never wrap',()=>{
  assert.match(css,/\.mm-available th:last-child \{ width:176px; \}/);
 });
 
+test('empty selected models show a right-to-left pick guide',()=>{
+ const window={innerWidth:1500,innerHeight:900};
+ const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:n=>`<i data-icon="${n}"></i>`,personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
+ const html=vm.runInContext(section(' function personalModelCollection(', '\n }\n')+'\n }\npersonalModelCollection([],true)',context);
+ assert.match(html,/mm-empty-guide/);
+ assert.match(html,/mm-empty-arrows/);
+ assert.match(html,/加入模型库/);
+ assert.match(html,/备选模型/);
+ assert.match(html,/已选模型/);
+ const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
+ assert.match(css,/mm-flow-dash/);
+ assert.match(css,/mm-add-nudge/);
+ assert.match(css,/mm-flow-bridge/);
+});
+
 test('public market displays an observed peak price or labels the catalog fallback',async()=>{
  const nodes={'market-detail':{},'model-grid':{}};
  const window={SemiflyModels:catalog};

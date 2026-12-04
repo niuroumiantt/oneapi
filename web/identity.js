@@ -307,7 +307,11 @@ function refreshResetLinkCooldown(){
  const personalModelPages={selected:0,available:0};
  const compactSections=(group,items)=>`<nav class="personal-compact-sections" aria-label="页面分区">${items.map(([key,text])=>`<button type="button" data-live="personal-compact-section" data-group="${group}" data-section="${key}" aria-pressed="${personalCompactViews[group]===key}">${text}</button>`).join('')}</nav>`;
  function personalModelCollection(models,selected){
-  if(!models.length)return `<p class="mm-empty">${selected?'在备选模型中加入模型，再为已选模型生成 Key。':'全部模型都已加入。'}</p>`;
+  if(!models.length){
+   if(!selected)return `<p class="mm-empty">全部模型都已加入。</p>`;
+   const addHint=employeeApi?'加入':'加入模型库';
+   return `<div class="mm-empty mm-empty-guide" role="status"><div class="mm-empty-visual" aria-hidden="true"><span class="mm-empty-pill">备选模型</span><span class="mm-empty-arrows"><i></i><i></i><i></i></span><span class="mm-empty-pill mm-empty-pill-on">${ico('list-plus')}已选模型</span></div><p>从备选模型点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
+  }
   const group=selected?'selected':'available';
   const size=employeeApi?models.length:window.innerWidth<=700?2:window.innerHeight<800?4:6;
   const pages=Math.ceil(models.length/size),page=Math.min(personalModelPages[group],pages-1);
@@ -319,11 +323,11 @@ function refreshResetLinkCooldown(){
   }).join('')}</tbody></table>${pages>1?`<nav class="pu-pages mm-pages" aria-label="${selected?'已选':'备选'}模型分页"><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}`;
  }
  function personalModelsContent(){
-  const chosen=new Set(personalChosenModels()),catalog=personalCatalog(),selected=catalog.filter(m=>chosen.has(m.id)),available=catalog.filter(m=>!chosen.has(m.id)),callable=(paidCredit?.models||[]).filter(m=>chosen.has(m.id));
-  return `<section class="personal-models my-models" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
+  const chosen=new Set(personalChosenModels()),catalog=personalCatalog(),selected=catalog.filter(m=>chosen.has(m.id)),available=catalog.filter(m=>!chosen.has(m.id)),callable=(paidCredit?.models||[]).filter(m=>chosen.has(m.id)),guideEmpty=!selected.length&&!!available.length;
+  return `<section class="personal-models my-models${guideEmpty?' mm-needs-pick':''}" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
    ${employeeApi?'':compactSections('models',[['available','备选模型'],['selected','已选模型']])}
-   <section class="mm-section mm-selected" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title">已选模型 <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${available.length?`<button type="button" data-live="personal-model-add-all">${ico('list-plus')}全选</button>`:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}为已选模型生成 Key</button></div></div>${personalModelCollection(selected,true)}</section>
-   ${(available.length||!employeeApi)?`<section class="mm-section mm-available" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title">备选模型 <span>${available.length}</span></h2><span class="mm-selection-note">加入清单，或直接接入</span></div>${personalModelCollection(available,false)}</section>`:''}
+   <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title">已选模型 <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${available.length?`<button type="button" data-live="personal-model-add-all">${ico('list-plus')}全选</button>`:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}为已选模型生成 Key</button></div></div>${personalModelCollection(selected,true)}${guideEmpty?`<div class="mm-flow-bridge" aria-hidden="true"><span class="mm-flow-bridge-arrow">${ico('arrow-left')}</span><small>加入</small></div>`:''}</section>
+   ${(available.length||!employeeApi)?`<section class="mm-section mm-available${guideEmpty?' mm-available-guide':''}" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title">备选模型 <span>${available.length}</span></h2><span class="mm-selection-note">点「${employeeApi?'加入':'加入模型库'}」放进已选，再生成 Key</span></div>${personalModelCollection(available,false)}</section>`:''}
    <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;
  }
@@ -458,6 +462,14 @@ const pythonExample=(baseUrl,model,key)=>`from openai import OpenAI\n\nclient = 
  // Average per minute over the last 24 hours, the same definition KerAPI uses.
  const perMinute=(value,minutes=1440)=>{const v=Number(value||0)/minutes;return v===0?'0':v<0.01?'<0.01':v<10?v.toFixed(2):Math.round(v).toLocaleString('zh-CN');};
  const loadCell=x=>`<td class="load-cell" data-sort="${Number(x.calls_24h||0)}" title="最近 24 小时：${Number(x.calls_24h||0)} 次调用，${Number(x.tokens_24h||0).toLocaleString('zh-CN')} Token；峰值为最忙的一分钟"><b>${perMinute(x.calls_24h)}</b> / ${perMinute(x.tokens_24h)}<small>峰值 ${Number(x.peak_rpm||0)} 次/分</small></td>`;
+ function keyTable(keys,{owner=false,action='employee-revoke'}={}){
+  if(!keys.length)return '<p class="personal-model-empty">还没有 Key。</p>';
+  const manage=action==='team-key-revoke'?'team-key-manage':'employee-key-manage';
+  return `<div class="personal-table-wrap"><table><thead><tr><th>Key</th>${owner?'<th>员工</th>':''}<th>模型</th><th>已用 / 上限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>{
+   const inactive=Boolean(k.revoked_at)||(k.expires_at&&Date.parse(k.expires_at)<=Date.now());
+   return `<tr><td>${esc(k.label)}<small>••••${esc(k.key_hint)}</small></td>${owner?`<td>${esc(k.owner_name||k.name||k.owner_id)}</td>`:''}<td>${k.model_ids?.length?k.model_ids.map(esc).join('、'):'全部可用模型'}</td><td>${yuan2(k.used_yuan)} / ${k.limit_yuan==null?'共用员工额度':yuan2(k.limit_yuan)}</td><td>${inactive?'已停用或到期':'有效'}</td><td>${inactive?'—':btn('管理',manage,`data-id="${esc(k.id)}"`,'quiet')+' '+btn('停用',action,`data-id="${esc(k.id)}"`,'quiet')}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+ }
  function memberDetailBody(userId,d){
   const p=lastOrg?.members.find(x=>x.user_id===userId)||{},u=teamUsage?.members.find(x=>x.user_id===userId),index=lastOrg?.members.findIndex(x=>x.user_id===userId)??-1;
   const name=p.name||u?.name||'员工',on=(p.status||u?.status)==='active',fact=(k,v)=>`<div><span>${k}</span><b>${v}</b></div>`,when=v=>v?msTime(v):'—';
@@ -536,7 +548,7 @@ const max=total,green=giftCode?BigInt(s.green_fen||0):0n,red=BigInt(s.red_fen||0
 const pct=v=>Number(max)>0?Math.max(0,Math.min(100,Number(v)/Number(max)*100)):0;
 const gw=pct(green),rw=pct(red),sw=pct(spent);
 const policy=giftCode?'只退红色实付剩余、不收手续费；绿色赠送在退款时整条收回并关闭额度包。':'只退剩余实付、不收手续费；折扣兑换的额度按购买时的订单口径使用。';
-const refund=panelOrg?'':`<div class="credit-bar-refund">当前可自助退 ${personalMoney(refundableTotal(personalBilling.packs||[]))}${refundableTotal(personalBilling.packs||[])>0n?`<a href="#${refundRoute}">去退款 →</a>`:''}<a href="#support">提交工单</a></div><p class="credit-bar-policy">${policy}首次 VIP 激活款、已开票金额及约定不可退款的优惠款项需提交工单；不可退实付仍可用于消费。</p>`;
+const refund=panelOrg?'':`<div class="credit-bar-refund">当前可自助退 ${personalMoney(s.refundable_fen)}${BigInt(s.refundable_fen||0)>0n?`<a href="#${refundRoute}">去退款 →</a>`:''}<a href="#support">提交工单</a></div><p class="credit-bar-policy">${policy}首次 VIP 激活款、已开票金额及约定不可退款的优惠款项需提交工单；不可退实付仍可用于消费。</p>`;
 const expired=giftCode&&s.expired_gift_fen&&BigInt(s.expired_gift_fen)>0n?`<p class="credit-bar-expired">已过期赠送 ${personalMoney(s.expired_gift_fen)}（赠送额度半年有效，过期自动作废，实付不受影响）</p>`:'';
 const giftSeg=giftCode?`<i class="seg-green" style="width:${gw}%">${gw>=18?personalMoney(String(green)):''}</i>`:'';
 const giftLegend=giftCode?`<span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span>`:'';
@@ -1180,11 +1192,41 @@ let focusKeyId='';
   const workspace=spaces.length>1?`<label class="pc-workspace">${ico('building-2')}<select data-workspace-select aria-label="当前工作空间">${spaces.map(s=>`<option value="${esc(s.value)}" ${s.current?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:org?`<span class="pc-workspace">${ico('building-2')}<span class="pc-workspace-name" title="${esc(org.name)}">${esc(org.name)}</span></span>`:'';
   return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu(me.user,'customer',settings),tools:`<strong class="pc-product-title">工作台</strong><div class="pc-topbar-actions"><span class="pc-identity">${role}</span>${workspace}${purchaseEntry('header',true)}</div>`});
  }
- const analytics={range:'24h',data:null,at:0,loading:false,cost:'bar',calls:'trend'};
- function loadAnalytics(force=false){
-  if(analytics.loading||(!force&&analytics.data?.range===analytics.range&&Date.now()-analytics.at<60000))return;
-  analytics.loading=true;
-  api('/api/employee-credit/team/analytics?range='+analytics.range).then(d=>{analytics.data=d;analytics.at=Date.now();}).catch(()=>{analytics.at=Date.now();}).finally(()=>{analytics.loading=false;if(panelOrg&&lastOrg&&orgTab==='usage')organizationV2(lastOrg);});
+ const analytics={range:'24h',request:null,cost:'bar',calls:'trend'};
+ const analyticsCooldown=60000;
+ function analyticsKey(){
+  const org=panelOrg?.organization?.id,owner=me?.user?.id;
+  if(!org||!owner||(!staffCompany()&&current.split('/').slice(0,2).join('/')!=='organization/'+org))return '';
+  // Include the navigation epoch: leaving and returning must not revive an old
+  // response, even if the account, organization and range happen to match again.
+  return JSON.stringify([staffCompany()?'staff':'customer',owner,org,generation,analytics.range]);
+ }
+ function analyticsRequest(){
+  const key=analyticsKey();
+  if(analytics.request?.key!==key)analytics.request={key,data:null,error:null,loading:false,retryAfter:0};
+  return analytics.request;
+ }
+ async function loadAnalytics(force=false){
+  const request=analyticsRequest(),range=analytics.range;
+  if(!request.key||request.loading||(!force&&(request.error||Date.now()<request.retryAfter)))return;
+  request.loading=true;request.error=null;
+  const active=()=>analytics.request===request&&analyticsKey()===request.key;
+  try{
+   const data=await api('/api/employee-credit/team/analytics?range='+range);
+   if(!active())return;
+   if(data.range!==range)throw Error('统计时间范围不匹配，请重试。');
+   request.data=data;
+  }catch(error){
+   if(!active())return;
+   request.data=null;request.error=error.message||'暂时无法读取统计。';
+  }finally{
+   if(active()){
+    request.loading=false;request.retryAfter=Date.now()+analyticsCooldown;
+    // A failed request stays in an explicit error state until a manual retry;
+    // rendering the error must never start another network request.
+    if(lastOrg?.organization?.id===panelOrg?.organization?.id&&orgTab==='usage'&&(pageViews['team-usage']||'trend')==='trend')organizationV2(lastOrg);
+   }
+  }
  }
  const niceMax=v=>{if(!(v>0))return 1;const p=10**Math.floor(Math.log10(v)),m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;};
  const axisLabel=v=>v===0?'0':v<0.01?v.toFixed(4):v<1?v.toFixed(2):v<1000?String(+v.toFixed(1)):v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(v);
@@ -1201,9 +1243,10 @@ let focusKeyId='';
   return `<svg class="an-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="图表">${g}${body}</svg>`;
  }
  function analyticsPanel(){
-  const d=analytics.data,palette=['#8e2deb','#17a673','#f58d09','#2f7de1','#e0457b','#5b6478','#0fb5ba','#c2410c'];
+  const request=analyticsRequest(),d=request.data,palette=['#8e2deb','#17a673','#f58d09','#2f7de1','#e0457b','#5b6478','#0fb5ba','#c2410c'];
   const ranges=`<div class="an-ranges">${[['24h','24 小时'],['7d','7 天'],['30d','30 天']].map(([k,l])=>`<button type="button" data-live="analytics-range" data-range="${k}" class="${analytics.range===k?'active':''}">${l}</button>`).join('')}</div>`;
-  if(!d||d.range!==analytics.range)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><p class="personal-model-empty">正在读取统计…</p>`;
+  if(request.error)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><div class="personal-model-empty" role="alert"><p>统计读取失败：${esc(request.error)}</p><button type="button" class="live-button quiet" data-live="analytics-retry">重新读取统计</button></div>`;
+  if(!d||d.range!==analytics.range)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><p class="personal-model-empty" role="status" aria-busy="true">正在读取统计…</p>`;
   const hourly=d.unit==='hour',count=hourly?24:d.range==='7d'?7:30,now=new Date(Date.now()+8*3600000);
   const keys=Array.from({length:count},(_,i)=>{const t=new Date(now.getTime()-(count-1-i)*(hourly?3600000:86400000));const iso=t.toISOString();return hourly?`${iso.slice(0,10)} ${iso.slice(11,13)}:00`:`${iso.slice(0,10)} 00:00`;});
   const labels=keys.map(k=>hourly?k.slice(11,16):k.slice(5,10)),ids=d.models.map(m=>m.model_id),color=id=>palette[ids.indexOf(id)%palette.length];
@@ -1374,7 +1417,6 @@ let focusKeyId='';
   mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/owner/home">返回老板工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
 
  }
- document.addEventListener('click',async e=>{const b=e.target.closest('[data-tech-sub]');if(!b)return;b.disabled=true;try{const response=await fetch('/api/staff/members/'+encodeURIComponent(b.dataset.techSub)+'/technical-access',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:b.dataset.enabled==='true'})});const result=await response.json();if(!response.ok)throw Error(result.error);await route('staff-account')}catch(error){alert(error.message)}finally{b.disabled=false}});
  const supplyChecks={source:'供应来源',sales_rights:'服务与销售范围',model_version:'模型版本',protocol:'协议与能力',data_region:'数据处理地区',usage_billing:'用量与账单',capacity:'容量与限额'};
  const supplyStatus={candidate:'候选',reviewing:'资料核验中',blocked:'暂停',draft:'草稿'};
  const serviceTypes={unconfirmed:'待确认',model_api:'模型 API',managed_inference:'托管推理',gpu_rental:'GPU 租赁',software_optimization:'软件优化',other:'其他'};
@@ -2312,7 +2354,8 @@ document.addEventListener('change',e=>{
    else if(action==='approve-request'||action==='reject-request'){await api(`/api/platform/organizations/${lastOrg.organization.id}/join-requests/${b.dataset.id}/${action==='approve-request'?'approve':'reject'}`,{});await route(current);}
    else if(action==='member-detail'){openMemberDetail(b.dataset.user);}
    else if(action==='health-refresh'){modelHealthLoading=true;if(panelOrg&&lastOrg)organizationV2(lastOrg);try{const r=await api('/api/employee-credit/model-health/refresh',{});modelHealth=new Map(r.models.map(m=>[m.model_id,m]));modelHealthAt=Date.parse(r.checked_at)||Date.now();modelHealthTried=Date.now();showToast(r.throttled?`刚刚已实测过，${r.retry_after_seconds} 秒后可再次实测。`:'已完成实测。');}finally{modelHealthLoading=false;if(panelOrg&&lastOrg)organizationV2(lastOrg);}}
-   else if(action==='analytics-range'){analytics.range=b.dataset.range;loadAnalytics(true);organizationV2(lastOrg);}
+   else if(action==='analytics-range'){if(!['24h','7d','30d'].includes(b.dataset.range))return;analytics.range=b.dataset.range;loadAnalytics();organizationV2(lastOrg);}
+   else if(action==='analytics-retry'){loadAnalytics(true);organizationV2(lastOrg);}
    else if(action==='analytics-view'){analytics[b.dataset.anGroup]=b.dataset.anView;organizationV2(lastOrg);}
    else if(action==='toggle-summaries'){const on=!teamUsage?.summaries_enabled;dialog(on?'开启调用摘要':'关闭调用摘要',on?`<p class="live-small">开启后，每次调用会保存员工最后一条提问的前 60 个字，用来了解大致在做什么任务。密钥、邮箱、手机号、证件号、长数字会自动隐去；不保存完整对话和模型回复。摘要保存 30 天，只有企业管理者可见。员工生成 Key 的页面会显示这项提示。按《个人信息保护法》，请同时在公司制度中告知员工。</p>${btn('确认开启','confirm-summaries','data-on="1"','primary')}`:`<p class="live-small">关闭后不再记录，已保存的摘要会立即删除，无法恢复。来源、模型和费用记录不受影响。</p>${btn('确认关闭并删除','confirm-summaries','data-on="0"','danger')}`);}
    else if(action==='confirm-summaries'){await api('/api/employee-credit/team/summaries',{enabled:b.dataset.on==='1'},'PUT');document.querySelector('#config-dialog').close();await refreshOrganizationBilling(lastOrg.organization.id,generation);showToast(b.dataset.on==='1'?'已开启调用摘要。':'已关闭，已保存的摘要已删除。');}
@@ -2496,7 +2539,7 @@ document.addEventListener('change',e=>{
     }catch(error){feedback.textContent=error.message;}
    }
    else if(formId==='live-member-update'){await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,values,'PATCH');document.querySelector('#config-dialog').close();await route(current);}
-   else if(formId==='live-staff-update'){const admin=values.admin==='yes';await api(`/api/staff/members/${encodeURIComponent(values.subject)}`,{role:admin?'platform_admin':values.business==='yes'?'operations':'pending',status:values.status},'PATCH');if(!admin&&values.status==='active'){await api(`/api/staff/members/${encodeURIComponent(values.subject)}/technical-access`,{enabled:values.technical==='yes'},'PUT');await api(`/api/staff/members/${encodeURIComponent(values.subject)}/finance-access`,{enabled:values.finance==='yes'&&values.business==='yes'},'PUT');}document.querySelector('#config-dialog').close();await route(current);}
+   else if(formId==='live-staff-update'){const admin=values.admin==='yes';await api(`/api/staff/members/${encodeURIComponent(values.subject)}`,{role:admin?'platform_admin':values.business==='yes'?'operations':'pending',status:values.status},'PATCH');document.querySelector('#config-dialog').close();await route(current);}
    else if(formId==='live-supply-supplier'){const created=await api('/api/staff/suppliers',values);document.querySelector('#config-dialog').close();location.hash='ops/supply/'+created.id;}
    else if(formId==='live-supply-supplier-update'){await api('/api/staff/suppliers/'+values.id,values,'PATCH');document.querySelector('#config-dialog').close();await supplierPage(generation);}
    else if(formId==='live-supply-test'){await api('/api/staff/supplier-offers/'+offerDetail.offer.id+'/tests',{...values,observed_at:new Date(values.observed_at).toISOString()});document.querySelector('#config-dialog').close();await supplierPage(generation,offerDetail.offer.id);showToast('测试证据已登记，仍需核验后才可用于发布决策。');}

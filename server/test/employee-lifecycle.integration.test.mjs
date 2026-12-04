@@ -11,7 +11,7 @@ import {staffApiRoutes} from '../src/staff-api.mjs';
 import {reclaimSettledCredit} from '../src/company-credit.mjs';
 import {enforceStaffSurface} from '../src/staff-policy.mjs';
 const url=process.env.STAFF_SCOPE_TEST_DATABASE_URL;
-test('owner invites, approves, removes and readmits employees with conserved company allowance',{skip:!url},async t=>{
+test('owner invites, approves, suspends, restores, removes and readmits employees with conserved company allowance',{skip:!url},async t=>{
  assert.match(new URL(url).pathname,/_test$/);
  const oldSecret=process.env.SUPPLIER_LAB_SECRET;process.env.SUPPLIER_LAB_SECRET='lifecycle-test-only-secret-1234567890';
  t.after(()=>{if(oldSecret===undefined)delete process.env.SUPPLIER_LAB_SECRET;else process.env.SUPPLIER_LAB_SECRET=oldSecret;});
@@ -24,6 +24,17 @@ test('owner invites, approves, removes and readmits employees with conserved com
   await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[id,id+'@example.test']);
   await pool.query("INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$1,$3,'active')",[id,id+'@example.test',id===owner?'platform_admin':'operations']);
  }
+ const staffState=async subject=>({
+  member:(await pool.query('SELECT * FROM staff_members WHERE subject=$1',[subject])).rows[0],
+  sessions:(await pool.query('SELECT * FROM staff_sessions WHERE subject=$1 ORDER BY token_hash',[subject])).rows
+ });
+ const staffSession=async subject=>{await pool.query("INSERT INTO staff_sessions(token_hash,subject,access_payload,expires_at) VALUES($1,$2,'test-only',now()+interval '1 hour')",[randomUUID(),subject]);};
+ const personalState=async()=>({
+  user:(await pool.query('SELECT * FROM "user" WHERE id=$1',[employee])).rows[0],
+  sessions:(await pool.query('SELECT * FROM session WHERE "userId"=$1 ORDER BY id',[employee])).rows
+ });
+ await pool.query('INSERT INTO session(id,"userId",token,"expiresAt","createdAt","updatedAt") VALUES($1,$2,$3,now()+interval \'1 day\',now(),now())',[randomUUID(),employee,randomUUID()]);
+ const personalBefore=await personalState();
  const org=(await pool.query("INSERT INTO organizations(name,created_by) VALUES('Lifecycle test',$1) RETURNING id",[owner])).rows[0].id;
  cfg.employeeCredit={organizationId:org};
  await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'owner')",[org,owner]);
@@ -67,8 +78,103 @@ test('owner invites, approves, removes and readmits employees with conserved com
  const key=await call('/api/staff/self-api/keys',{user:employee,body:{label:'Lifecycle key'}});assert.equal(key.status,201,JSON.stringify(key.data));
  await pool.query('UPDATE employee_credit_accounts SET spent_yuan=2 WHERE user_id=$1',[employee]);
  const pending=(await pool.query("INSERT INTO employee_calls(key_id,owner_id,model_id,status,hold_yuan) VALUES($1,$2,'deepseek-v4-pro','awaiting_bill',3) RETURNING id",[key.data.key.id,employee])).rows[0].id;
+ const memberPath=op+'/members/'+member.id;
+ const creditState=async()=>({
+  account:(await pool.query('SELECT * FROM employee_credit_accounts WHERE user_id=$1',[employee])).rows[0],
+  pool:(await pool.query('SELECT * FROM company_credit_pools WHERE organization_id=$1',[org])).rows[0],
+  ledger:(await pool.query('SELECT * FROM company_credit_ledger WHERE organization_id=$1 ORDER BY id',[org])).rows,
+  keys:(await pool.query('SELECT * FROM employee_api_keys WHERE owner_id=$1 ORDER BY id',[employee])).rows
+ });
+ await t.test('suspension revokes all staff sessions; restoration approves pending staff without adding credit',async()=>{
+  // Verified email matching is case-insensitive.
+  await pool.query('UPDATE staff_members SET email=upper(email) WHERE subject=$1',[employee]);
+  await staffSession(employee);await staffSession(employee);
+  const before=await creditState();
+  assert.equal((await call(memberPath,{method:'PATCH',body:{status:'suspended'}})).status,200);
+  const suspended=await staffState(employee);
+  assert.equal(suspended.member.status,'suspended');assert.equal(suspended.member.role,'operations');assert.deepEqual(suspended.sessions,[]);
+  assert.equal((await pool.query('SELECT status FROM memberships WHERE id=$1',[member.id])).rows[0].status,'suspended');
+  assert.equal((await call('/api/staff/self-api/status',{user:employee})).status,403);
+  const personal=await call(mePath,{user:employee});assert.equal(personal.status,200);assert.deepEqual(personal.data.organizations,[]);
+  assert.deepEqual(await personalState(),personalBefore);assert.deepEqual(await creditState(),before);
+  await pool.query("UPDATE staff_members SET status='active' WHERE subject=$1",[employee]);
+  await staffSession(employee);
+  assert.equal((await call(memberPath,{method:'PATCH',body:{status:'suspended'}})).status,200);
+  assert.equal((await staffState(employee)).member.status,'suspended');
+  assert.deepEqual((await staffState(employee)).sessions,[]);
+  // An SSO login while suspended can leave a session; restoring must revoke it too.
+  await pool.query("UPDATE staff_members SET role='pending' WHERE subject=$1",[employee]);
+  await staffSession(employee);
+  assert.equal((await call(memberPath,{method:'PATCH',body:{status:'active'}})).status,200);
+  const restored=await staffState(employee);
+  assert.equal(restored.member.status,'active');assert.equal(restored.member.role,'operations');assert.deepEqual(restored.sessions,[]);
+  assert.equal((await pool.query('SELECT status FROM memberships WHERE id=$1',[member.id])).rows[0].status,'active');
+  assert.equal((await call('/api/staff/self-api/status',{user:employee})).status,200);
+  assert.equal((await call(mePath,{user:employee})).data.organizations[0].company_workspace,'employee');
+  assert.deepEqual(await personalState(),personalBefore);assert.deepEqual(await creditState(),before);
+ });
+ await t.test('ordinary edits and repeated active status never restore independently suspended staff',async()=>{
+  const department=await call(op+'/departments',{body:{name:'Lifecycle department'}});assert.equal(department.status,201);
+  await pool.query("UPDATE staff_members SET status='suspended',role='support' WHERE subject=$1",[employee]);
+  await staffSession(employee);const before=await staffState(employee);
+  for(const body of [{department:'Lifecycle department'},{role:'owner'},{role:'member',status:'active'},{status:'active'}]){
+   assert.equal((await call(memberPath,{method:'PATCH',body})).status,200);
+   assert.deepEqual(await staffState(employee),before);
+  }
+  assert.equal((await call('/api/staff/self-api/status',{user:employee})).status,403);
+  assert.equal((await call(memberPath,{method:'PATCH',body:{status:'suspended'}})).status,200);
+  assert.equal((await call(memberPath,{method:'PATCH',body:{status:'active'}})).status,200);
+  assert.equal((await staffState(employee)).member.role,'operations');assert.deepEqual((await staffState(employee)).sessions,[]);
+ });
+ await t.test('external organization suspension, restoration and removal cannot change internal staff or credit',async()=>{
+  const external=(await pool.query("INSERT INTO organizations(name,created_by) VALUES('External lifecycle test',$1) RETURNING id",[owner])).rows[0].id;
+  await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'owner')",[external,owner]);
+  const externalMember=(await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'member') RETURNING id",[external,employee])).rows[0].id;
+  const path='/api/platform/organizations/'+external+'/members/'+externalMember;
+  await staffSession(employee);const before=await staffState(employee),allowance=await creditState();
+  for(const status of ['suspended','active']){
+   assert.equal((await call(path,{method:'PATCH',body:{status}})).status,200);
+   assert.deepEqual(await staffState(employee),before);
+  }
+  assert.equal((await call(path,{method:'DELETE'})).status,200);
+  assert.deepEqual(await staffState(employee),before);assert.deepEqual(await creditState(),allowance);
+  assert.deepEqual(await personalState(),personalBefore);
+ });
+ await t.test('unverified email cannot change staff access',async()=>{
+  const unverified=(await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'member') RETURNING id",[org,outsider])).rows[0].id;
+  await pool.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',[outsider]);
+  await staffSession(outsider);const before=await staffState(outsider);
+  const path=op+'/members/'+unverified;
+  for(const status of ['suspended','active']){
+   assert.equal((await call(path,{method:'PATCH',body:{status}})).status,200);
+   assert.deepEqual(await staffState(outsider),before);
+  }
+  assert.equal((await call(path,{method:'DELETE'})).status,200);
+  assert.deepEqual(await staffState(outsider),before);
+  await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[outsider]);
+ });
+ await t.test('last manager protection and platform-owner staff/session protection remain intact',async()=>{
+  const ownerMember=(await call(op)).data.members.find(m=>m.user_id===owner);
+  await staffSession(owner);const before=await staffState(owner);
+  for(const body of [{status:'suspended'},{role:'member'}])assert.equal((await call(op+'/members/'+ownerMember.id,{method:'PATCH',body})).status,409);
+  assert.equal((await call(op+'/members/'+ownerMember.id,{method:'DELETE'})).status,409);
+  assert.deepEqual(await staffState(owner),before);
+  // Another platform owner represented as an ordinary company member must also be excluded.
+  await pool.query("UPDATE staff_members SET role='platform_admin' WHERE subject=$1",[outsider]);
+  const otherOwner=(await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'member') RETURNING id",[org,outsider])).rows[0].id;
+  const protectedStaff=await staffState(outsider),path=op+'/members/'+otherOwner;
+  for(const status of ['suspended','active']){
+   assert.equal((await call(path,{method:'PATCH',body:{status}})).status,200);
+   assert.deepEqual(await staffState(outsider),protectedStaff);
+  }
+  assert.equal((await call(path,{method:'DELETE'})).status,200);
+  assert.deepEqual(await staffState(outsider),protectedStaff);
+ });
  await t.test('removal revokes keys and staff, returns only free allowance once',async()=>{
+  assert.ok((await staffState(employee)).sessions.length>0);
   assert.equal((await call(op+'/members/'+member.id,{method:'DELETE'})).status,200);
+  assert.equal((await staffState(employee)).member.status,'suspended');assert.deepEqual((await staffState(employee)).sessions,[]);
+  assert.deepEqual(await personalState(),personalBefore);
   assert.equal((await call(op+'/members/'+member.id,{method:'DELETE'})).status,404);
   assert.equal(Number((await call(cp+'/credit/team')).data.company_pool.available_yuan),5);
   assert.ok((await pool.query('SELECT revoked_at FROM employee_api_keys WHERE id=$1',[key.data.key.id])).rows[0].revoked_at);
@@ -79,7 +185,10 @@ test('owner invites, approves, removes and readmits employees with conserved com
   const fresh=await invite();assert.notEqual(fresh.data.id,link.data.id);invitation=fresh.data.url.split('/#join/')[1];
   assert.equal((await join()).status,202);
   assert.equal((await join()).status,202);
+  await staffSession(employee);
   assert.equal((await call(op+'/join-requests/'+request+'/approve',{body:{}})).status,200);
+  assert.equal((await staffState(employee)).member.status,'active');assert.deepEqual((await staffState(employee)).sessions,[]);
+  assert.deepEqual(await personalState(),personalBefore);
   assert.equal((await call(cp+'/credit/team/members/'+employee+'/quota',{body:{yuan:10}})).status,409);
   await pool.query("UPDATE employee_calls SET status='settled',charged_yuan=1 WHERE id=$1",[pending]);
   await pool.query('UPDATE employee_credit_accounts SET spent_yuan=spent_yuan+1 WHERE user_id=$1',[employee]);

@@ -478,7 +478,7 @@ async function draw() {
  $('#technical').hidden = !ownerSurface||!state.dash.staff.technical;
  if(!allowedPage(page)){ $('#nav').innerHTML='';drawNav('home');content.innerHTML='<div class="panel empty">此页面不属于员工工作台。请返回今日工作；经营、供应与资金由老板身份管理。<p><button data-go="home">返回今日工作</button></p></div>';return; }
  drawNav(page);
- if (PAGES[page].gate && !state.dash.staff[PAGES[page].gate]) { content.innerHTML = '<div class="panel empty">这一页需要财务权限。请平台管理员在“账户与权限”里为你打开财务开关。</div>'; return; }
+ if (PAGES[page].gate && !state.dash.staff[PAGES[page].gate]) { content.innerHTML = '<div class="panel empty">这一页仅限有效老板身份访问，员工身份不能通过单独授权获得财务权限。</div>'; return; }
  if(API_VIEWS[page]){
   ++drawing;const frame=document.querySelector('#employee-api-frame');
   if(frame?.contentWindow){if(!apiInnerNavigation)frame.contentWindow.location.replace('/employee-api.html#'+API_VIEWS[page]);}

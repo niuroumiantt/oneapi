@@ -15,6 +15,48 @@ test('company adapter maps only own endpoints and keeps shared quota separate fr
  for(const path of ['/api/billing/personal','/api/customer-credit/packs','/api/customer-credit/status?org=other','/api/employee-credit/team'])await assert.rejects(c.request(path));
  assert.equal(requests.length,2);
 });
+test('rename uses the label-only endpoint, never replays a cached or supplied cap',async()=>{
+ for(const cap of [null,'20.00']){
+  const {context:c,requests}=context();c.normalize({...data,keys:[{...data.keys[0],limit_yuan:cap}]});
+  await c.request('/api/customer-credit/keys/own/label',{label:'Renamed',limit_yuan:cap});
+  assert.equal(requests.length,1);assert.equal(requests[0].path,'/api/staff/self-api/keys/own/label');
+  assert.equal(requests[0].options.method,'POST');assert.deepEqual(JSON.parse(requests[0].options.body),{label:'Renamed'});
+ }
+ const {context:c,requests}=context();
+ for(const suffix of ['own/label?org=other','own/label/extra','own/manage','../label','%2e%2e/label','a%2fb/label','a\\\\b/label','own/label#extra','own/label\n'])await assert.rejects(c.request('/api/customer-credit/keys/'+suffix,{label:'No'}));
+ assert.equal(requests.length,0);
+ for(const suffix of ['label','limit']){
+  await c.request('/api/customer-credit/usage?period=/'+suffix);
+  const request=requests.at(-1);assert.equal(request.options.method,'GET');assert.equal(request.options.body,undefined);
+  assert.equal(request.path,'/api/staff/self-api/usage?period=/'+suffix,'query values cannot trigger key action mapping');
+ }
+});
+test('rename form refreshes status without changing a concurrently updated cap or usage',async()=>{
+ const stored={...data,keys:[{...data.keys[0],limit_yuan:'20.00'}]},requests=[],window={};
+ vm.runInNewContext(adapter,{window,fetch:async(path,options)=>{
+  requests.push(path);
+  if(path.endsWith('/label')){
+   const body=JSON.parse(options.body);assert.deepEqual(body,{label:'New name'});
+   stored.keys[0].label=body.label;
+  }else assert.ok(path.endsWith('/status'));
+  return {ok:true,json:async()=>stored};
+ }});
+ const c=window.EmployeeApiContext;c.normalize(structuredClone(stored));
+ // Another manager adjusts the cap after the UI last fetched status.
+ stored.keys[0].limit_yuan='31.25';
+ let closed=0,redrawn=0;
+ const ctx={values:{key_id:'own',label:'New name'},formId:'live-paid-rename',api:c.request,paidScope:()=>'',document:{querySelector:()=>({close:()=>closed++})},panelRedraw:()=>redrawn++,showToast(){}};
+ await vm.runInNewContext('(async()=>{if(false){}'+section("   else if(formId==='live-paid-rename')","   else if(formId==='live-pack-refund')")+'})()',ctx);
+ assert.equal(closed,1);assert.equal(redrawn,1);assert.equal(ctx.paidCredit.keys[0].label,'New name');
+ assert.equal(ctx.paidCredit.keys[0].limit_yuan,'31.25');assert.equal(ctx.paidCredit.keys[0].used_yuan,'12.35');
+ assert.deepEqual(requests,['/api/staff/self-api/keys/own/label','/api/staff/self-api/status']);
+});
+test('a missing or failed label endpoint cannot fall back to quota management',async()=>{
+ const requests=[],window={};
+ vm.runInNewContext(adapter,{window,fetch:async path=>{requests.push(path);return {ok:false,status:404,json:async()=>({error:'Not available'})};}});
+ await assert.rejects(window.EmployeeApiContext.request('/api/customer-credit/keys/own/label',{label:'New'}),{status:404});
+ assert.deepEqual(requests,['/api/staff/self-api/keys/own/label']);
+});
 test('same personal key template renders company mode without payment flows',()=>{
  const {context:c}=context(),paidCredit=c.normalize(data);
  const html=vm.runInNewContext(section(' function personalApiContent(){',' function paidKeyPanel(){')+'personalApiContent()',{employeeApi:c,paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n),cleanYuan:n=>String(n??'')});
@@ -54,4 +96,94 @@ test('old company links land in the unified employee or owner workspaces without
  }))assert.equal(target(from,orgs),to,from);
  assert.equal(target('organization/current-company/people',[{id:'current-company',company_workspace:'owner'}]),'staff-team');
  assert.doesNotMatch(source,/personal-console-grid|live-employee-create|live-direct-create/);
+});
+
+test('team key tables render shared and capped allowances with escaped names',()=>{
+ const ctx={esc:s=>String(s??'').replaceAll('<','&lt;').replaceAll('"','&quot;'),yuan2:n=>'¥'+Number(n||0).toFixed(2),btn:(label,action,attrs)=>`<button data-live="${action}" ${attrs}>${label}</button>`};
+ const table=vm.runInNewContext(section(' function keyTable(',' function memberDetailBody(')+'keyTable',ctx);
+ assert.match(table([]),/还没有 Key/);
+ const html=table([{id:'own',label:'<script>',owner_name:'Employee',key_hint:'test',limit_yuan:null,used_yuan:2},{id:'revoked',label:'Old',limit_yuan:5,revoked_at:'2026-01-01'}],{owner:true,action:'team-key-revoke'});
+ assert.match(html,/&lt;script>/);assert.doesNotMatch(html,/<script>/);assert.match(html,/共用员工额度/);assert.match(html,/¥5.00/);assert.match(html,/data-live="team-key-manage"/);assert.doesNotMatch(html,/data-id="revoked"/);
+});
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+const analyticsData=(range='24h',model='test-model')=>({range,unit:range==='24h'?'hour':'day',minutes:1440,peak:{peak_rpm:1,peak_tpm:2},models:[{model_id:model,calls:1,tokens:2,yuan:0.1,failed:0}],buckets:[]});
+function analyticsHarness(){
+ let now=1000000,draws=0;const requests=[],root={innerHTML:''};
+ const ctx={root,me:{user:{id:'manager-a'}},panelOrg:{organization:{id:'org-a'}},current:'organization/org-a/usage',generation:1,orgTab:'usage',pageViews:{},
+  Date:class extends Date{static now(){return now;}},esc:s=>String(s).replaceAll('<','&lt;'),yuan2:n=>'¥'+n,perMinute:n=>String(n),
+  api:path=>{const request={path,...deferred()};requests.push(request);return request.promise;},onDraw:()=>draws++};
+ ctx.lastOrg=ctx.panelOrg;ctx.staffCompany=()=>ctx.current.startsWith('staff-team');
+ vm.createContext(ctx);
+ const actions=section("   else if(action==='analytics-range')","   else if(action==='toggle-summaries')");
+ vm.runInContext(section(' const analytics=',' function teamUsageContent(')+`
+  function draw(){onDraw();loadAnalytics();root.innerHTML=analyticsPanel();}
+  function organizationV2(){draw();}
+  function click(dataset){const b={dataset},action=dataset.live;if(false){}${actions}}
+  function state(){return analyticsRequest();}
+ `,ctx);
+ return {ctx,requests,root,draw:()=>ctx.draw(),click:dataset=>ctx.click(dataset),advance:ms=>now+=ms,get draws(){return draws;}};
+}
+test('team trend failure renders an explicit retry and cannot create a render/request storm',async()=>{
+ const h=analyticsHarness();h.draw();assert.equal(h.requests.length,1);
+ h.requests[0].reject(Error('Unavailable <details>'));await settle();
+ assert.match(h.root.innerHTML,/role="alert"/);assert.match(h.root.innerHTML,/Unavailable &lt;details>/);
+ assert.match(h.root.innerHTML,/data-live="analytics-retry"/);assert.doesNotMatch(h.root.innerHTML,/正在读取统计/);
+ for(let i=0;i<100;i++)h.draw();assert.equal(h.requests.length,1);
+ h.advance(120000);h.draw();assert.equal(h.requests.length,1,'error requires explicit retry even after cooldown');
+ h.click({live:'analytics-retry'});h.click({live:'analytics-retry'});
+ assert.equal(h.requests.length,2,'manual retries coalesce while loading');assert.match(h.root.innerHTML,/aria-busy="true"/);
+ h.requests[1].resolve(analyticsData());await settle();
+ assert.match(h.root.innerHTML,/test-model/);assert.doesNotMatch(h.root.innerHTML,/role="alert"/);
+ for(let i=0;i<20;i++)h.draw();assert.equal(h.requests.length,2);
+ h.advance(59999);h.draw();assert.equal(h.requests.length,2);
+ h.advance(2);h.draw();assert.equal(h.requests.length,3,'successful data observes a 60 second refresh cooldown');
+});
+test('team trend switches range immediately and ignores a slow old response and old failure',async()=>{
+ for(const failOld of [false,true]){
+  const h=analyticsHarness();h.draw();
+  h.click({live:'analytics-range',range:'7d'});assert.equal(h.requests.length,2);
+  assert.equal(h.requests[1].path,'/api/employee-credit/team/analytics?range=7d');
+  h.requests[1].resolve(analyticsData('7d','new-range'));await settle();
+  const draws=h.draws;
+  if(failOld)h.requests[0].reject(Error('stale failure'));else h.requests[0].resolve(analyticsData('24h','old-range'));
+  await settle();assert.equal(h.draws,draws);assert.equal(h.ctx.state().data.range,'7d');
+  assert.match(h.root.innerHTML,/new-range/);assert.doesNotMatch(h.root.innerHTML,/old-range|stale failure/);
+  h.click({live:'analytics-range',range:'invalid'});assert.equal(h.requests.length,2);
+ }
+});
+test('returning to a still-pending range does not revive its previous request',async()=>{
+ const h=analyticsHarness();h.draw();h.click({live:'analytics-range',range:'7d'});h.click({live:'analytics-range',range:'24h'});
+ assert.equal(h.requests.length,3);
+ h.requests[0].resolve(analyticsData('24h','stale-same-range'));await settle();
+ assert.equal(h.ctx.state().data,null);assert.equal(h.ctx.state().loading,true);assert.doesNotMatch(h.root.innerHTML,/stale-same-range/);
+ h.requests[2].resolve(analyticsData('24h','current-range'));await settle();assert.match(h.root.innerHTML,/current-range/);
+ h.requests[1].reject(Error('stale other range'));await settle();assert.match(h.root.innerHTML,/current-range/);
+});
+test('account, organization, workspace namespace and navigation epoch isolate trend data and in-flight requests',async()=>{
+ const changes=[
+  ctx=>{ctx.me={user:{id:'manager-b'}};},
+  ctx=>{ctx.panelOrg=ctx.lastOrg={organization:{id:'org-b'}};ctx.current='organization/org-b/usage';},
+  ctx=>{ctx.current='staff-team/usage';},
+  ctx=>{ctx.generation++;}
+ ];
+ for(const change of changes){
+  const h=analyticsHarness();h.draw();h.requests[0].resolve(analyticsData('24h','private-old'));await settle();
+  assert.match(h.root.innerHTML,/private-old/);
+  h.advance(60001);h.draw();assert.equal(h.requests.length,2);
+  change(h.ctx);h.draw();assert.equal(h.requests.length,3);assert.doesNotMatch(h.root.innerHTML,/private-old/);
+  h.requests[1].resolve(analyticsData('24h','late-private-old'));await settle();
+  assert.equal(h.ctx.state().data,null);assert.equal(h.ctx.state().loading,true);assert.doesNotMatch(h.root.innerHTML,/private-old/);
+  h.requests[2].resolve(analyticsData('24h','current-identity'));await settle();assert.match(h.root.innerHTML,/current-identity/);
+ }
+});
+test('leaving the organization cannot let a pending trend remount the old workspace',async()=>{
+ const h=analyticsHarness();h.draw();const draws=h.draws;h.ctx.current='personal';
+ h.requests[0].resolve(analyticsData());await settle();assert.equal(h.draws,draws);
+ assert.equal(h.ctx.state().data,null);assert.equal(h.ctx.state().key,'');
+ await h.ctx.loadAnalytics();assert.equal(h.requests.length,1);
+});
+test('a mismatched analytics response becomes a retryable error, not a reload loop',async()=>{
+ const h=analyticsHarness();h.draw();h.requests[0].resolve(analyticsData('30d'));await settle();
+ assert.match(h.root.innerHTML,/统计时间范围不匹配/);h.draw();assert.equal(h.requests.length,1);
 });

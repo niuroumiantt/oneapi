@@ -13,10 +13,14 @@
   get status(){return status;},
   billing:data=>({list_credit_fen:fen(data.available_yuan),total_spent_fen:fen(data.spent_yuan),payments_enabled:false}),
   async request(path,body,method){
-   if(!/^\/api\/customer-credit\/(?:status|usage(?:\/calls)?(?:\?.*)?|keys(?:\/[^/?]+\/(?:limit|revoke))?)$/.test(path))throw Error('员工 API 仅使用公司分配额度。');
+   if(/[\\#\s]/.test(path)||!/^\/api\/customer-credit\/(?:status|usage(?:\/calls)?(?:\?.*)?|keys(?:\/[a-zA-Z0-9_-]+\/(?:label|limit|revoke))?)$/.test(path))throw Error('员工 API 仅使用公司分配额度。');
    let target=path.replace('/api/customer-credit/','/api/staff/self-api/');
-   if(target.endsWith('/limit')){
-    const id=target.split('/').at(-2),key=status?.keys?.find(k=>k.id===id);
+   const keyAction=path.match(/^\/api\/customer-credit\/keys\/([a-zA-Z0-9_-]+)\/(label|limit|revoke)$/);
+   // Rename is deliberately independent of /manage: replaying a cached cap can
+   // overwrite a concurrent manager adjustment, even after a status refresh.
+   if(keyAction?.[2]==='label')body={label:body?.label};
+   if(keyAction?.[2]==='limit'){
+    const key=status?.keys?.find(k=>k.id===keyAction[1]);
     if(!key)throw Error('密钥状态已变化，请刷新后重试。');
     target=target.replace(/\/limit$/,'/manage');body={...body,label:key.label};
    }
