@@ -1,0 +1,59 @@
+ function replacePanelContent(target,html){
+  if(target.innerHTML===html)return;
+  const selectors=['.pc-stage','.personal-table-wrap','[data-personal-content]'];
+  const saved=selectors.flatMap(selector=>[...(target.matches(selector)?[target]:target.querySelectorAll(selector))].map((el,index)=>({selector,index,top:el.scrollTop,left:el.scrollLeft})));
+  const top=target.scrollTop,left=target.scrollLeft;
+  target.innerHTML=html;
+  target.scrollTop=top;target.scrollLeft=left;
+  for(const pos of saved){const el=target.matches(pos.selector)?target:target.querySelectorAll(pos.selector)[pos.index];if(el){el.scrollTop=pos.top;el.scrollLeft=pos.left;}}
+ }
+ function updatePersonalDashboard(){
+  if(location.hash.slice(1)!==current)return;
+  if(!panelOrg){const routeTab=current==='personal'?'overview':current.startsWith('personal/')?current.split('/')[1]:null;if(routeTab!==personalTab)return;}
+  const content=host?.querySelector('[data-personal-content]');if(!content)return;
+  if(personalTab==='overview'&&!panelOrg&&!employeeApi&&paidCredit?.enabled&&(!personalCallsState||personalCallsState.key)&&me?.user?.id)loadPersonalCalls();
+  if(personalTab!=='compare'||!content.querySelector('.workspace-compare-frame'))replacePanelContent(content,personalDashboardContent());
+  if(!panelOrg){const row=host.querySelector('.personal-console-stats');if(row)row.hidden=['overview','compare'].includes(personalTab);}
+  syncPersonalUsageCharts();
+  host.querySelectorAll('[data-personal-tab]').forEach(b=>{const active=b.dataset.tab===personalTab||(personalTab==='connect'&&b.dataset.tab===(current==='personal/connect/all'?'keys':'models'));b.classList.toggle('active',active);if(b.getAttribute('role')==='tab')b.setAttribute('aria-selected',String(active));else b.setAttribute('aria-current',active?'page':'false');});
+ }
+ async function account(ticket,earlyBilling){
+  if(employeeApi){
+   panelOrg=null;teamUsage=null;personalTab=current==='personal'?'overview':current.split('/')[1];
+   const credit=await api('/api/customer-credit/status');if(ticket!==generation)return;paidCredit=credit;me={user:{id:credit.user_id}};
+   employeeCredit=employeeApi.status;personalBilling=employeeApi.billing(employeeCredit);personalPilot={enabled:false};
+   if(personalTab==='usage')await loadPersonalUsage(false);if(ticket!==generation)return;
+   mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;
+  }
+  if(current!=='personal/vip'&&me.upgrade?.status==='approved'&&customerOrganizations().some(org=>org.id===me.upgrade.organization_id)){location.hash='organization/'+me.upgrade.organization_id;return;}
+  panelOrg=null;teamUsage=null;
+  personalTab=current.startsWith('personal/')?current.split('/')[1]:'overview';
+  if(!['overview','models','keys','usage','compare','connect','vip'].includes(personalTab))personalTab='overview';
+  if(personalTab==='vip'){panelRedraw=null;mount(panelPage(null,'vip',`<iframe class="workspace-compare-frame personal-api" title="VIP 合作计划" src="/promotion/vip.html?embedded=1&personal=1"></iframe>`));return;}
+  // The comparison endpoint owns eligibility; do not wait for unrelated dashboard data.
+  if(personalTab==='compare'){panelRedraw=null;mount(panelPage(null,'compare',comparePanel()));return;}
+  const intent=readModelIntent();if(current.startsWith('personal/connect/'))personalSelected=current.slice('personal/connect/'.length);else if(intent?.scope==='personal')personalSelected=intent.id;
+  if(!accountReadPaths.every(path=>navigationData.fresh(path)))accountLoading(personalTab);
+  const billingPromise=navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
+  const [billing,pilot,employee,credit]=await Promise.all([
+   billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
+   navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
+   navigationRead('/api/employee-credit/status').catch(()=>({enabled:false})),
+   navigationRead('/api/customer-credit/status').catch(()=>null)
+  ]);
+  if(ticket!==generation)return;
+  personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=credit;
+  if(personalUsageKey?.owner!==me.user.id)personalUsageKey=null;
+  if(personalTab==='usage'&&!creditActive())await loadPersonalUsage(false);
+  if(ticket!==generation)return;
+  const usage=personalBilling?.usage_by_model||[];
+  const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
+  const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
+  panelRedraw=null;mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+  if(personalTab==='keys'&&openKeyFromUsage){
+   const key=paidCredit?.keys?.find(k=>k.id===openKeyFromUsage);
+   openKeyFromUsage='';
+   if(key)personalKeyDetail(key);
+  }
+ }
+ // 同一套页眉和目录：个人与企业只差权限，不差页面。

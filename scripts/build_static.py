@@ -9,6 +9,8 @@ import tarfile
 from html import escape
 from pathlib import Path
 
+from build_identity import FOOTER, HEADER
+
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_DOMAIN = 'oneapi.glocalstorage.cn'
 CN_DOMAIN = 'semifly.cn'
@@ -50,7 +52,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--domain', choices=(LEGACY_DOMAIN, CN_DOMAIN), default=LEGACY_DOMAIN)
     args = parser.parse_args()
-    if git('status', '--porcelain', '--', 'web', 'prototypes/skills', 'scripts/build_static.py').strip():
+    if git('status', '--porcelain', '--', 'web', 'prototypes/skills', 'scripts/build_static.py', 'scripts/build_identity.py').strip():
         raise SystemExit('Commit web and builder changes before packaging.')
     sha = git('rev-parse', 'HEAD').decode().strip()
     html = git('show', 'HEAD:web/index.html').decode()
@@ -58,6 +60,11 @@ def main():
     asset_names = {}
     for name in ('styles.css', 'welcome.css', 'market.css', 'universe.css', 'universe.js', 'navigation-data.js', 'identity.js', 'identity.css', 'personal-usage-charts.js', 'personal-usage-charts.css', 'home.css', 'landings.css', 'landings.js', 'brand.css', 'icons.js', 'model-catalog.js', 'model-background.js', 'model-explorer.js', 'model-explorer.css', 'model-showcase.css', 'app.js', 'welcome.js', 'table-sort.js', 'docs.js', 'docs.css', 'console.js', 'employee-api-context.js', 'employee-api-entry.js', 'console.css', 'realtesting.js', 'realtesting.css', 'select-menu.js', 'vip-notifications.js', 'screen-pages.css', 'screen-pages.js', 'site-header.js', 'site-header.css', 'personal-theme.css', 'personal-palettes.css', 'personal-theme.js', 'site-theme.css', 'cw.css', 'cw.js'):
         content = git('show', f'HEAD:web/{name}')
+        if name == 'identity.js':
+            parts = sorted(p for p in git('ls-tree', '--name-only', 'HEAD:web/identity').decode().split() if p.endswith('.js'))
+            expected = HEADER.encode() + b''.join(git('show', f'HEAD:web/identity/{p}') for p in parts) + FOOTER.encode()
+            if content != expected:
+                raise SystemExit('web/identity.js is stale; run scripts/build_identity.py and commit.')
         if name == 'site-header.js':
             for shared in ('screen-pages.css', 'screen-pages.js'):
                 content = content.replace(repr(shared).encode(), repr(asset_names[shared]).encode())
