@@ -1,6 +1,6 @@
 # 技术后台视觉 · 奶油橙（已定稿）
 
-> 范围：先落地 **技术后台**（`#console/technical` + `gateway-console`）。全站统一待验证后再扩。  
+> 范围：**技术后台整壳**（`#console/technical` + `gateway-console` + 嵌入 `supplier-lab` 深测/验真/对比/监测/能力池相关页）。全站其它工作台待验证后再扩。  
 > 参考：awesome-design-md `zapier.md` + 本地预览 `prototypes/tech-console-skins.html`（细线整框）。
 
 ## 原则
