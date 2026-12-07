@@ -1,6 +1,7 @@
 // Downstream sell pools: model allowlists + campaign promo codes (never plaintext API secrets).
 import {randomBytes} from 'node:crypto';
 import {HttpError,id,text,audit} from './core.mjs';
+import {OFFICIAL_MODELS,findOfficialModel} from './official-models.mjs';
 
 export const POOL_KINDS=new Set(['employee','customer_default','campaign']);
 
@@ -10,6 +11,55 @@ export async function poolByKind(db,kind){
 
 export async function poolById(db,poolId){
  return (await db.query('SELECT * FROM sell_pools WHERE id=$1',[poolId])).rows[0]||null;
+}
+
+/**
+ * Live allowlist for a downstream key: follow sell_pool.model_ids when the key is pool-bound.
+ * Pool empty → fall back to key.model_ids / legacy so production keeps working until ops configures.
+ */
+export async function effectiveModelIds(db,key){
+ if(!key?.sell_pool_id)return Array.isArray(key?.model_ids)?key.model_ids:null;
+ const p=await poolById(db,key.sell_pool_id);
+ if(p?.status==='active'&&Array.isArray(p.model_ids)&&p.model_ids.length)return p.model_ids;
+ return Array.isArray(key?.model_ids)?key.model_ids:null;
+}
+
+export function modelAllowed(effectiveIds,modelId){
+ if(!effectiveIds||!effectiveIds.length)return true;
+ return effectiveIds.includes(modelId);
+}
+
+/**
+ * Catalog of official models that already have at least one live upstream endpoint.
+ * Ops can only select/deselect these for a sell pool — never invent models not attached upstream.
+ */
+export async function routablePoolCatalog(db){
+ const rows=(await db.query(`SELECT e.model_id AS upstream_model,e.id AS endpoint_id,
+   c.id AS credential_id,c.label AS credential_label,c.base_url,c.priority,
+   coalesce(p.display_name,s.name) AS supplier_name,s.canonical_supplier_id AS supplier_id
+   FROM supplier_lab_endpoints e
+   JOIN supplier_lab_credentials c ON c.id=e.credential_id
+   JOIN supplier_lab_suppliers s ON s.id=e.supplier_id
+   LEFT JOIN suppliers p ON p.id=s.canonical_supplier_id
+   WHERE e.disabled_at IS NULL AND c.disabled_at IS NULL AND s.disabled_at IS NULL
+     AND e.kind='supplier'
+     AND NOT EXISTS(SELECT 1 FROM suppliers x WHERE x.id=s.canonical_supplier_id AND x.status='blocked')
+   ORDER BY coalesce(p.display_name,s.name),c.priority NULLS LAST,c.created_at DESC`)).rows;
+ const byId=new Map();
+ for(const r of rows){
+  const official=findOfficialModel(r.upstream_model)||OFFICIAL_MODELS.find(m=>m.upstreamModel===r.upstream_model);
+  if(!official)continue;
+  const cur=byId.get(official.id)||{id:official.id,name:official.name,upstream_model:official.upstreamModel,sources:[]};
+  if(!cur.sources.some(s=>s.credential_id===r.credential_id)){
+   cur.sources.push({
+    supplier_id:r.supplier_id,supplier_name:r.supplier_name,
+    credential_id:r.credential_id,credential_label:r.credential_label,
+    upstream_model:r.upstream_model,endpoint_id:r.endpoint_id
+   });
+  }
+  byId.set(official.id,cur);
+ }
+ return [...byId.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh'));
 }
 
 /** Active campaign entitlement for a billing account, if any (most recent first). */
@@ -158,9 +208,16 @@ export function sellPoolStaffRoutes(app,pool,requireStaff,access){
   const before=(await pool.query('SELECT * FROM sell_pools WHERE id=$1',[poolId])).rows[0];
   if(!before)throw new HttpError(404,'售卖池不存在');
   const name=b.name===undefined?before.name:text(b.name,'售卖池名称',80);
-  const models=b.model_ids===undefined?before.model_ids
+  let models=b.model_ids===undefined?before.model_ids
    :[...new Set((Array.isArray(b.model_ids)?b.model_ids:[]).map(String).filter(Boolean))];
   if(models.length>200)throw new HttpError(400,'模型过多');
+  // Customer/employee pools may only include models already attached on some live upstream key.
+  if(b.model_ids!==undefined&&(before.kind==='customer_default'||before.kind==='employee'||before.kind==='campaign')){
+   const catalog=await routablePoolCatalog(pool);
+   const ok=new Set(catalog.map(m=>m.id));
+   const bad=models.filter(m=>!ok.has(m));
+   if(bad.length)throw new HttpError(400,`这些型号上游尚未挂载，不能进池：${bad.join('、')}。请先到供应商管理挂载。`);
+  }
   let ttl=before.key_ttl_days;
   if(b.key_ttl_days!==undefined){
    if(b.key_ttl_days===null||b.key_ttl_days==='')ttl=null;

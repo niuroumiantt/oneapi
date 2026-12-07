@@ -30,7 +30,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
  assert.match(js,/live_note/);
- assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码/);
+ assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码|routable_models|跟随本池/);
  assert.match(html,/下游售卖 Pool|员工 \/ 默认 \/ 促销码/);
  assert.match(doc,/观察 \+ 操作/);
  assert.match(doc,/\/api\/staff\/gateway\/console/);
@@ -90,6 +90,7 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
   if(sql.includes('FROM gateway_limits'))return rows.limits;
   if(sql.includes('FROM gateway_instances'))return rows.instances;
   if(sql.includes('FROM sell_pools'))return rows.sellPools;
+  if(sql.includes('FROM supplier_lab_endpoints'))return {rows:[]};
   if(sql.includes('FROM employee_api_keys')&&sql.includes('sell_pool_id')&&sql.includes('GROUP BY'))return {rows:[]};
   if(sql.includes('FROM employee_api_keys')&&sql.includes('sell_pool_id'))return {rows:[{active:0,total:0}]};
   if(sql.includes('FROM employee_calls')&&sql.includes('sell_pool_id')&&sql.includes('charged_yuan'))return {rows:[{charged:'0'}]};
@@ -128,6 +129,7 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.equal(body.downstream.pools[0].name,'内部员工');
  assert.equal(body.downstream.pools[0].keys.active,0);
  assert.ok(Array.isArray(body.downstream.catalog_models));
+ assert.ok(Array.isArray(body.downstream.routable_models));
 });
 
 test('overview maps per-key 24h usage, models and token snapshot',async()=>{
@@ -151,6 +153,7 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
   if(sql.includes('FROM gateway_limits'))return {rows:[{max_concurrent:50,tpm:'15000000',org_max_concurrent:10,org_tpm:'2000000',updated_at:null}]};
   if(sql.includes('FROM gateway_instances'))return {rows:[]};
   if(sql.includes('FROM sell_pools'))return {rows:[]};
+  if(sql.includes('FROM supplier_lab_endpoints'))return {rows:[]};
   if(sql.includes('FROM supplier_lab_transactions'))return {rows:[{avg:null,p95:null,n:0}]};
   if(sql.includes('gateway_rejection_counts'))return {rows:[{n:0}]};
   return {rows:[]};
@@ -178,4 +181,5 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
  assert.equal(body.vendors.items[0].models_24h[0].model_id,'GLM-5.4');
  assert.equal(body.vendors.items[0].kerapi,true);
  assert.deepEqual(body.downstream.pools,[]);
+ assert.deepEqual(body.downstream.routable_models,[]);
 });

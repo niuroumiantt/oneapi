@@ -8,6 +8,7 @@ import {guardedModels} from './output-guard.mjs';
 import {GATEWAY_INSTANCE} from './gateway-instance.mjs';
 import {fenToYuan,yuanToFen} from './alipay.mjs';
 import {filterModelsForPool,keyExpiresAt,resolveCustomerMintPool} from './sell-pools.mjs';
+// Customer keys with sell_pool_id follow the pool live at /v1 (see effectiveModelIds in employee-credit).
 const pattern=/^Bearer (sf_paid_[A-Za-z0-9_-]{43})$/;
 export const paidEnabled=cfg=>Boolean(cfg.customerPaid?.enabled&&cfg.customerPaid?.models?.length&&process.env.SUPPLIER_LAB_SECRET);
 export const paidRoutes=async(pool,cfg)=>{const [routes,blocked]=await Promise.all([employeeRoutes(pool,cfg),guardedModels(pool)]);return routes.filter(r=>cfg.customerPaid?.models?.includes(r.model.id)&&!blocked.has(r.model.id)&&!blocked.has(r.model.upstreamModel));};
@@ -95,13 +96,15 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   const configured=cfg.customerPaid?.models?.length?customerCatalogModelIds(cfg,personal):undefined;
   const mint=await transaction(pool,db=>resolveCustomerMintPool(db,a.id));
   const routeIds=new Set(routes.map(r=>r.model.id));
+  // Majority path: website users see the curated default (or promo) pool, live — not a frozen env list alone.
   const poolModels=mint.pool?.model_ids?.length?mint.pool.model_ids.filter(m=>routeIds.has(m)):null;
-  const models=customerUsagePrices(routes,cfg,{personal}).filter(m=>!poolModels||poolModels.includes(m.id));
+  const priced=customerUsagePrices(routes,cfg,{personal});
+  const models=poolModels?priced.filter(m=>poolModels.includes(m.id)):priced;
   res.json({
    enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models,configured_model_ids:configured,
    key_limit:MAX_PAID_KEYS,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,
    unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls,
-   sell_pool:mint.pool?{id:mint.pool.id,name:mint.pool.name,kind:mint.pool.kind,model_ids:mint.pool.model_ids||[]}:null,
+   sell_pool:mint.pool?{id:mint.pool.id,name:mint.pool.name,kind:mint.pool.kind,model_ids:mint.pool.model_ids||[],follows_pool:true}:null,
    sell_pool_entitlement:mint.entitlement?{pool_id:mint.entitlement.pool_id,expires_at:mint.entitlement.expires_at,pool_name:mint.entitlement.pool_name}:null
   });
  });

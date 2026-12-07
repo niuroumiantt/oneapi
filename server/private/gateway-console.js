@@ -329,9 +329,10 @@
  function renderDownstream(){
   const d=data.downstream;
   const pools=d.pools||[];
-  if(!sellPoolId||!pools.some(p=>p.id===sellPoolId))sellPoolId=pools[0]?.id||null;
+  const preferred=pools.find(x=>x.kind==='customer_default')||pools[0];
+  if(!sellPoolId||!pools.some(p=>p.id===sellPoolId))sellPoolId=preferred?.id||null;
   const p=pools.find(x=>x.id===sellPoolId)||null;
-  const catalog=p?.kind==='employee'?(d.catalog_models||[]):(d.paid_models||d.catalog_models||[]);
+  const routable=d.routable_models||[];
   const selected=new Set(p?.model_ids||[]);
   const h=p?.last_24h||{tokens:0,calls:0,pending:0,charged_yuan:0};
   const top=p?.top_keys?.length?`<table class="table"><thead><tr><th>Key</th><th>24h 调用</th><th>Token</th><th>记账费用</th></tr></thead><tbody>
@@ -339,9 +340,21 @@
     <td><strong>${esc(k.label)}</strong><div class="note" style="margin:0">${esc(k.owner_name)} · 尾号 ${esc(k.key_hint)}</div></td>
     <td class="num">${k.calls_24h}</td><td class="num">${fmt(k.tokens_24h)}</td><td class="num">${yuan(k.charged_24h)}</td>
    </tr>`).join('')}</tbody></table>`:'<div class="empty">近 24 小时无活跃 Key。</div>';
-  const modelPick=p?`<div class="model-pick" id="sellPoolModels">${catalog.map(m=>`<label><input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}> ${esc(m.name||m.id)}</label>`).join('')||'<p class="note">暂无可选模型目录。</p>'}</div>
-   <p class="note">空白名单时仍按现网环境/官方列表发 Key；勾选并保存后，只允许本池型号。</p>
-   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存模型白名单</button>
+  const modelRows=routable.length?routable.map(m=>{
+   const src=(m.sources||[]).map(s=>`${s.supplier_name} · ${s.credential_label}`).join('；')||'—';
+   return `<label class="pool-model-row"><input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}>
+    <span><strong>${esc(m.name||m.id)}</strong><small>${esc(m.id)}</small>
+    <small class="note" style="display:block;margin:2px 0 0">上游：${esc(src)}（${(m.sources||[]).length} 路）</small></span></label>`;
+  }).join(''):'<p class="note">还没有可勾选型号。请先到「供应商管理」登记 sk- 并挂载型号。</p>';
+  const orphan=p?(p.model_ids||[]).filter(id=>!routable.some(m=>m.id===id)):[];
+  const orphanNote=orphan.length?`<p class="note">池内仍勾选但上游已无挂载：${esc(orphan.join('、'))}（保存时可取消，或回供应商管理重新挂载）</p>`:'';
+  const modelPick=p?`<div class="model-pick" id="sellPoolModels">${modelRows}
+   ${orphan.map(id=>`<label class="pool-model-row"><input type="checkbox" value="${esc(id)}" checked> <span><strong>${esc(id)}</strong><small class="note">上游暂无挂载</small></span></label>`).join('')}
+   </div>
+   <p class="note">只能从已挂通上游的型号里勾选；不能凭空增加。客户 Key 运行时跟随本池：你加减型号后，旧 Key 测 /v1/models 即见新目录，无需换 Key。</p>
+   ${orphanNote}
+   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存官网池型号</button>
+   <button type="button" class="btn" data-zone="suppliers">去供应商挂型号</button>
    ${p.kind==='campaign'?`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="${p.status==='active'?'disabled':'active'}">${p.status==='active'?'停用本池':'启用本池'}</button>`:''}</div>`:'';
   const promos=p?.kind==='campaign'?`<h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">推广码（卖码不卖明文 Key）</h3>
    <div class="ops" style="margin-bottom:8px"><button type="button" class="btn primary" data-sell-promo-new="${esc(p.id)}">生成推广码</button></div>
@@ -351,20 +364,22 @@
     <td>${c.status==='active'?'生效':'停用'}</td>
     <td>${c.status==='active'?`<button type="button" class="btn" data-sell-promo-copy="${esc(c.code)}">复制</button> <button type="button" class="btn" data-sell-promo-disable="${esc(c.id)}" data-pool="${esc(p.id)}">停用</button>`:'—'}</td></tr>`).join('')}
    </tbody></table>`:'<div class="empty">还没有推广码。</div>'}`:'';
+  const selectedSources=[...new Set(routable.filter(m=>selected.has(m.id)).flatMap(m=>(m.sources||[]).map(s=>s.supplier_name)))];
   const dash=p?`<div class="panel" style="margin:0"><header><div><h2>${esc(p.name)}</h2>
-   <p>${kindLabel(p.kind)} · 有效 Key ${p.keys?.active??0} · 历史 ${p.keys?.total??0}${p.key_ttl_days?` · Key TTL ${p.key_ttl_days} 天`:''}</p></div>
+   <p>${kindLabel(p.kind)} · 池内型号 ${(p.model_ids||[]).length} · 有效下游 Key ${p.keys?.active??0} · 历史 ${p.keys?.total??0}${p.key_ttl_days?` · Key TTL ${p.key_ttl_days} 天`:''}</p></div>
    <span class="pill ${p.status==='active'?'ok':'warn'}">${p.status}</span></header>
    <div class="body">
     <div class="grid">
      <div class="stat"><small>24h Token</small><b>${fmt(h.tokens)}</b></div>
      <div class="stat"><small>24h 调用 / 在途</small><b>${h.calls} / ${h.pending}</b></div>
-     <div class="stat"><small>24h 记账费用</small><b>${yuan(h.charged_yuan)}</b></div>
-     <div class="stat"><small>生效推广码</small><b>${p.promo_active||0}</b></div>
+     <div class="stat"><small>24h 记账收入</small><b>${yuan(h.charged_yuan)}</b></div>
+     <div class="stat"><small>覆盖供应商</small><b>${selectedSources.length||'—'}</b></div>
     </div>
+    ${p.kind==='customer_default'?`<p class="note">这是官网客户登录充值后看到的默认模型铺。改这里 = 改全站客户可见目录；成本对照供应商管理里的上游 Key 用量。</p>`:''}
     ${p.benefit_copy?`<p class="note">${esc(p.benefit_copy)}</p>`:''}
-    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">模型白名单</h3>${modelPick}
+    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">可挂进本池的型号（来自上游已挂载）</h3>${modelPick}
     ${promos}
-    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">活跃 Key</h3>${top}
+    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">活跃下游 Key</h3>${top}
    </div></div>`:'<div class="empty">请选择售卖池。</div>';
   return `<section class="panel"><header><div><h2>售卖 Pool</h2><p>${esc(d.focus)}</p></div></header>
    <div class="body">
@@ -379,7 +394,7 @@
   suppliers:['供应商管理','厂商 Tab + Dashboard；登记时先探测再挂型号。'],
   supplier:['供应商管理','登记→探测→勾选挂载；操作台同步用量 / 再探测 / 停用。'],
   pool:['能力池 · 上海阿里云','看服务器采样、容器健康、公司总闸与实例心跳。'],
-  downstream:['下游售卖 Pool','员工 / 官网默认 / 促销推广码：白名单、用量与推广码。']
+  downstream:['官网默认池','跨供应商型号目录：勾选进池、观察用量；客户 Key 跟随本池。']
  };
 
  function draw(){

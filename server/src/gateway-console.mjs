@@ -7,7 +7,7 @@ import { GATEWAY_DEFAULTS, SEAT_CONCURRENT, SEAT_TPM } from './gateway-limits.mj
 import { GONE_AFTER } from './gateway-instance.mjs';
 import { projectMetrics } from './server-observation.mjs';
 import { syncKerapi } from './usage-reconciliation.mjs';
-import { sellPoolStaffRoutes } from './sell-pools.mjs';
+import { routablePoolCatalog, sellPoolStaffRoutes } from './sell-pools.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 
 /** credentialId → { tech_ok, business_ok, updated_at } — not durable. */
@@ -163,6 +163,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
   const paidModels=(cfg.customerPaid?.models||[]).map(id=>{
    const m=OFFICIAL_MODELS.find(x=>x.id===id);return {id,name:m?.name||id};
   });
+  const routable=await routablePoolCatalog(pool).catch(()=>[]);
   const poolDashboards=await Promise.all(sellPools.rows.map(async p=>{
    const isEmp=p.kind==='employee';
    const keyTable=isEmp?'employee_api_keys':'customer_api_keys';
@@ -265,12 +266,14 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     ]
    },
    downstream:{
-    focus:'按售卖 Pool 观察：员工自助、官网默认、促销推广码。对外卖推广码不卖明文 API Key。',
+    focus:'官网默认池：跨供应商已挂通型号的可勾选目录；改池后客户 Key 运行时跟随，无需换 Key。',
     pools:poolDashboards,
     catalog_models:catalogModels,
     paid_models:paidModels.length?paidModels:catalogModels,
-    gap_note:'本台 charged_yuan 是网关记账；与 KerAPI 账单逐笔对齐仍走旧台对账。促销充值写入权益后，用户自己生成 Key。',
+    routable_models:routable,
+    gap_note:'只能从上游已挂载型号里勾选进池，不能凭空加型号。收入看本池 charged_yuan；成本仍对照供应商 Key 用量。',
     actions:[
+     {id:'suppliers',label:'去供应商管理挂型号',href:'#suppliers'},
      {id:'reconcile',label:'逐笔对账（旧 Lab）',href:'/api/staff/lab/view#billing'},
      {id:'upstream_logs',label:'上游原始日志',href:'/api/staff/lab/view#upstream'}
     ]

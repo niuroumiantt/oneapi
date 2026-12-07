@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {filterModelsForPool,keyExpiresAt,publicSellPoolDiscount} from '../src/sell-pools.mjs';
+import {filterModelsForPool,keyExpiresAt,modelAllowed,publicSellPoolDiscount} from '../src/sell-pools.mjs';
 import {HttpError} from '../src/core.mjs';
 
 test('migration 102 and migrate.mjs register sell_pools',()=>{
@@ -42,4 +42,11 @@ test('publicSellPoolDiscount exposes benefit fields without secrets',()=>{
  assert.equal(p.promo_code,'XMAS');
  assert.equal(p.key_ttl_days,30);
  assert.deepEqual(p.model_ids,['deepseek-flash']);
+});
+
+test('modelAllowed follows live pool list',()=>{
+ assert.equal(modelAllowed(null,'a'),true);
+ assert.equal(modelAllowed([],'a'),true);
+ assert.equal(modelAllowed(['a','b'],'a'),true);
+ assert.equal(modelAllowed(['a','b'],'c'),false);
 });

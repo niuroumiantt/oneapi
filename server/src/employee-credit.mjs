@@ -12,7 +12,7 @@ import { routeFetch } from './output-guard.mjs';
 import { createGate,createSeatGate,gatewayLimits,estimateTokens,SEAT_CONCURRENT,SEAT_TPM } from './gateway-limits.mjs';
 import { OFFICIAL_VENDORS,STANDBY_VENDORS } from './eval-keys.mjs';
 import { GATEWAY_INSTANCE } from './gateway-instance.mjs';
-import {filterModelsForPool,resolveEmployeeMintPool} from './sell-pools.mjs';
+import {effectiveModelIds,filterModelsForPool,modelAllowed,resolveEmployeeMintPool} from './sell-pools.mjs';
 
 // One 10-yuan grant per employee, never topped up automatically. Usage is charged at official list prices.
 export const GRANT_YUAN='10.000000000000';
@@ -498,13 +498,18 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
  const json=express.json({limit:MAX_BODY});
  const parser=(req,res,next)=>json(req,res,err=>next(err?.type==='entity.too.large'?new HttpError(413,`请求内容超过 ${MAX_BODY.toUpperCase()}，请在智能体中新开对话或压缩上下文后重试`):err));
  async function authenticate(req){
-  if(backend)return backend.authenticate(req);
+  if(backend){
+   const key=await backend.authenticate(req);
+   key.effective_model_ids=await effectiveModelIds(pool,key);
+   return key;
+  }
   if(!enabled(cfg))throw new HttpError(503,'公司额度尚未开放');
   const secret=keyPattern.exec(req.get('authorization'))[1];
-  const key=(await pool.query(`SELECT k.id AS key_id,k.owner_id,k.model_ids,k.limit_yuan,k.max_concurrent,k.per_minute,k.purpose,m.organization_id FROM employee_api_keys k JOIN "user" u ON u.id=k.owner_id
+  const key=(await pool.query(`SELECT k.id AS key_id,k.owner_id,k.model_ids,k.limit_yuan,k.max_concurrent,k.per_minute,k.purpose,k.sell_pool_id,m.organization_id FROM employee_api_keys k JOIN "user" u ON u.id=k.owner_id
    JOIN memberships m ON m.user_id=k.owner_id AND m.organization_id=$2 AND m.status='active'
    WHERE k.secret_hash=$1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>now()) AND (u."emailVerified" OR u."phoneOnly") AND NOT coalesce(u.disabled,false)`,[hash(secret),cfg.employeeCredit.organizationId])).rows[0];
   if(!key)throw new HttpError(401,'平台 Key 无效或已停用');
+  key.effective_model_ids=await effectiveModelIds(pool,key);
   req.employeeAuth=key;
   return key;
  }
@@ -535,7 +540,8 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
  app.get('/v1/models',(req,res,next)=>isEmployee(req)?next():next('route'),async(req,res)=>{
   const key=await authenticate(req);
   const listed=await listedIds(pool);
-  res.json({object:'list',data:(await (backend?backend.routes():employeeRoutes(pool,cfg))).filter(r=>!listed||listed.has(r.model.id)).filter(r=>!key.model_ids||key.model_ids.includes(r.model.id))
+  const allow=key.effective_model_ids;
+  res.json({object:'list',data:(await (backend?backend.routes():employeeRoutes(pool,cfg))).filter(r=>!listed||listed.has(r.model.id)).filter(r=>modelAllowed(allow,r.model.id))
    // name, tags and capabilities are our additions; OpenAI clients ignore fields they do not know.
    .map(r=>({id:r.model.id,object:'model',owned_by:'semifly',name:r.model.name,tags:capabilityTags(r.model),capabilities:publicCapabilities(r.model,MAX_OUTPUT)}))});
  });
@@ -554,7 +560,7 @@ export function employeeInferenceRoutes(app,pool,cfg,upstreamFetch=fetch,gate=cr
   const {model:requestedModel,payload,stream,input,output}=shaped,signature=recordProfile(pool,origin,req.body);
   const modelId=requestedModel.id;
   !backend&&key.purpose!=='compare'&&captureHook?.(key.key_id,signature,origin,null);
-  if(key.model_ids&&!key.model_ids.includes(modelId))throw new HttpError(403,`这把 Key 只能调用：${key.model_ids.join('、')}`,'model_not_allowed');
+  if(!modelAllowed(key.effective_model_ids,modelId))throw new HttpError(403,`这把 Key 只能调用：${(key.effective_model_ids||[]).join('、')}`,'model_not_allowed');
   const listed=await listedIds(pool);
   if(listed&&!listed.has(modelId))throw new HttpError(503,'这个模型暂未开放','model_unavailable');
   const route=(await (backend?backend.routes():employeeRoutes(pool,cfg))).find(r=>r.model.id===modelId);
