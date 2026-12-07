@@ -2,7 +2,8 @@
 const gateway=location.pathname.includes('/gateway/');
 const lab=location.pathname.includes('/lab/');
 const technical=lab||gateway;
-const workspace=technical?'technical':new URLSearchParams(location.search).get('surface')==='owner'?'owner':'business';
+const surface=new URLSearchParams(location.search).get('surface');
+const workspace=technical?'technical':surface==='finance'?'finance':(surface==='commerce'||surface==='owner')?'commerce':'business';
 const defaultSection=gateway?'upstream':'overview';
 if(window.parent===window){
  location.replace('/#console/'+workspace+'/'+(location.hash.slice(1)||defaultSection)+(lab&&new URLSearchParams(location.search).get('supplier')?'?supplier='+encodeURIComponent(new URLSearchParams(location.search).get('supplier')):''));

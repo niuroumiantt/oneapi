@@ -58,7 +58,7 @@
  }
  function header(){
   const kind=contextKind();
-  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'老板工作台':'员工工作台'}</a>${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
+  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#console/finance/home">财务工作台</a>':''}${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
   return window.SiteHeader.render('workspace',{className:'live-header',account:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
  }
  let publicTicket=0;
@@ -1266,7 +1266,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  const customerOrganizations=()=> (me.organizations||[]).filter(org=>!org.company_workspace);
  function personalVisible(){return !customerOrganizations().length||(me.upgrade?.status!=='approved'&&Boolean(me.personal_assets));}
  function customerHeader(org=null){
-  if(staffCompany())return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu({...me.user,role:'platform_admin'},'staff'),tools:'<strong class="pc-product-title">公司员工管理</strong><a href="#console/owner/home">老板工作台</a>'});
+  if(staffCompany())return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu({...me.user,role:'platform_admin'},'staff'),tools:'<strong class="pc-product-title">公司员工管理</strong><a href="#console/commerce/home">商务工作台</a><a href="#console/finance/home">财务工作台</a>'});
   const orgs=customerOrganizations(),role=org?(customerRoles[lastOrg?.membership?.role]||'企业成员'):me.user.vip?'VIP 会员':'个人账号',settings=org?`#organization/${esc(org.id)}/settings`:'#security';
   const spaces=[...(!org||personalVisible()?[{value:'personal',name:'个人工作区',current:!org}]:[]),...orgs.map(o=>({value:'organization/'+o.id,name:o.name,current:org?.id===o.id}))];
   const workspace=spaces.length>1?`<label class="pc-workspace">${ico('building-2')}<select data-workspace-select aria-label="当前工作空间">${spaces.map(s=>`<option value="${esc(s.value)}" ${s.current?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:org?`<span class="pc-workspace">${ico('building-2')}<span class="pc-workspace-name" title="${esc(org.name)}">${esc(org.name)}</span></span>`:'';
@@ -1466,7 +1466,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   staff=null;opsPageCache.clear();
   const query=new URLSearchParams(location.hash.split('?')[1]);
   const next=query.get('next'),section=query.get('section');
-  const entries={owner:['老板登录','老板工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
+  const entries={owner:['老板登录','商务工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
   const [title,target]=Object.hasOwn(entries,next)?entries[next]:['公司身份登录','Semifly 工作台'];
   const login=new URLSearchParams();
   if(Object.hasOwn(entries,next))login.set('next',next);
@@ -1494,7 +1494,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   }else if(['operations','support'].includes(staff.role)){customers=await api('/api/staff/customers');if(ticket!==generation)return;}
   else customers=[];
   if(customers.length||staff.role!=='pending')data+=`<section class="live-panel"><div class="live-panel-title"><div><h2>客户账户</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${staff.role==='platform_admin'?btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet'):'只读'}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
-  mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/owner/home">返回老板工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
+  mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/commerce/home">返回商务工作台</a> <a class="live-button quiet" href="#console/finance/home">财务工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
 
  }
  const supplyChecks={source:'供应来源',sales_rights:'服务与销售范围',model_version:'模型版本',protocol:'协议与能力',data_region:'数据处理地区',usage_billing:'用量与账单',capacity:'容量与限额'};
@@ -2109,8 +2109,8 @@ const rechargeAmounts=data=>{
    if(section==='usage')return 'staff-team/usage';
    if(section==='settings')return 'staff-account';
    if(section==='models')return 'console/technical/models';
-   if(view.startsWith('billing/'))return 'console/owner/payments';
-   return 'console/owner/home';
+   if(view.startsWith('billing/'))return 'console/finance/payments';
+   return 'console/commerce/home';
   }
   const target=new Map([['models','apimodels'],['keys','apikeys'],['usage','apiusage'],['compare','apicompare'],['support','tickets']]).get(section);
   return section==='settings'?'staff-account':'console/business/'+(target||'apioverview');

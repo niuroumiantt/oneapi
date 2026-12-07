@@ -37,7 +37,7 @@
   staff=null;opsPageCache.clear();
   const query=new URLSearchParams(location.hash.split('?')[1]);
   const next=query.get('next'),section=query.get('section');
-  const entries={owner:['老板登录','老板工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
+  const entries={owner:['老板登录','商务工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
   const [title,target]=Object.hasOwn(entries,next)?entries[next]:['公司身份登录','Semifly 工作台'];
   const login=new URLSearchParams();
   if(Object.hasOwn(entries,next))login.set('next',next);
@@ -65,6 +65,6 @@
   }else if(['operations','support'].includes(staff.role)){customers=await api('/api/staff/customers');if(ticket!==generation)return;}
   else customers=[];
   if(customers.length||staff.role!=='pending')data+=`<section class="live-panel"><div class="live-panel-title"><div><h2>客户账户</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${staff.role==='platform_admin'?btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet'):'只读'}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
-  mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/owner/home">返回老板工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
+  mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/commerce/home">返回商务工作台</a> <a class="live-button quiet" href="#console/finance/home">财务工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
 
  }

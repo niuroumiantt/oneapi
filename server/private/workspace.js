@@ -4,17 +4,23 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const att = v => esc(v ?? '');
-const OWNER_NAV = [
- ['工作台', [['home','老板工作台']]],
+const COMMERCE_NAV = [
+ ['工作台', [['home','商务工作台']]],
  ['客户', [['customers','客户档案'], ['upgrades','企业认证审核']]],
  ['客户支持', [['tickets','工单与反馈'], ['answers','快捷问答库']]],
  ['推广与合作', [['acquisition','商务概览'], ['cw','VIP 招募与管理'], ['direct','直营客户与折扣码'], ['promotions','VIP 推广与返佣'], ['approvals','审批中心']]],
- ['产品与供应', [['products','模型与产品'], ['suppliers','上游供应商'], ['discounts','促销与折扣']]],
- ['订单与资金', [['payments','收款与退款'], ['transfers','对公入账'], ['invoices','发票'], ['payables','上游付款']], 'finance'],
- ['经营分析', [['overview','经营概况'], ['pnl','经营损益']], 'finance']
+ ['产品与供应', [['products','模型与产品'], ['suppliers','上游供应商'], ['discounts','促销与折扣']]]
 ];
-const ownerSurface = new URLSearchParams(location.search||'').get('surface')==='owner';
-if(ownerSurface)document.getElementById('nav').setAttribute('aria-label','老板工作台导航');
+const FINANCE_NAV = [
+ ['工作台', [['home','财务工作台']]],
+ ['订单与资金', [['payments','收款与退款'], ['transfers','对公入账'], ['invoices','发票'], ['payables','上游付款']]],
+ ['经营分析', [['overview','经营概况'], ['pnl','经营损益']]]
+];
+const surfaceParam = new URLSearchParams(location.search||'').get('surface');
+const financeSurface = surfaceParam === 'finance';
+const commerceSurface = surfaceParam === 'commerce' || surfaceParam === 'owner';
+const ownerSurface = commerceSurface || financeSurface; // boss-level iframe (legacy name kept for branches)
+if(ownerSurface)document.getElementById('nav').setAttribute('aria-label',financeSurface?'财务工作台导航':'商务工作台导航');
 const employeeSales = ownerSurface ? null : window.EmployeeSales;
 const EMPLOYEE_NAV = [
  ['员工工作台', [['home','今日工作'], ['pending','待处理事项']]],
@@ -23,14 +29,18 @@ const EMPLOYEE_NAV = [
  ['VIP推广', [['vipoverview','VIP概览'],['vipcodes','VIP推广码'],['vipapplications','我的申请']]],
  ['客户服务', [['customers','我的客户'],['tickets','客户服务']]]
 ];
-const NAV = ownerSurface ? OWNER_NAV : EMPLOYEE_NAV;
+const NAV = financeSurface ? FINANCE_NAV : commerceSurface ? COMMERCE_NAV : EMPLOYEE_NAV;
 const employeePages = new Set([...EMPLOYEE_NAV.flatMap(([,items])=>items.map(([key])=>key)),'cw','answers','promotions']);
-const PAGES = Object.fromEntries(OWNER_NAV.flatMap(([, items, gate]) => items.map(([key, label]) => [key, { label, gate }])));
+const PAGES = Object.fromEntries(COMMERCE_NAV.flatMap(([, items]) => items.map(([key, label]) => [key, { label }])));
+for(const [,items] of FINANCE_NAV)for(const [key,label] of items){
+ if(key==='home'){PAGES.home={label:financeSurface?'财务工作台':'商务工作台'};continue;}
+ PAGES[key]={label,gate:'finance'};
+}
 if(!ownerSurface){for(const [,items] of EMPLOYEE_NAV)for(const [key,label] of items)PAGES[key]={label};PAGES.cw={label:'VIP客户跟进'};}
 const promotionChannel = page => ['customeroverview','direct','customerapplications'].includes(page)?'customer':['vipoverview','cw','vipcodes','promotions','vipapplications'].includes(page)?'vip':null;
 const SUBTITLES = {
  apioverview:'公司分配额度，查看自己的 API 使用情况。',apimodels:'选择模型，接入客户端或自己的程序。',apikeys:'创建、设置和停用自己的 API Key。',apiusage:'查看调用趋势、Token 消耗与公司额度使用。',apicompare:'使用公司额度，对比模型的回答、速度和用量。',
- home:'客户推广、VIP推广与客户服务。',
+ home:'客户、促销与商务决策；资金进退见财务工作台。',
  vipcodes:'邀请客户申请 VIP，查看自己发出的推广码。',customeroverview:'查看客户推广带来的客户和订单。',vipoverview:'查看负责的 VIP、开通进度和推广情况。',customerapplications:'特殊折扣申请：填写条件、跟进老板审批，批复后生成推广码与二维码。',vipapplications:'VIP 的付款折扣与开通特批申请。',
  acquisition:'查看负责客户的进度、实付和待办。',cw:'招募邀请码、电话面试、付款核验与 VIP 客户档案。',direct:'员工直接招募最终用户，不产生 VIP 返佣。',promotions:'VIP 推荐客户的充值、使用与返佣。',approvals:'特殊折扣与原单开通特批，由管理员处理。',
  overview: '收入、成本、利润和今天要处理的事。', pnl: '按月看收入、成本和毛利，按产品、客户、上游拆开。', payments: '客户付款订单与原路退款。',
@@ -98,7 +108,7 @@ async function api(path, body) {
 const get = path => { const started = generation; return cache[path] ? Promise.resolve(cache[path]) : api(path).then(d => { if (started === generation) cache[path] = d; return d; }); };
 function notify(text, ok = false) { const n = $('#notice'); n.textContent = text || ''; n.classList.toggle('ok', ok); }
 const allowedPage = page => ownerSurface ? state?.dash.staff.admin===true : employeePages.has(page);
-const currentPage = () => { let page = ALIASES[location.hash.slice(1)] || location.hash.slice(1) || 'home'; return PAGES[page] ? page : 'overview'; };
+const currentPage = () => { let page = ALIASES[location.hash.slice(1)] || location.hash.slice(1) || 'home'; return PAGES[page] ? page : 'home'; };
 const options = (map, selected, blank) => (blank === undefined ? '' : `<option value="">${blank}</option>`) + Object.entries(map).map(([k, v]) => `<option value="${att(k)}" ${k === selected ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const table = (head, rows, empty = '暂无记录。') => `<div class="panel"><table><thead><tr>${head.map(h => Array.isArray(h) ? `<th class="num">${h[0]}</th>` : `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
 const paymentOrderWidths = new Map();
@@ -219,8 +229,51 @@ const ownerTasks = [
 ];
 pages.home = () => {
  const {staff,counts}=state.dash;
- const tasks=ownerTasks.filter(([page,key])=>Number(counts[key])>0&&(!PAGES[page].gate||staff[PAGES[page].gate]));
+ const financePages=new Set(['transfers','invoices','payments','overview','pnl','payables']);
+ const tasks=ownerTasks.filter(([page,key])=>Number(counts[key])>0&&(!PAGES[page].gate||staff[PAGES[page].gate])&&(financeSurface?financePages.has(page):!financePages.has(page)));
  const manage=(title,description,page)=>`<button class="owner-home-action" data-go="${page}"><span><strong>${title}</strong><small>${description}</small></span><span aria-hidden="true">→</span></button>`;
+ if(financeSurface){
+  const f=fin(),a=f?.current.accrual,k=f?.current.cash,b=f?.current.balances;
+  const channels=state.channelCash||[];
+  const channelLabel={alipay_f2f:'支付宝',wechat_native:'微信'};
+  const channelCards=channels.map(s=>{
+   const received=Number(s.received_fen||0)/100,refunded=Number(s.refunded_fen||0)/100,fee=Number(s.channel_fee_fen||0)/100;
+   const retained=received-refunded; // 渠道累计净流入（尚未扣除付给上游 / 对公等）
+   return metric(channelLabel[s.provider]||s.provider,yuan(retained),`进 ${yuan(received)} · 退 ${yuan(refunded)} · 渠道费 ${yuan(fee)} · ${s.fees_unreconciled||0} 笔待核对`);
+  }).join('')||metric('渠道留存','—','同步收款订单后显示支付宝 / 微信净流入');
+  return `<div class="owner-home">
+   <section class="owner-home-panel" style="grid-column:1/-1">
+    <h2>资金全景 · 进 / 退 / 留存</h2>
+    <div class="metrics" style="margin:0">
+     ${metric('客户预售留存',yuan(b?.customer_cash),'尚未消费的充值余额，负债')}
+     ${metric('本月实际使用',yuan(a?.revenue),'客户现金扣费（已确认收入）')}
+     ${metric('本月上游收费',yuan(a?.upstream_cost),`销售 ${yuan(a?.sales_cost)} · 测试/系统 ${yuan(a?.other_cost)}`)}
+     ${metric('本月净现金流',yuan(k?.net),`进 ${yuan(k?.received)} − 退 ${yuan(k?.refunded)} − 付上游 ${yuan(k?.supplier_paid)} − 渠道费 ${yuan(k?.channel_cost)}`,k?.net<0)}
+    </div>
+    <p class="note" style="margin:10px 0 0">库里留存优先看「客户预售」；支付宝/微信看下方渠道净流入。账户级提现/备付金不在本台。</p>
+   </section>
+   <section class="owner-home-panel" style="grid-column:1/-1">
+    <h2>支付宝 / 微信留存</h2>
+    <div class="metrics" style="margin:0">${channelCards}</div>
+    <div style="margin-top:10px">${manage('收款与退款 · 账单同步','逐笔订单、原路退款、支付宝/微信账单核对','payments')}</div>
+   </section>
+   <section class="owner-home-panel">
+    <h2>财务待办</h2>
+    ${tasks.map(([page,key,label])=>`<button class="owner-home-action owner-home-task" data-work-page="${page}" data-work-key="${key}"><strong>${label}</strong><b>${esc(counts[key])}</b><span aria-hidden="true">→</span></button>`).join('')||'<p class="owner-home-empty">当前没有待复核的财务事项。</p>'}
+   </section>
+   <section class="owner-home-panel owner-home-tools">
+    <h2>财务入口</h2>
+    <div>
+     ${manage('对公入账','银行到账登记与双人复核','transfers')}
+     ${manage('发票','销项 / 进项登记','invoices')}
+     ${manage('上游付款','付给供应商的充值与结算','payables')}
+     ${manage('经营概况','收入成本与待办总览','overview')}
+     ${manage('经营损益','按月进退与毛利拆解','pnl')}
+     <a class="owner-home-action" href="/#console/commerce/home" target="_top"><span><strong>商务工作台</strong><small>客户、促销与决策</small></span><span aria-hidden="true">→</span></a>
+    </div>
+   </section>
+  </div>`;
+ }
  return `<div class="owner-home">
   <section class="owner-home-panel">
    <h2>客户与团队</h2>
@@ -235,7 +288,7 @@ pages.home = () => {
   <section class="owner-home-panel owner-home-tools">
    <h2>其他管理</h2>
    <div>
-    ${staff.finance?'<button data-go="overview">经营概况 <span aria-hidden="true">→</span></button>':''}
+    <a class="owner-home-action" href="/#console/finance/home" target="_top"><span><strong>财务工作台</strong><small>预售、使用、上游与渠道留存</small></span><span aria-hidden="true">→</span></a>
     ${staff.technical?'<a href="/api/staff/lab/console">技术运维 <span aria-hidden="true">→</span></a>':''}
     <a href="/#staff-account" target="_top">账户与权限 <span aria-hidden="true">→</span></a>
    </div>
@@ -448,7 +501,7 @@ function applicationDialog(grantId){
 // ---- Rendering ------------------------------------------------------------------------------
 addEventListener('message',e=>{if(e.origin===location.origin&&e.source===document.querySelector('.staff-code-activity')?.contentWindow&&e.data?.type==='semifly-code-activity-close'){ui.codeActivity=null;draw();}});
 const navOpen=new Map();
-const navStorageKey='semifly.staff.navigation.'+(ownerSurface?'owner':'employee');
+const navStorageKey='semifly.staff.navigation.'+(financeSurface?'finance':commerceSurface?'commerce':'employee');
 try{for(const [key,value] of JSON.parse(sessionStorage.getItem(navStorageKey)||'[]'))if(typeof value==='boolean')navOpen.set(key,value);}catch{}
 function rememberNav(){try{sessionStorage.setItem(navStorageKey,JSON.stringify([...navOpen]));}catch{}}
 document.addEventListener('toggle',e=>{const group=e.target;if(!group.matches?.('#nav details[data-nav-group]')||!group.isConnected)return;navOpen.set(group.dataset.navGroup,group.open);rememberNav();},true);
@@ -471,12 +524,14 @@ async function draw() {
  const channel=promotionChannel(page);
  if(!ownerSurface&&channel&&channel!==ui.promotionChannel){ui.promotionSearch||={};if(ui.promotionChannel)ui.promotionSearch[ui.promotionChannel]=ui.acquisitionQuery||'';ui.acquisitionQuery=ui.promotionSearch[channel]||'';ui.promotionChannel=channel;}
  document.querySelector('.shell')?.classList.toggle('shared-api',Boolean(API_VIEWS[page]));
- document.title=ownerSurface?'semifly.ai · 老板工作台':'semifly.ai · 员工工作台';
- $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):PAGES[page].label;
- $('#subtitle').textContent = !ownerSurface&&page==='customers'?'管理自己负责的客户，记录跟进并提供服务。':SUBTITLES[page];
+ document.title=financeSurface?'semifly.ai · 财务工作台':commerceSurface?'semifly.ai · 商务工作台':'semifly.ai · 员工工作台';
+ $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):(page==='home'&&financeSurface?'财务工作台':page==='home'&&commerceSurface?'商务工作台':PAGES[page].label);
+ $('#subtitle').textContent = financeSurface&&page==='home'?'上游收费、预售留存、实际使用与支付宝/微信进退。':!ownerSurface&&page==='customers'?'管理自己负责的客户，记录跟进并提供服务。':SUBTITLES[page];
  if (!state) { content.innerHTML = `<div class="panel empty">${esc(loadError || '正在读取…')}</div>`; return; }
  $('#technical').hidden = !ownerSurface||!state.dash.staff.technical;
  if(!allowedPage(page)){ $('#nav').innerHTML='';drawNav('home');content.innerHTML='<div class="panel empty">此页面不属于员工工作台。请返回今日工作；经营、供应与资金由老板身份管理。<p><button data-go="home">返回今日工作</button></p></div>';return; }
+ if(financeSurface&&!FINANCE_NAV.some(([,items])=>items.some(([key])=>key===page))){location.hash='home';return;}
+ if(commerceSurface&&!COMMERCE_NAV.some(([,items])=>items.some(([key])=>key===page))){location.hash='home';return;}
  drawNav(page);
  if (PAGES[page].gate && !state.dash.staff[PAGES[page].gate]) { content.innerHTML = '<div class="panel empty">这一页仅限有效老板身份访问，员工身份不能通过单独授权获得财务权限。</div>'; return; }
  if(API_VIEWS[page]){
@@ -504,19 +559,22 @@ async function draw() {
  const source = SOURCES[page]?.();
  const needsOverview = ['suppliers', 'products'].includes(page);
  const needsBusiness = ['overview', 'products', 'upgrades'].includes(page);
- const needsFinance = ['overview', 'products'].includes(page);
+ const needsFinance = ['overview', 'products', 'home'].includes(page)&& (page!=='home'||financeSurface||Boolean(state.dash?.finance));
+ const needsChannel = financeSurface && page==='home';
  content.innerHTML = '<div class="panel empty">正在读取…</div>';
  try {
-  const [overview, biz, dash] = await Promise.all([
+  const [overview, biz, dash, channelCash] = await Promise.all([
    needsOverview ? get('workspace/overview') : null,
    needsBusiness ? get('workspace/business') : null,
-   needsFinance ? get('business/dashboard') : null,
+   needsFinance || needsChannel ? get('business/dashboard') : null,
+   needsChannel ? get('payments/orders').catch(()=>null) : null,
    source ? get(source) : null
   ]);
   if (turn !== drawing || started !== generation || currentPage() !== page) return;
   Object.assign(state, { overview, biz });
   if (dash) state.dash = dash;
-  content.innerHTML = (ownerSurface&&page!=='cw'&&acquisitionPages.some(([key])=>key===page)?acquisitionTabs(page):'')+pages[page](source ? (!ownerSurface&&promotionChannel(page)?promotionData(cache[source],page):cache[source]) : null);
+  if (channelCash?.summary) state.channelCash = channelCash.summary;
+  content.innerHTML = (commerceSurface&&page!=='cw'&&acquisitionPages.some(([key])=>key===page)?acquisitionTabs(page):'')+pages[page](source ? (!ownerSurface&&promotionChannel(page)?promotionData(cache[source],page):cache[source]) : null);
   if (page === 'customers' && ui.customers.q) filterRows(ui.customers.q);
  } catch (e) {
   if (turn === drawing && started === generation && currentPage() === page) content.innerHTML = `<div class="panel empty">${esc(e.message)}，请点击刷新重试。</div>`;

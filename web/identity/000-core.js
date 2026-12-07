@@ -55,7 +55,7 @@
  }
  function header(){
   const kind=contextKind();
-  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'老板工作台':'员工工作台'}</a>${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
+  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#console/finance/home">财务工作台</a>':''}${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
   return window.SiteHeader.render('workspace',{className:'live-header',account:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
  }
  let publicTicket=0;

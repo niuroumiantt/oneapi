@@ -52,7 +52,13 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
    res.type(type).sendFile(new URL('../private/employee-sales.'+name,import.meta.url).pathname,{dotfiles:'allow'});
   });
  }
- app.get('/api/staff/workspace/access',requireStaff,(req,res)=>res.json({business:hasBusiness(req.staff),owner:isBusinessOwner(req.staff),technical:isBusinessOwner(req.staff),finance:isBusinessOwner(req.staff)}));
+ app.get('/api/staff/workspace/access',requireStaff,(req,res)=>res.json({
+  business:hasBusiness(req.staff),
+  owner:isBusinessOwner(req.staff), // legacy; same as commerce
+  commerce:isBusinessOwner(req.staff),
+  finance:isBusinessOwner(req.staff),
+  technical:isBusinessOwner(req.staff)
+ }));
  app.put('/api/staff/members/:subject/technical-access',requireStaff,(req,res)=>{
   requireTechnical(req);
   throw new HttpError(410,'技术授权开关已停用；技术权限仅属于有效老板身份，历史授权不再生效');

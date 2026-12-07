@@ -11,8 +11,8 @@
    if(section==='usage')return 'staff-team/usage';
    if(section==='settings')return 'staff-account';
    if(section==='models')return 'console/technical/models';
-   if(view.startsWith('billing/'))return 'console/owner/payments';
-   return 'console/owner/home';
+   if(view.startsWith('billing/'))return 'console/finance/payments';
+   return 'console/commerce/home';
   }
   const target=new Map([['models','apimodels'],['keys','apikeys'],['usage','apiusage'],['compare','apicompare'],['support','tickets']]).get(section);
   return section==='settings'?'staff-account':'console/business/'+(target||'apioverview');

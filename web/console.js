@@ -1,29 +1,34 @@
-/* Unified console at #console/<business|technical>/<section>: one fixed header, back offices load in frames below. Frames speak the protocol in server/private/workspace-bridge.js. */
+/* Unified console at #console/<business|commerce|finance|technical>/<section>: one fixed header, back offices load in frames below. Frames speak the protocol in server/private/workspace-bridge.js. */
 (() => {
  'use strict';
+ const commercePages = ['home','acquisition','direct','promotions','approvals','suppliers','customers','upgrades','products','discounts','cw','tickets','answers'];
+ const financePages = ['home','overview','pnl','payments','transfers','invoices','payables'];
+ const financeOnly = new Set(['overview','pnl','payments','transfers','invoices','payables']);
  const known = {
-  business: ['home','acquisition','direct','promotions','approvals','overview', 'pnl', 'payments', 'transfers', 'invoices', 'payables', 'suppliers', 'customers', 'upgrades', 'products', 'discounts', 'cw', 'tickets', 'answers'],
-  technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market']
+  business: ['apioverview','apimodels','apikeys','apiusage','apicompare','vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions','pending'],
+  commerce: commercePages,
+  finance: financePages,
+  technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market'],
+  owner: [...new Set([...commercePages, ...financePages])] // legacy hash remap
  };
- known.owner = [...known.business];
- known.business = ['apioverview','apimodels','apikeys','apiusage','apicompare','vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions'];
- known.business.push('pending');
- const titles = { owner:'老板工作台', business: '员工工作台', technical: '技术后台' };
+ const titles = { owner:'商务工作台', commerce:'商务工作台', finance:'财务工作台', business: '员工工作台', technical: '技术后台' };
  const gatewaySections = new Set(['upstream', 'pool', 'downstream', 'overview']);
- const positions = { owner:'home', business: 'home', technical: 'upstream' }, frames = {};
+ const positions = { owner:'home', commerce:'home', finance:'home', business: 'home', technical: 'upstream' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
  const technicalFrameKey = section => gatewaySections.has(section) || section === 'overview' ? 'technical-gateway' : 'technical-lab';
  const technicalSrc = (section, useGateway) => useGateway
   ? '/api/staff/gateway/console#' + (section === 'overview' ? 'upstream' : section)
   : '/api/staff/lab/view' + (supplier ? '?supplier=' + encodeURIComponent(supplier) : '') + '#' + (section === 'lab' ? 'overview' : section);
  const handles = view => view === 'console' || view.startsWith('console/');
+ const bossTabs = workspace => workspace === 'commerce' || workspace === 'finance' || workspace === 'owner';
+ const remapOwner = (section) => financeOnly.has(section) ? 'finance' : 'commerce';
 
  function shell() {
   if (host) return;
   host = document.createElement('div');
   host.id = 'console-view';
   host.hidden = true;
-  host.innerHTML = `${window.SiteHeader.render('workspace',{className:'cs-top',account:'<a class="live-signin" href="#staff-account" data-staff-account hidden>账户与权限</a><button type="button" class="cs-signout" data-live="logout" data-session-kind="staff" hidden>退出登录</button>',tools:`<nav class="cs-tabs" role="tablist" aria-label="切换面板"><a href="#workspace" role="tab" aria-selected="false">个人与企业空间</a><a href="#console/business" data-console-tab="business" role="tab" aria-selected="false" hidden>员工工作台</a><a href="#console/owner" data-console-tab="owner" role="tab" aria-selected="false" hidden>老板工作台</a><a href="#console/technical" data-console-tab="technical" role="tab" aria-selected="false" hidden>技术后台</a></nav><a href="#staff-team" data-owner-team hidden>员工管理</a><span class="cs-live" role="status">正在验证员工权限…</span>`})}<main class="cs-panes"><div class="cs-message" role="status">正在打开后台…</div></main>${window.SiteHeader.footer()}`;
+  host.innerHTML = `${window.SiteHeader.render('workspace',{className:'cs-top',account:'<a class="live-signin" href="#staff-account" data-staff-account hidden>账户与权限</a><button type="button" class="cs-signout" data-live="logout" data-session-kind="staff" hidden>退出登录</button>',tools:`<nav class="cs-tabs" role="tablist" aria-label="切换面板"><a href="#workspace" role="tab" aria-selected="false">个人与企业空间</a><a href="#console/business" data-console-tab="business" role="tab" aria-selected="false" hidden>员工工作台</a><a href="#console/commerce" data-console-tab="commerce" role="tab" aria-selected="false" hidden>商务工作台</a><a href="#console/finance" data-console-tab="finance" role="tab" aria-selected="false" hidden>财务工作台</a><a href="#console/technical" data-console-tab="technical" role="tab" aria-selected="false" hidden>技术后台</a></nav><a href="#staff-team" data-owner-team hidden>员工管理</a><span class="cs-live" role="status">正在验证员工权限…</span>`})}<main class="cs-panes"><div class="cs-message" role="status">正在打开后台…</div></main>${window.SiteHeader.footer()}`;
   document.body.append(host);
  }
  const panes = () => host.querySelector('.cs-panes'), message = () => host.querySelector('.cs-message'), live = text => { host.querySelector('.cs-live').textContent = text; };
@@ -46,18 +51,18 @@
   for (const frame of Object.values(frames)) frame.hidden = true;
   for (const tab of host.querySelectorAll('[data-console-tab]')) tab.hidden = true;
   host.querySelector('[data-owner-team]').hidden = true;
-  setAccountControls(Boolean(access?.business || access?.owner || access?.technical));
+  setAccountControls(Boolean(access?.business || access?.commerce || access?.finance || access?.owner || access?.technical));
   const m = message();
   m.hidden = false;
   m.textContent = error.status === 401 ? '请使用公司身份登录。' : error.message;
-  const query = new URLSearchParams({next:workspace==='business'?'employee':workspace});
-  if (known[workspace].includes(section)) query.set('section',section);
+  const query = new URLSearchParams({next:workspace==='business'?'employee':workspace==='commerce'||workspace==='finance'||workspace==='owner'?'owner':workspace});
+  if (known[workspace]?.includes(section)) query.set('section',section);
   const actions = document.createElement('div');
   actions.className = 'cs-signin-actions';
   if (error.status === 401) {
    const a = document.createElement('a');
    a.href = '/api/staff/login?'+query;
-   a.textContent = {owner:'老板登录',business:'员工登录',technical:'技术运维登录'}[workspace];
+   a.textContent = {owner:'老板登录',commerce:'老板登录',finance:'老板登录',business:'员工登录',technical:'技术运维登录'}[workspace];
    actions.append(a);
   }
   query.set('relogin','1');
@@ -71,7 +76,7 @@
    activate.textContent = '首次开通员工账号';
    actions.append(activate);
   }
-  if (error.status===403 && workspace==='owner' && access?.business) {
+  if (error.status===403 && bossTabs(workspace) && access?.business) {
    const employeeHome = document.createElement('a');
    employeeHome.href = '#console/business/home';
    employeeHome.textContent = '返回员工工作台';
@@ -86,32 +91,39 @@
  }
 
  function show(workspace, section) {
-  if (!access?.[workspace]) {
-   const text = workspace==='owner' ? '老板工作台仅对老板账号开放。' : '当前公司账号没有此工作台的权限。';
+  if (workspace === 'owner') workspace = remapOwner(section);
+  if (!access?.[workspace] && !(workspace==='commerce'&&access?.owner) && !(workspace==='finance'&&(access?.finance||access?.owner))) {
+   const text = bossTabs(workspace) ? '商务 / 财务工作台仅对老板账号开放。' : '当前公司账号没有此工作台的权限。';
    denied(Object.assign(new Error(text),{status:403}),workspace,section);
    return;
   }
   section = known[workspace].includes(section) ? section : positions[workspace];
   if (workspace === 'technical' && section === 'overview') section = 'upstream';
   positions[workspace] = section;
+  if (workspace === 'commerce' || workspace === 'finance') positions.owner = section;
   current = workspace;
   host.classList.toggle('technical', workspace === 'technical');
-  host.classList.toggle('owner-workspace',workspace==='owner');
-  host.querySelector('[data-owner-team]').hidden=workspace!=='owner';
+  host.classList.toggle('owner-workspace', bossTabs(workspace));
+  host.classList.toggle('commerce-workspace', workspace === 'commerce');
+  host.classList.toggle('finance-workspace', workspace === 'finance');
+  host.querySelector('[data-owner-team]').hidden=!bossTabs(workspace);
   setAccountControls(true);
   for (const tab of host.querySelectorAll('[data-console-tab]')) {
-   tab.hidden = !access[tab.dataset.consoleTab] || (workspace==='owner' && tab.dataset.consoleTab==='business');
-   tab.setAttribute('aria-selected', String(tab.dataset.consoleTab === workspace));
-   tab.href = '#console/' + tab.dataset.consoleTab + '/' + positions[tab.dataset.consoleTab];
+   const name = tab.dataset.consoleTab;
+   const allowed = access[name] || (name==='commerce'&&access.owner) || (name==='finance'&&(access.finance||access.owner));
+   tab.hidden = !allowed || (bossTabs(workspace) && name==='business') || name==='owner';
+   tab.setAttribute('aria-selected', String(name === workspace));
+   tab.href = '#console/' + name + '/' + positions[name];
   }
   const frameKey = workspace === 'technical' ? technicalFrameKey(section) : workspace;
   const useGateway = frameKey === 'technical-gateway';
+  const surface = workspace === 'finance' ? 'finance' : workspace === 'commerce' ? 'commerce' : '';
   if (!frames[frameKey]) {
    const frame = document.createElement('iframe');
-   frame.title = workspace === 'technical' ? (useGateway ? '网关技术台' : '技术运维 Lab') : workspace==='owner'?'老板工作台':'业务运营工作台';
+   frame.title = workspace === 'technical' ? (useGateway ? '网关技术台' : '技术运维 Lab') : titles[workspace] || '业务运营工作台';
    frame.src = workspace === 'technical'
     ? technicalSrc(section, useGateway)
-    : '/api/staff/workspace/view' + (workspace==='owner'?'?surface=owner':'') + '#' + section;
+    : '/api/staff/workspace/view' + (surface ? '?surface=' + surface : '') + '#' + section;
    frame.addEventListener('load', () => {
     frame.dataset.loaded = 'true';
     if (current === workspace) message().hidden = true;
@@ -127,7 +139,7 @@
   const loading = !frames[frameKey].dataset.loaded;
   message().textContent = '正在打开' + titles[workspace] + '…';
   message().hidden = !loading;
-  live(workspace==='owner' ? '老板身份' : workspace==='business' ? '员工工作空间' : (useGateway ? '网关技术台' : '技术运维 Lab'));
+  live(workspace==='commerce' ? '商务工作台' : workspace==='finance' ? '财务工作台' : workspace==='business' ? '员工工作空间' : (useGateway ? '网关技术台' : '技术运维 Lab'));
   document.title = 'semifly.ai · ' + titles[workspace];
   const target = hashFor(workspace, section);
   if (location.hash !== target) history.replaceState(null, '', location.pathname + location.search + target);
@@ -144,8 +156,11 @@
   host.hidden = false;
   const [path, query = ''] = view.split('?');
   const [, requested = '', section = ''] = path.split('/');
-  const workspace = Object.hasOwn(known, requested) ? requested : '';
-  host.classList.toggle('owner-workspace',workspace==='owner');
+  let workspace = Object.hasOwn(known, requested) ? requested : '';
+  if (workspace === 'owner') workspace = remapOwner(section);
+  host.classList.toggle('owner-workspace',bossTabs(workspace));
+  host.classList.toggle('commerce-workspace',workspace==='commerce');
+  host.classList.toggle('finance-workspace',workspace==='finance');
   host.classList.toggle('technical',workspace==='technical');
   const ticket = ++routeTicket;
   const pick = new URLSearchParams(query).get('supplier');
@@ -154,7 +169,10 @@
    if (ticket===routeTicket) denied(e,workspace||'business',section);
    return;
   }
-  if (ticket===routeTicket && !host.hidden) show(workspace || current || (access.owner?'owner':access.business?'business':'technical'), section);
+  if (ticket===routeTicket && !host.hidden) {
+   const fallback = access.commerce || access.owner ? 'commerce' : access.finance ? 'finance' : access.business ? 'business' : 'technical';
+   show(workspace || current || fallback, section);
+  }
  }
 
  function hide() {
@@ -196,7 +214,7 @@
    frame.remove();
    delete frames[name];
   }
-  Object.assign(positions,{owner:'home',business:'home',technical:'upstream'});
+  Object.assign(positions,{owner:'home',commerce:'home',finance:'home',business:'home',technical:'upstream'});
  }
 
  window.ConsoleUI = { handles, render, hide, clearAccess };
