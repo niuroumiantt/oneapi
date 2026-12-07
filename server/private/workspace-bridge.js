@@ -4,7 +4,7 @@ const lab=location.pathname.includes('/lab/');
 const technical=lab||gateway;
 const surface=new URLSearchParams(location.search).get('surface');
 const workspace=technical?'technical':surface==='finance'?'finance':(surface==='commerce'||surface==='owner')?'commerce':'business';
-const defaultSection=gateway?'upstream':'overview';
+const defaultSection=gateway?'suppliers':'overview';
 if(window.parent===window){
  location.replace('/#console/'+workspace+'/'+(location.hash.slice(1)||defaultSection)+(lab&&new URLSearchParams(location.search).get('supplier')?'?supplier='+encodeURIComponent(new URLSearchParams(location.search).get('supplier')):''));
  return;
@@ -37,7 +37,7 @@ document.addEventListener('click',e=>{
   parent.postMessage({
    type:'workspace-switch',
    workspace:toLab||toGateway?'technical':'business',
-   section:toGateway?(u.hash.slice(1)||'upstream'):toLab?(u.hash.slice(1)||'lab'):u.hash.slice(1)||undefined,
+   section:toGateway?(u.hash.slice(1)||'suppliers'):toLab?(u.hash.slice(1)||'lab'):u.hash.slice(1)||undefined,
    surface:toGateway?'gateway':toLab?'lab':undefined
   },location.origin);
  }else if(u.pathname==='/'&&!a.download){a.target='_top';}

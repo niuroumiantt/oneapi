@@ -16,13 +16,15 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/formgrid/);
  assert.match(html,/供应商管理|data-zone="suppliers"/);
  assert.match(html,/vendor-tabs/);
+ assert.match(html,/data-zone="suppliers"[^>]*class="active"|供应商管理<small>厂商 Tab/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
  assert.match(js,/data-confirm/);
  assert.match(js,/upstreamKeyForm/);
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
- assert.match(js,/renderSuppliers|renderSupplierDetail|vendorTabsHtml/);
- assert.match(js,/供应商 Dashboard|本厂 Key · 操作台|对方 · 官方同步/);
+ assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
+ assert.match(js,/供应商 Dashboard|本厂 Key · 操作台|对方 · 官方同步|全量看板/);
+ assert.match(js,/ops:false|去供应商操作/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
@@ -32,7 +34,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh|供应商/);
- assert.match(doc,/显性厂商 Tab|供应商 Dashboard/);
+ assert.match(doc,/厂商 Tab|默认入口|全量看板/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/101_credential_token_usage\.sql/);
 });
 

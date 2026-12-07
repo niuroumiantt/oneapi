@@ -6,7 +6,7 @@ const vipPartnerPrefix = vipPath + '&partner=';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const vipDestination = partner => typeof partner==='string' && uuid.test(partner) ? vipPartnerPrefix+partner : vipPath;
 const accountDestination = '/#staff-account';
-const consoleEntries = {owner:'home', commerce:'home', finance:'home', employee:'home', technical:'upstream'};
+const consoleEntries = {owner:'home', commerce:'home', finance:'home', employee:'home', technical:'suppliers'};
 const consolePaths = {owner:'commerce', commerce:'commerce', finance:'finance', employee:'business', technical:'technical'};
 function loginDestination(next, section, partner) {
  if (next === 'vip') return vipDestination(partner);

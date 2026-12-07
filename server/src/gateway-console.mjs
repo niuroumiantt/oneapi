@@ -186,12 +186,12 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'工作台：观察 + 操作。Key 看板登记 sk-；供应商页对比对方回报与我方实测。不用网站账密。确认仍为本进程内存。',
+    note:'工作台：供应商管理为操作入口（登记/同步/停用）；上游 Key 为全量看板。不用网站账密。确认仍为本进程内存。',
     old_lab:'/api/staff/lab/view#overview',
     credential_ready:Boolean(labBox())
    },
    upstream:{
-    focus:'Key 看板：各来源采购 Key 的额度、24h 用量与探测健康。点 Key 或供应商名进入上游厂商页。',
+    focus:'全量看板：跨厂商 Key 健康与用量。登记与运维在供应商管理。',
     keys:upstream,
     suppliers:suppliers.rows,
     default_base_url:'https://kerapi.cn',
@@ -213,7 +213,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     ]
    },
    vendors:{
-    focus:'按上游原厂管理资源来源。对方回报（用量/额度同步）与我方实测（探测延迟/成功率）并排对照；同步窗口≠完整账户账单。',
+    focus:'厂商 Tab 直达 Dashboard。对方同步与我方探测对照；本页登记 sk- 并操作 Key。同步窗口≠完整账户账单。',
     items:vendors,
     actions:[
      {id:'lab_suppliers',label:'旧 Lab · 供应商',href:'/api/staff/lab/view#suppliers'},

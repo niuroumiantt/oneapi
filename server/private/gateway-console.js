@@ -6,17 +6,28 @@
  const when=iso=>{if(!iso)return '—';try{return new Date(iso).toLocaleString('zh-CN',{hour12:false});}catch{return String(iso);}};
  const hostOf=url=>{try{return new URL(url).host;}catch{return url||'—';}};
  const bytes=n=>{const x=Number(n);if(!Number.isFinite(x))return '—';if(x>=1e9)return (x/1e9).toFixed(2)+' GB';if(x>=1e6)return (x/1e6).toFixed(1)+' MB';if(x>=1e3)return (x/1e3).toFixed(0)+' KB';return x+' B';};
- let data=null,zone='upstream',supplierId=null,toastTimer;
+ let data=null,zone='suppliers',supplierId=null,toastTimer;
  const parseHash=()=>{
-  const h=location.hash.slice(1)||'upstream';
+  const h=location.hash.slice(1)||'suppliers';
   const m=/^supplier\/([a-f0-9-]{36})$/i.exec(h);
   if(m)return {zone:'supplier',supplierId:m[1]};
   if(['upstream','suppliers','pool','downstream'].includes(h))return {zone:h,supplierId:null};
-  return {zone:'upstream',supplierId:null};
+  return {zone:'suppliers',supplierId:null};
  };
  ({zone,supplierId}=parseHash());
  const goSupplier=id=>{zone='supplier';supplierId=id;location.hash='supplier/'+id;draw();};
- const parentSection=()=>zone==='supplier'?'suppliers':zone;
+ const parentSection=()=>zone==='supplier'||zone==='suppliers'?'suppliers':zone;
+ const pickDefaultSupplier=()=>{
+  const items=data?.vendors?.items||[];
+  return (items.find(s=>s.total_keys>0)||items[0]||null)?.id||null;
+ };
+ const ensureSupplierZone=()=>{
+  if(zone==='suppliers'||(zone==='supplier'&&!supplierId)){
+   const id=supplierId||pickDefaultSupplier();
+   if(id){zone='supplier';supplierId=id;}
+   else{zone='suppliers';supplierId=null;}
+  }
+ };
  const toast=msg=>{const el=$('#toast');el.textContent=msg;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.style.display='none';},3200);};
  const api=async(path,opts)=>{
   const r=await fetch(path,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts?.headers||{})}});
@@ -42,12 +53,13 @@
   return `<ul class="models-mini">${list.map(m=>`<li><span>${esc(m.model_id)}</span><span>${m.calls} · ${yuan(m.amount)}${m.share!=null?' · '+Math.round(m.share*100)+'%':''}</span></li>`).join('')}</ul>`;
  }
 
- function registerForm(){
+ function registerForm(preferredSupplierId){
   const u=data.upstream,sup=u.suppliers||[];
   const ready=data.meta.credential_ready!==false;
-  const opts=sup.length?sup.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.key_count?` · ${s.key_count} Key`:''}</option>`).join(''):'<option value="">暂无供应商，请先在业务台建立</option>';
-  return `<section class="panel"><header><div><h2>操作 · 登记上游 Key</h2>
-   <p>粘贴 kerapi.cn 控制台生成的 <code>sk-…</code>。不存网站用户名密码；Key 加密入库后用于同步用量与额度。</p></div></header>
+  const prefer=preferredSupplierId||'';
+  const opts=sup.length?sup.map(s=>`<option value="${esc(s.id)}" ${s.id===prefer?'selected':''}>${esc(s.name)}${s.key_count?` · ${s.key_count} Key`:''}</option>`).join(''):'<option value="">暂无供应商，请先在业务台建立</option>';
+  return `<section class="panel"><header><div><h2>操作 · 登记本厂 Key</h2>
+   <p>粘贴上游控制台生成的 <code>sk-…</code>。不存网站用户名密码；Key 加密入库后用于同步用量与额度。</p></div></header>
    <div class="body">
     ${ready?'':`<p class="note" style="color:var(--bad)">凭据加密密钥未配置，无法登记。请先配置 SUPPLIER_LAB_SECRET。</p>`}
     <form id="upstreamKeyForm" class="formgrid" autocomplete="off">
@@ -57,16 +69,23 @@
      <label class="wide"><span>API Key</span><input name="api_key" type="password" autocomplete="new-password" required maxlength="1000" placeholder="sk-… 或粘贴 {&quot;key&quot;:&quot;…&quot;,&quot;url&quot;:&quot;…&quot;}" ${ready?'':'disabled'}></label>
      <div class="form-actions wide">
       <button type="submit" class="btn primary" ${ready&&sup.length?'':'disabled'}>加密登记</button>
-      <span class="note" style="margin:0">登记后出现在下方操作表；点「刷新上游」拉取 KerAPI 用量与额度。</span>
+      <span class="note" style="margin:0">登记后出现在下方操作台；点「刷新上游」拉取用量与额度。</span>
      </div>
     </form>
    </div></section>`;
  }
 
- function keyRow(k,{showSupplier=true,showOpenSupplier=true}={}){
+ function keyRow(k,{showSupplier=true,showOpenSupplier=true,ops=true}={}){
   const labelHtml=showOpenSupplier
    ?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--accent);font-weight:700;text-align:left" data-open-supplier="${esc(k.supplier_id)}" data-key-label="${esc(k.label)}">${esc(k.label)}</button>`
    :`<strong>${esc(k.label)}</strong>`;
+  const actions=k.disabled_at?'—':ops?`<div class="row-actions">
+     <button type="button" class="btn" data-confirm="tech" data-id="${esc(k.id)}" data-val="${k.tech_ok?'0':'1'}">${k.tech_ok?'撤销技术':'技术确认'}</button>
+     <button type="button" class="btn" data-confirm="business" data-id="${esc(k.id)}" data-val="${k.business_ok?'0':'1'}">${k.business_ok?'撤销商务':'商务确认'}</button>
+     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}">同步用量</button>`:''}
+     <button type="button" class="btn" data-discover="${esc(k.id)}">探测型号</button>
+     <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
+    </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
   return `<tr>
    <td>${labelHtml}
     <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 型号 ${k.model_count}
@@ -81,69 +100,57 @@
     <div class="note" style="margin:0">${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</div></td>
    <td><span class="pill ${k.tech_ok?'ok':'warn'}">技术 ${k.tech_ok?'✓':'待'}</span>
     <span class="pill ${k.business_ok?'ok':'warn'}">商务 ${k.business_ok?'✓':'待'}</span></td>
-   <td>${k.disabled_at?'—':`<div class="row-actions">
-     ${showOpenSupplier?`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">上游厂商</button>`:''}
-     <button type="button" class="btn" data-confirm="tech" data-id="${esc(k.id)}" data-val="${k.tech_ok?'0':'1'}">${k.tech_ok?'撤销技术':'技术确认'}</button>
-     <button type="button" class="btn" data-confirm="business" data-id="${esc(k.id)}" data-val="${k.business_ok?'0':'1'}">${k.business_ok?'撤销商务':'商务确认'}</button>
-     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}">同步用量</button>`:''}
-     <button type="button" class="btn" data-discover="${esc(k.id)}">探测型号</button>
-     <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
-    </div>`}</td>
+   <td>${actions}</td>
   </tr>`;
  }
 
  function renderUpstream(){
   const u=data.upstream,agg=u.aggregate_7d,a24=u.aggregate_24h||{calls:0,amount:'0'};
+  const tokens24=u.keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0);
+  const vendors=data.vendors?.items||[];
+  const vendorCards=vendors.filter(s=>s.total_keys>0).slice(0,8).map(s=>`<div class="stat" style="cursor:pointer" data-open-supplier="${esc(s.id)}">
+   <small>${esc(s.name)}</small><b style="font-size:15px">${s.calls_24h} · ${yuan(s.amount_24h)}</b>
+   <div class="note" style="margin:4px 0 0">${s.key_count} Key · ${fmt(s.tokens_24h)} tok</div>
+  </div>`).join('');
   const rows=u.keys.length?`<div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
-   <th>Key 看板</th><th>24h 用量</th><th>额度</th><th>7 日探测</th><th>延迟 / 成功率</th><th>确认</th><th>操作</th>
-  </tr></thead><tbody>${u.keys.map(k=>keyRow(k)).join('')}</tbody></table></div>`:'<div class="body"><div class="empty">尚无上游 Key。用上方表单登记采购 sk-。</div></div>';
+   <th>全量 Key</th><th>24h 用量</th><th>额度</th><th>7 日探测</th><th>延迟 / 成功率</th><th>确认</th><th></th>
+  </tr></thead><tbody>${u.keys.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div>`
+   :'<div class="body"><div class="empty">尚无上游 Key。到「供应商管理」登记 sk-。</div></div>';
 
-  const refreshBtn=`<button type="button" class="btn primary" data-upstream-refresh>刷新上游</button>`;
-  return `${registerForm()}
-   <section class="panel"><header><div><h2>Key 看板 · 健康与用量</h2><p>${esc(u.focus)}</p></div></header>
+  return `<section class="panel"><header><div><h2>上游 Key · 全量看板</h2><p>跨厂商总览健康与用量。登记、同步、停用请到供应商管理操作台。</p></div></header>
    <div class="body">
     <div class="grid">
      <div class="stat"><small>有效 Key</small><b>${u.active}</b></div>
-     <div class="stat"><small>24h 调用 / 消耗</small><b style="font-size:15px">${a24.calls} / ${yuan(a24.amount)}</b></div>
+     <div class="stat"><small>24h 调用</small><b>${a24.calls}</b></div>
+     <div class="stat"><small>24h Token</small><b>${fmt(tokens24)}</b></div>
+     <div class="stat"><small>24h 消耗</small><b>${yuan(a24.amount)}</b></div>
      <div class="stat"><small>7 日探测 · 延迟</small><b style="font-size:14px">${agg.probes} · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms</b></div>
      <div class="stat ${u.awaiting_tech||u.awaiting_business?'warn':''}"><small>待技术 / 待商务</small><b>${u.awaiting_tech} / ${u.awaiting_business}</b></div>
     </div>
-    <p class="note">点 Key 名或「上游厂商」进入该来源的供应商管理页。额度来自对方 <code>/api/usage/token</code>；探测为本地实测。</p>
-   </div>${rows}${actionsHtml(u.actions,refreshBtn)}</section>`;
+    ${vendorCards?`<div class="dash-section"><h3>按厂商（24h）</h3><div class="grid">${vendorCards}</div></div>`:''}
+    <p class="note">点 Key 名或厂商卡片进入供应商管理操作。本页只观察，不改 Key。</p>
+   </div>${rows}${actionsHtml(u.actions)}</section>`;
  }
 
- function renderSuppliers(){
-  const v=data.vendors||{items:[],focus:'',actions:[]};
-  const rows=v.items?.length?`<div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
-   <th>上游厂商</th><th>有效 / 全部 Key</th><th>24h 调用 / 消耗</th><th>7 日探测</th><th>主机</th><th>最近同步</th><th></th>
-  </tr></thead><tbody>${v.items.map(s=>`<tr>
-   <td><strong>${esc(s.name)}</strong><div class="note" style="margin:2px 0 0">${esc(s.kind)}${s.kerapi?' · KerAPI 可同步':''}</div></td>
-   <td class="num">${s.key_count} / ${s.total_keys}</td>
-   <td class="num">${s.calls_24h}<br>${yuan(s.amount_24h)}</td>
-   <td class="num">${s.probes_7d}</td>
-   <td class="num">${esc((s.hosts||[]).join(', ')||'—')}</td>
-   <td class="num">${esc(when(s.last_sync_at))}</td>
-   <td><button type="button" class="btn primary" data-open-supplier="${esc(s.id)}">打开厂商</button></td>
-  </tr>`).join('')}</tbody></table></div>`:'<div class="body"><div class="empty">还没有供应商档案。先在业务台建供应商并在上游 Key 登记 sk-。</div></div>';
-  return `<section class="panel"><header><div><h2>供应商管理 · 上游原厂</h2><p>${esc(v.focus)}</p></div></header>
-   <div class="body"><p class="note">打开厂商后顶部有显性 Tab 切换各厂。Dashboard：对方同步（调用/Token/金额/模型）对照我方探测；下方可操作 Key。只用已入库 sk-，不存网站账密。</p></div>
-   ${rows}${actionsHtml(v.actions)}</section>`;
+ function renderSuppliersEmpty(){
+  return `${vendorTabsHtml(null)}
+   ${registerForm(null)}
+   <section class="panel"><div class="body"><div class="empty">还没有可打开的供应商。先在业务台建档案，再在上方登记 sk-。</div></div></section>`;
  }
 
  function vendorTabsHtml(currentId){
   const items=data.vendors?.items||[];
   const withKeys=items.filter(s=>s.total_keys>0);
   const tabs=(withKeys.length?withKeys:items).slice(0,24);
-  if(!tabs.length&&currentId){
+  if(!tabs.length){
+   if(!currentId)return '';
    const name=data.upstream.keys.find(k=>k.supplier_id===currentId)?.supplier_name||'当前厂商';
    return `<div class="vendor-tabs" role="tablist">
     <button type="button" class="tab active" role="tab" aria-selected="true">${esc(name)}</button>
-    <button type="button" class="tab-link" data-zone="suppliers">全部厂商</button>
    </div>`;
   }
   return `<div class="vendor-tabs" role="tablist">
    ${tabs.map(s=>`<button type="button" class="tab ${s.id===currentId?'active':''}" role="tab" aria-selected="${s.id===currentId?'true':'false'}" data-open-supplier="${esc(s.id)}">${esc(s.name)}${s.key_count?` · ${s.key_count}`:''}</button>`).join('')}
-   <button type="button" class="tab-link" data-zone="suppliers">全部厂商</button>
   </div>`;
  }
 
@@ -151,7 +158,8 @@
   const vendor=(data.vendors?.items||[]).find(s=>s.id===supplierId);
   const keys=(data.upstream.keys||[]).filter(k=>k.supplier_id===supplierId);
   if(!vendor&&!keys.length){
-   return `${vendorTabsHtml(supplierId)}<section class="panel"><div class="body"><div class="empty">未找到该供应商。<button type="button" class="btn" data-zone="suppliers">返回列表</button></div></div></section>`;
+   return `${vendorTabsHtml(supplierId)}${registerForm(supplierId)}
+    <section class="panel"><div class="body"><div class="empty">未找到该供应商档案，或尚未登记 Key。</div></div></section>`;
   }
   const name=vendor?.name||keys[0]?.supplier_name||'上游厂商';
   const reportedCalls=vendor?.calls_24h??keys.reduce((n,k)=>n+(k.calls_24h||0),0);
@@ -187,8 +195,8 @@
 
   const rows=keys.length?`<div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
    <th>本厂 Key</th><th>24h 用量（对方）</th><th>额度快照</th><th>我方探测</th><th>延迟 / 成功率</th><th>确认</th><th>操作</th>
-  </tr></thead><tbody>${keys.map(k=>keyRow(k,{showSupplier:false,showOpenSupplier:false})).join('')}</tbody></table></div>`
-   :'<div class="body"><div class="empty">此供应商下还没有 Key。到「上游 Key」登记 sk-。</div></div>';
+  </tr></thead><tbody>${keys.map(k=>keyRow(k,{showSupplier:false,showOpenSupplier:false,ops:true})).join('')}</tbody></table></div>`
+   :'<div class="body"><div class="empty">此供应商下还没有 Key。用上方表单登记 sk-。</div></div>';
 
   const refreshBtn=`<button type="button" class="btn primary" data-upstream-refresh>刷新上游</button>`;
   return `${vendorTabsHtml(supplierId)}
@@ -207,7 +215,7 @@
        </div>
        <div class="dash-section"><h3>模型拆分（24h）</h3>${modelList}</div>
        <div class="dash-section"><h3>额度快照</h3>
-        ${quotaBits.length?`<ul class="models-mini">${quotaBits.map(q=>`<li><span>${esc(q.label)}</span><span>${esc(q.text)}</span></li>`).join('')}</ul>`:'<p class="note">尚无额度；对 KerAPI Key「同步用量」或顶部「刷新上游」。</p>'}
+        ${quotaBits.length?`<ul class="models-mini">${quotaBits.map(q=>`<li><span>${esc(q.label)}</span><span>${esc(q.text)}</span></li>`).join('')}</ul>`:'<p class="note">尚无额度；对 KerAPI Key「同步用量」或「刷新上游」。</p>'}
        </div>
       </div></div>
      <div class="panel" style="margin:0"><header><div><h2>我方 · IT 实测</h2><p>探针连通 · 延迟 · 探测费用</p></div></header>
@@ -221,10 +229,11 @@
        <p class="note" style="margin-top:10px">探测是抽样连通，不是账单。对方同步来自 sk- 的用量接口，不是官网整账户。</p>
       </div></div>
     </div>
-    <p class="note" style="margin:12px 0 0">口径：仅已登记 Key 的同步窗口 · 非 kerapi.cn 仪表盘终身账单。用下方操作台管理 Key。</p>
+    <p class="note" style="margin:12px 0 0">口径：仅已登记 Key 的同步窗口 · 非官网终身账单。登记与运维都在本页完成。</p>
    </div></section>
+   ${registerForm(supplierId)}
    <section class="panel"><header><div><h2>本厂 Key · 操作台</h2>
-    <p>同步用量、探测型号、技术/商务确认、停用。登记新 Key 请到「上游 Key」。</p></div></header>
+    <p>同步用量、探测型号、技术/商务确认、停用。</p></div></header>
    ${rows}${actionsHtml(data.vendors?.actions,refreshBtn)}</section>`;
  }
 
@@ -294,32 +303,40 @@
  }
 
  const titles={
-  upstream:['上游 Key','Key 看板：名称、加入时间、用量、额度与探测健康。'],
-  suppliers:['供应商管理','按上游原厂观察资源来源；点进厂商页对照对方回报与我方实测。'],
-  supplier:['供应商 Dashboard','厂商 Tab 切换；对方同步 vs 我方探测对照；下方操作本厂 Key。'],
+  upstream:['上游 Key','跨厂商全量看板：健康、用量与待确认；操作请到供应商管理。'],
+  suppliers:['供应商管理','厂商 Tab + Dashboard + 登记与操作台。'],
+  supplier:['供应商管理','厂商 Tab 切换；对方同步 vs 我方探测；本页登记与运维 Key。'],
   pool:['能力池 · 上海阿里云','看服务器采样、容器健康、公司总闸与实例心跳。'],
   downstream:['下游发出的 Key','内部分员工、外部分客户：在运作 Key、Token、本台费用。']
  };
 
  function draw(){
-  if(zone==='supplier'&&!supplierId){zone='suppliers';supplierId=null;}
-  if(!['upstream','suppliers','supplier','pool','downstream'].includes(zone)){zone='upstream';supplierId=null;}
-  location.hash=zone==='supplier'&&supplierId?('supplier/'+supplierId):zone;
+  if(!['upstream','suppliers','supplier','pool','downstream'].includes(zone)){zone='suppliers';supplierId=null;}
+  ensureSupplierZone();
+  location.hash=zone==='supplier'&&supplierId?('supplier/'+supplierId):(zone==='suppliers'?'suppliers':zone);
   const titleKey=zone==='supplier'?'supplier':zone;
   const vendorName=zone==='supplier'?((data.vendors?.items||[]).find(s=>s.id===supplierId)?.name||data.upstream.keys.find(k=>k.supplier_id===supplierId)?.supplier_name):null;
   $('#banner').textContent=data.meta.note;
-  $('#title').textContent=vendorName?('上游厂商 · '+vendorName):titles[titleKey][0];
+  $('#title').textContent=vendorName?('供应商管理 · '+vendorName):titles[titleKey][0];
   $('#subtitle').textContent=titles[titleKey][1];
   $('#meta').textContent=`SHA ${(data.meta.source_sha||'local').slice(0,12)} · ${when(data.meta.generated_at)}`;
   document.querySelectorAll('#nav button').forEach(b=>{
    const z=b.dataset.zone;
    b.classList.toggle('active',z===zone||(zone==='supplier'&&z==='suppliers'));
   });
-  $('#content').innerHTML=zone==='upstream'?renderUpstream():zone==='suppliers'?renderSuppliers():zone==='supplier'?renderSupplierDetail():zone==='pool'?renderPool():renderDownstream();
-  if(zone==='upstream'){
+  const body=zone==='upstream'?renderUpstream()
+   :zone==='supplier'?renderSupplierDetail()
+   :zone==='suppliers'?renderSuppliersEmpty()
+   :zone==='pool'?renderPool()
+   :renderDownstream();
+  $('#content').innerHTML=body;
+  if(zone==='supplier'||zone==='suppliers'){
    const sel=$('#upstreamKeyForm [name=supplier_id]');
-   const kerapi=(data.upstream.suppliers||[]).find(s=>/kerapi/i.test(s.name||''));
-   if(sel&&kerapi&&!sel.value)sel.value=kerapi.id;
+   if(sel&&supplierId)sel.value=supplierId;
+   else if(sel){
+    const kerapi=(data.upstream.suppliers||[]).find(s=>/kerapi/i.test(s.name||''));
+    if(kerapi&&!sel.value)sel.value=kerapi.id;
+   }
   }
   if(window.parent!==window)parent.postMessage({type:'workspace-position',section:parentSection()},location.origin);
  }
@@ -330,13 +347,18 @@
  }
 
  document.getElementById('nav').addEventListener('click',e=>{
-  const b=e.target.closest('[data-zone]');if(!b)return;zone=b.dataset.zone;supplierId=null;draw();
+  const b=e.target.closest('[data-zone]');if(!b)return;
+  zone=b.dataset.zone;supplierId=null;
+  if(zone==='suppliers')supplierId=pickDefaultSupplier();
+  draw();
  });
  document.addEventListener('click',async e=>{
   const open=e.target.closest('[data-open-supplier]');
   if(open?.dataset.openSupplier){e.preventDefault();goSupplier(open.dataset.openSupplier);return;}
   const zoneBtn=e.target.closest('button[data-zone]');
-  if(zoneBtn&&!zoneBtn.closest('#nav')){zone=zoneBtn.dataset.zone;supplierId=null;draw();return;}
+  if(zoneBtn&&!zoneBtn.closest('#nav')){
+   zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;draw();return;
+  }
   if(e.target.closest('[data-refresh]')){e.target.disabled=true;try{await load();toast('已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;}
   const refreshUp=e.target.closest('[data-upstream-refresh]');
   if(refreshUp){
@@ -418,7 +440,9 @@
   if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='workspace-navigate')return;
   const section=e.data.section;
   if(typeof section==='string'&&['upstream','suppliers','supplier','pool','downstream','overview'].includes(section)){
-   zone=section==='overview'?'upstream':section==='supplier'?'suppliers':section;supplierId=null;if(data)draw();
+   zone=section==='overview'||section==='supplier'?'suppliers':section;
+   supplierId=zone==='suppliers'?pickDefaultSupplier():null;
+   if(data)draw();
   }
  });
 
