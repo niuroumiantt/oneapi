@@ -12,7 +12,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/技术后台|网关技术台/);
  assert.match(html,/observe \+ operate/);
  assert.match(html,/能力池 · 上海/);
- assert.match(html,/--lab-bg|--accent:#bbff7a|#14241a/);
+ assert.match(html,/--accent:#ff4f00|#fffefb|tech-console-visual/);
  assert.match(html,/formgrid/);
  assert.match(html,/供应商管理|data-zone="suppliers"/);
  assert.match(html,/vendor-tabs/);
