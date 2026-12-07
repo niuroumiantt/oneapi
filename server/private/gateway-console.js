@@ -307,70 +307,121 @@
      <button type="button" class="btn" data-probe="${esc(k.id)}" title="轻探针延迟">测延迟</button>
      <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
     </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
+  // Prefer light-probe (测延迟) for latency cell; Lab 7d samples are separate and often empty.
+  const lightMs=k.last_check_ms;
+  const lightOk=k.last_check_ok;
+  const lightAt=k.last_check_at;
+  const lightModels=Array.isArray(k.last_check_models)?k.last_check_models:[];
+  const lightPass=lightModels.length?`${lightModels.filter(r=>r.ok).length}/${lightModels.length}`:(lightAt?(lightOk?'通':'败'):null);
+  const latencyCell=lightAt
+   ?`<td class="num"><span class="pill ${lightOk?'ok':'bad'}">${lightOk?'通':'败'}</span> ${lightMs??'—'} ms
+     <div class="note" style="margin:0">轻探针 ${esc(when(lightAt))}${lightPass?` · ${lightPass}`:''}</div></td>`
+   :(k.latency_avg_7d!=null
+     ?`<td class="num">${k.latency_avg_7d} / ${k.latency_p95_7d??'—'} ms
+       <div class="note" style="margin:0">Lab 7日 ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</div></td>`
+     :`<td class="num">—<div class="note" style="margin:0">未测延迟 · 去供应商卡点「测延迟」或开「监测」</div></td>`);
   return `<tr>
    <td>${labelHtml}
     <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:k.model_count}
     <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 额度 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return '剩余 '+fmt(t.total_available);})()}
-    <br>指纹 ${esc(k.fingerprint)} · 探测 ${esc(when(k.last_test_at))}</div>
+    <br>指纹 ${esc(k.fingerprint)}</div>
     ${k.disabled_at?'<span class="pill bad">已停用</span>':'<span class="pill ok">有效</span>'}
     ${modelsHtml(k)}
    </td>
    <td class="num">${k.calls_24h} 次<br>${fmt(k.tokens_24h)} tok<br>${yuan(k.amount_24h)}</td>
    <td>${tokenUsageHtml(k)}</td>
-   <td class="num">${k.probes_7d}<div class="note" style="margin:0">${yuan(k.probe_cost_7d)}</div></td>
-   <td class="num">${k.latency_avg_7d??'—'} / ${k.latency_p95_7d??'—'} ms
-    <div class="note" style="margin:0">${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</div></td>
+   <td class="num">${k.probes_7d||0}<div class="note" style="margin:0">Lab 验收样本</div></td>
+   ${latencyCell}
    <td>${actions}</td>
   </tr>`;
+ }
+
+ function groupKeysBySupplier(keys){
+  const order=[],map=new Map();
+  for(const k of keys){
+   const sid=k.supplier_id||'_';
+   if(!map.has(sid)){map.set(sid,{id:sid,name:k.supplier_name||'未归属厂商',keys:[]});order.push(sid);}
+   map.get(sid).keys.push(k);
+  }
+  return order.map(id=>map.get(id));
  }
 
  function healthMatrixHtml(keys){
   const active=keys.filter(k=>!k.disabled_at);
   if(!active.length)return '';
-  const cards=active.map(k=>{
-   const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
-   const stale=new Set(k.stale_models||[]);
-   const models=(k.attached_models||[]).filter(Boolean);
-   const chips=models.length?models.map(id=>{
-    const p=probes.get(id);
-    const cls=stale.has(id)?'warn':p?(p.ok?'ok':'bad'):'idle';
-    const text=p?(p.ok?`${p.ms}ms`:'败'):'未测';
-    return `<span class="health-chip ${cls}" title="${esc(id)}">${esc(id.length>18?id.slice(0,16)+'…':id)} · ${text}</span>`;
-   }).join(''):'<span class="dense-note">未挂型号</span>';
-   return `<div class="health-key"><div class="health-key-h"><strong>${esc(k.label)}</strong><small>${esc(k.supplier_name||'')} · ${k.last_check_at?when(k.last_check_at):'未探针'}</small></div><div class="health-chips">${chips}</div></div>`;
+  const groups=groupKeysBySupplier(active);
+  const blocks=groups.map(g=>{
+   const cards=g.keys.map(k=>{
+    const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
+    const stale=new Set(k.stale_models||[]);
+    const models=(k.attached_models||[]).filter(Boolean);
+    const chips=models.length?models.map(id=>{
+     const p=probes.get(id);
+     const cls=stale.has(id)?'warn':p?(p.ok?'ok':'bad'):'idle';
+     const text=p?(p.ok?`${p.ms}ms`:'败'):'未测';
+     return `<span class="health-chip ${cls}" title="${esc(id)}">${esc(id.length>18?id.slice(0,16)+'…':id)} · ${text}</span>`;
+    }).join(''):'<span class="dense-note">未挂型号</span>';
+    return `<div class="health-key"><div class="health-key-h"><strong>${esc(k.label)}</strong><small>${k.last_check_at?when(k.last_check_at):'未探针'} · ${k.calls_24h||0} 次/24h</small></div><div class="health-chips">${chips}</div></div>`;
+   }).join('');
+   return `<div class="vendor-block">
+    <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
+     <span class="dense-note">${g.keys.length} 把 Key · 点厂商名进操作台</span></div>
+    <div class="health-grid">${cards}</div>
+   </div>`;
   }).join('');
-  return `<div class="dash-section"><h3>Key × 型号 · 最近探针</h3>
-   <p class="dense-note">绿=通 · 红=败 · 灰=未测 · 橙=目录过期。测延迟在供应商 Key 卡上触发；定时巡检见「监测」。</p>
-   <div class="health-grid">${cards}</div></div>`;
+  return `<div class="dash-section"><h3>按厂商 · Key × 型号探针</h3>
+   <p class="dense-note">绿=通 · 红=败 · 灰=未测 · 橙=目录过期。延迟来自「测延迟」/「监测」巡检；与下方 Lab 验收样本不是同一列。</p>
+   ${blocks}</div>`;
+ }
+
+ function keysByVendorHtml(keys){
+  const active=keys.filter(k=>!k.disabled_at);
+  const disabled=keys.filter(k=>k.disabled_at);
+  const groups=groupKeysBySupplier(active);
+  if(!groups.length&&!disabled.length)return '<div class="body"><div class="empty">暂无上游 Key。到「供应商管理」登记 sk-。</div></div>';
+  const blocks=groups.map(g=>`<div class="vendor-block">
+   <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
+    <span class="dense-note">${g.keys.length} 把有效 · 24h ${g.keys.reduce((n,k)=>n+(k.calls_24h||0),0)} 次</span></div>
+   <div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
+    <th>Key</th><th>24h 用量</th><th>额度</th><th>Lab 样本</th><th>轻探针延迟</th><th></th>
+   </tr></thead><tbody>${g.keys.map(k=>keyRow(k,{showSupplier:false,ops:false})).join('')}</tbody></table></div>
+  </div>`).join('');
+  const dead=disabled.length?`<details class="disabled-fold"><summary>已停用 ${disabled.length} 把</summary>
+   <div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
+    <th>Key</th><th>24h 用量</th><th>额度</th><th>Lab 样本</th><th>轻探针延迟</th><th></th>
+   </tr></thead><tbody>${disabled.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div></details>`:'';
+  return blocks+dead;
  }
 
  function renderUpstream(){
   const u=data.upstream,agg=u.aggregate_7d,a24=u.aggregate_24h||{calls:0,amount:'0'};
   const tokens24=u.keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0);
   const vendors=data.vendors?.items||[];
-  const vendorCards=vendors.filter(s=>s.total_keys>0).slice(0,8).map(s=>`<div class="stat" style="cursor:pointer" data-open-supplier="${esc(s.id)}">
+  const withKeys=vendors.filter(s=>s.total_keys>0);
+  const lightChecked=u.keys.filter(k=>!k.disabled_at&&k.last_check_at).length;
+  const vendorCards=withKeys.slice(0,8).map(s=>`<div class="stat vendor-stat" style="cursor:pointer" data-open-supplier="${esc(s.id)}">
    <small>${esc(s.name)}</small><b style="font-size:15px">${s.calls_24h} · ${yuan(s.amount_24h)}</b>
    <div class="note" style="margin:4px 0 0">${s.key_count} Key · ${fmt(s.tokens_24h)} tok</div>
   </div>`).join('');
-  const rows=u.keys.length?`<div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
-   <th>全量 Key</th><th>24h 用量</th><th>额度</th><th>7 日探测</th><th>延迟 / 成功率</th><th></th>
-  </tr></thead><tbody>${u.keys.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div>`
-   :'<div class="body"><div class="empty">尚无上游 Key。到「供应商管理」登记 sk-。</div></div>';
 
-  return `<section class="panel"><header><div><h2>上游 Key · 健康看板</h2><p>跨厂商延迟 / 成功率 / 目录漂移。登记与测延迟请到供应商管理操作台。</p></div></header>
+  return `<section class="panel"><header><div><h2>上游 Key · 健康看板</h2>
+   <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div></header>
    <div class="body">
-    <div class="grid">
-     <div class="stat"><small>有效 Key</small><b>${u.active}</b></div>
-     <div class="stat"><small>24h 调用</small><b>${a24.calls}</b></div>
-     <div class="stat"><small>24h Token</small><b>${fmt(tokens24)}</b></div>
-     <div class="stat"><small>24h 消耗</small><b>${yuan(a24.amount)}</b></div>
-     <div class="stat"><small>7 日探测 · 延迟</small><b style="font-size:14px">${agg.probes} · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms</b></div>
-     <div class="stat"><small>厂商数</small><b>${vendors.filter(s=>s.total_keys>0).length}</b></div>
+    <p class="dense-note">顶栏是跨厂合计；「按厂商」才是谁贡献了调用。点厂商卡片 / 分组标题 → 供应商操作台。验真对比在「工具」；定时巡检在「监测」。</p>
+    <div class="grid muted-stats">
+     <div class="stat"><small>有效 Key（跨厂合计）</small><b>${u.active}</b></div>
+     <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
+     <div class="stat"><small>24h 调用合计</small><b>${a24.calls}</b></div>
+     <div class="stat"><small>24h Token / 消耗</small><b style="font-size:14px">${fmt(tokens24)} · ${yuan(a24.amount)}</b></div>
+     <div class="stat"><small>已做轻探针</small><b>${lightChecked}/${u.active}</b></div>
+     <div class="stat"><small>Lab 7日样本</small><b style="font-size:14px">${agg.probes||0}${agg.probes?` · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms`:' · 无'}</b></div>
     </div>
-    ${vendorCards?`<div class="dash-section"><h3>按厂商（24h）</h3><div class="grid">${vendorCards}</div></div>`:''}
+    ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
     ${healthMatrixHtml(u.keys)}
-    <p class="note">点 Key 名或厂商卡片进入供应商管理操作。验真 / 对比 / Agent 在「工具」。</p>
-   </div>${rows}${actionsHtml(u.actions)}</section>`;
+   </div></section>
+   <section class="panel"><header><div><h2>全量 Key · 按厂商分组</h2>
+    <p>延迟列优先显示轻探针（测延迟/监测）；Lab 样本列为验收压测，空=还没跑过验收，不是故障。</p></div></header>
+   ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
  }
 
  function renderSuppliersEmpty(){

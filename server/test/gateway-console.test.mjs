@@ -26,7 +26,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
  assert.match(js,/本厂 Key|健康看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通探针/);
  assert.match(js,/同步目录|测延迟|data-probe|data-disable-stale|healthMatrixHtml|stale_models|last_check_models|data-count|非官网抓取/);
- assert.match(html,/key-cards\[data-count|--key-cols/);
+ assert.match(js,/groupKeysBySupplier|keysByVendorHtml|按厂商分组|轻探针|vendor-block/);
+ assert.match(html,/key-cards\[data-count|--key-cols|vendor-block|muted-stats/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*监测.*对账.*工具|tools/);
