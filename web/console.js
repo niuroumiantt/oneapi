@@ -18,24 +18,25 @@
   upstream:{zone:'upstream'}, keys:{zone:'upstream'}, credentials:{zone:'upstream'},
   models:{zone:'suppliers'}, catalog:{zone:'suppliers'}, market:{zone:'suppliers'},
   pool:{zone:'pool'}, downstream:{zone:'downstream'},
-  identity:{zone:'suppliers',tool:'identity'}, compare:{zone:'suppliers',tool:'compare'},
-  agentcmp:{zone:'suppliers',tool:'deep',lab:'agentcmp'},
-  features:{zone:'suppliers',tool:'deep',lab:'features'}, agents:{zone:'suppliers',tool:'deep',lab:'agents'},
-  matrix:{zone:'suppliers',tool:'deep',lab:'matrix'}, tests:{zone:'suppliers',tool:'deep',lab:'tests'},
-  transactions:{zone:'suppliers',tool:'deep',lab:'transactions'}, evalkeys:{zone:'suppliers',tool:'deep',lab:'evalkeys'},
-  stress:{zone:'suppliers',tool:'deep',lab:'stress'}, monitor:{zone:'upstream',tool:'monitor'},
+  identity:{zone:'upstream',tool:'tools',lab:'identity'}, compare:{zone:'upstream',tool:'tools',lab:'compare'},
+  agentcmp:{zone:'upstream',tool:'tools',lab:'agentcmp'},
+  features:{zone:'upstream',tool:'tools',lab:'features'}, agents:{zone:'upstream',tool:'tools',lab:'agents'},
+  matrix:{zone:'upstream',tool:'tools',lab:'matrix'}, tests:{zone:'upstream',tool:'tools',lab:'tests'},
+  transactions:{zone:'upstream',tool:'tools',lab:'transactions'}, evalkeys:{zone:'upstream',tool:'tools',lab:'evalkeys'},
+  stress:{zone:'upstream',tool:'tools',lab:'stress'}, monitor:{zone:'upstream',tool:'monitor'},
   routing:{zone:'pool',tool:'routing'}, handoff:{zone:'pool',tool:'deep',lab:'handoff'},
   releases:{zone:'pool',tool:'deep',lab:'releases'},
   billing:{zone:'upstream',tool:'billing'}, servers:{zone:'pool',tool:'servers'},
   capacity:{zone:'pool',tool:'capacity'}, prices:{zone:'pool',tool:'prices'},
-  lab:{zone:'suppliers',tool:'deep'}
+  lab:{zone:'upstream',tool:'tools',lab:'identity'}
  };
  const positions = { owner:'home', commerce:'home', finance:'home', business: 'home', technical: 'suppliers' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
  const resolveTechnical = section => technicalRoute[section] || {zone:'suppliers'};
  const technicalHash = (section) => {
   const r = resolveTechnical(section);
-  if (r.tool === 'deep' && r.lab) return r.zone + '/deep/' + r.lab;
+  if ((r.tool === 'deep' || r.tool === 'tools') && r.lab) return r.zone + '/tools/' + r.lab;
+  if (r.tool === 'deep' || r.tool === 'tools') return r.zone + '/tools';
   if (r.tool) return r.zone + '/' + r.tool;
   return r.zone;
  };
@@ -217,9 +218,9 @@
    let section = m.section;
    if (m.surface === 'lab') section = section && section !== 'overview' ? section : 'lab';
    else if (m.surface === 'gateway') {
-    // suppliers/identity → identity for bookmarkable console URL when tool is set
+    // upstream/tools/identity → identity for bookmarkable console URL when tool is set
     const parts = String(section || 'suppliers').split('/');
-    section = parts[1] === 'deep' ? (parts[2] || 'lab') : (parts[1] || parts[0] || 'suppliers');
+    section = (parts[1] === 'deep' || parts[1] === 'tools') ? (parts[2] || 'lab') : (parts[1] || parts[0] || 'suppliers');
     if (section === 'supplier') section = 'suppliers';
    }
    location.hash = 'console/' + m.workspace + (section ? '/' + section : '');
@@ -227,10 +228,10 @@
   }
   if (m?.type === 'workspace-position') {
    let section = m.section;
-   // Gateway may report suppliers/identity — fold to a known console section.
+   // Gateway may report upstream/tools/identity — fold to a known console section.
    if (workspace === 'technical' && typeof section === 'string' && section.includes('/')) {
     const parts = section.split('/');
-    section = parts[1] === 'deep' ? (parts[2] || 'lab') : (parts[1] || parts[0]);
+    section = (parts[1] === 'deep' || parts[1] === 'tools') ? (parts[2] || 'lab') : (parts[1] || parts[0]);
    }
    if (section === 'supplier') section = 'suppliers';
    if (!known[workspace]?.includes(section)) return;

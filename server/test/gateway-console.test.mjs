@@ -24,23 +24,27 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
  assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
- assert.match(js,/Dashboard|本厂 Key|全量看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通探测/);
+ assert.match(js,/本厂 Key|健康看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通探针/);
+ assert.match(js,/同步目录|测延迟|data-probe|data-disable-stale|healthMatrixHtml|stale_models|last_check_models|data-count|非官网抓取/);
+ assert.match(html,/key-cards\[data-count|--key-cols/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
+ assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*监测.*对账.*工具|tools/);
+ assert.doesNotMatch(js,/supplierToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'identity\'/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
  assert.match(js,/live_note/);
  assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码|routable_models|跟随本池/);
- assert.match(html,/下游售卖 Pool/);
+ assert.match(html,/下游售卖 Pool|health-chip|probe-dot|model-split-head/);
  assert.match(doc,/观察 \+ 操作/);
  assert.match(doc,/\/api\/staff\/gateway\/console/);
  assert.match(doc,/唯一技术后台|#console\/technical|主入口/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|供应商/);
- assert.match(doc,/厂商 Tab|四区|验真|attach-models|已停用|深测/);
+ assert.match(doc,/厂商|四区|验真|三档探针|catalog_stale|工具/);
  assert.match(doc,/售卖 Pool|customer_default|推广码/);
- assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/102_sell_pools\.sql/);
- assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models/);
+ assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/103_endpoint_catalog_stale\.sql/);
+ assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models|disable-stale|catalog_stale_at/);
 });
 
 test('gatewayConsoleRoutes registers overview, console and sell-pool paths',()=>{
@@ -124,7 +128,7 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.equal(body.upstream.aggregate_24h.calls,0);
  assert.ok(Array.isArray(body.upstream.suppliers));
  assert.ok(Array.isArray(body.vendors.items));
- assert.match(body.meta.note,/技术后台|售卖池|验真|挂型号/);
+ assert.match(body.meta.note,/技术后台|售卖池|健康看板|挂型号/);
  assert.ok(sqlLog.some(s=>s.includes('attached_models')),'upstream query must aggregate attached model ids');
  assert.equal(body.downstream.pools.length,1);
  assert.equal(body.downstream.pools[0].name,'内部员工');

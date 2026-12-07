@@ -266,11 +266,42 @@ export function supplierLabRoutes(app, pool, requireStaff) {
       if(!response.ok){errorCode=`HTTP_${response.status}`;await response.body?.cancel();}
       else{const payload=await readLimited(response);responseHash=hash(JSON.stringify(payload));if(!Array.isArray(payload.data))errorCode='MODELS_SCHEMA_INVALID';else modelIds=payload.data.map(item=>item?.id).filter(x=>typeof x==='string'&&x.length<=120).slice(0,200);}
     }catch(error){errorCode=error?.name==='TimeoutError'?'TIMEOUT':error?.message==='RESPONSE_TOO_LARGE'?'RESPONSE_TOO_LARGE':'NETWORK_OR_PROTOCOL_ERROR';}
-    const row=await transaction(pool,async db=>{const result=(await db.query(`INSERT INTO supplier_lab_discoveries(credential_id,http_status,error_code,latency_ms,model_ids,response_sha256,upstream_request_id,created_by)
+    const row=await transaction(pool,async db=>{
+      const result=(await db.query(`INSERT INTO supplier_lab_discoveries(credential_id,http_status,error_code,latency_ms,model_ids,response_sha256,upstream_request_id,created_by)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,credential_id,http_status,error_code,latency_ms,model_ids,response_sha256,upstream_request_id,created_at`,
       [credentialId,httpStatus,errorCode,Math.round(performance.now()-started),modelIds,responseHash,upstreamRequestId,req.staff.subject])).rows[0];
-      await audit(db,req.actor,'supplier_lab.models_discovered',null,credentialId,{discovery_id:result.id,model_count:modelIds.length,error_code:errorCode});return result;});
+      let stale_endpoints=[];
+      if(!errorCode){
+        const discovered=new Set(modelIds);
+        const attached=(await db.query(`SELECT id,model_id FROM supplier_lab_endpoints WHERE credential_id=$1 AND disabled_at IS NULL`,[credentialId])).rows;
+        for(const e of attached){
+          if(!discovered.has(e.model_id)){
+            await db.query(`UPDATE supplier_lab_endpoints SET catalog_stale_at=coalesce(catalog_stale_at,now()) WHERE id=$1`,[e.id]);
+            stale_endpoints.push({id:e.id,model_id:e.model_id});
+          }else{
+            await db.query(`UPDATE supplier_lab_endpoints SET catalog_stale_at=NULL WHERE id=$1 AND catalog_stale_at IS NOT NULL`,[e.id]);
+          }
+        }
+      }
+      await audit(db,req.actor,'supplier_lab.models_discovered',null,credentialId,{discovery_id:result.id,model_count:modelIds.length,error_code:errorCode,stale_count:stale_endpoints.length});
+      return {...result,stale_endpoints,stale_count:stale_endpoints.length};
+    });
     res.status(201).json(row);
+  });
+  // Disable attached models that catalog sync marked stale (upstream /models no longer lists them).
+  app.post('/api/staff/lab/credentials/:id/disable-stale',requireStaff,async(req,res)=>{
+    access(req,true);const credentialId=id(req.params.id);
+    const result=await transaction(pool,async db=>{
+      const cred=(await db.query(`SELECT c.id FROM supplier_lab_credentials c JOIN supplier_lab_suppliers s ON s.id=c.supplier_id
+        WHERE c.id=$1 AND c.disabled_at IS NULL AND s.disabled_at IS NULL FOR SHARE OF c`,[credentialId])).rows[0];
+      if(!cred)throw new HttpError(404,'Key 不存在或已停用');
+      const disabled=(await db.query(`UPDATE supplier_lab_endpoints SET disabled_at=now()
+        WHERE credential_id=$1 AND disabled_at IS NULL AND catalog_stale_at IS NOT NULL
+        RETURNING id,model_id`,[credentialId])).rows;
+      await audit(db,req.actor,'supplier_lab.stale_models_disabled',null,credentialId,{disabled:disabled.length,model_ids:disabled.map(x=>x.model_id)});
+      return {credential_id:credentialId,disabled_count:disabled.length,disabled};
+    });
+    res.json(result);
   });
   // Bulk-attach discovered model ids as lab endpoints (rates null until priced).
   app.post('/api/staff/lab/credentials/:id/attach-models',requireStaff,async(req,res)=>{
@@ -300,7 +331,7 @@ export function supplierLabRoutes(app, pool, requireStaff) {
         if(!offer){offer=(await db.query(`INSERT INTO supplier_offers(supplier_id,model_name,upstream_model_id,protocol,region,created_by)
           SELECT id,$2,$3,'openai_compatible',region,$4 FROM suppliers WHERE id=$1 RETURNING id`,[source.canonical_supplier_id,label,model,req.staff.subject])).rows[0];
           await db.query("INSERT INTO supplier_offer_checks(offer_id,check_key) SELECT $1,unnest(ARRAY['source','sales_rights','model_version','protocol','data_region','usage_billing','capacity'])",[offer.id]);}
-        await db.query('UPDATE supplier_lab_endpoints SET offer_id=$2 WHERE id=$1',[row.id,offer.id]);
+        await db.query('UPDATE supplier_lab_endpoints SET offer_id=$2,catalog_stale_at=NULL WHERE id=$1',[row.id,offer.id]);
         attached.push(model);existing.add(model);
       }
       await audit(db,req.actor,'supplier_lab.models_attached',null,credentialId,{attached:attached.length,skipped:skipped.length});
@@ -314,10 +345,9 @@ export function supplierLabRoutes(app, pool, requireStaff) {
   });
   app.get('/api/staff/lab/supplier-dashboard',requireStaff,async(req,res)=>{
     access(req);const supplierId=id(req.query.supplier_id),endpointId=req.query.endpoint_id?id(req.query.endpoint_id):null;
-    const page=Number(req.query.page||0);if(!Number.isSafeInteger(page)||page<0||page>10000)throw new HttpError(400,'页码不正确');
     const supplier=(await pool.query('SELECT id,display_name,legal_name,status FROM suppliers WHERE id=$1',[supplierId])).rows[0];
     if(!supplier)throw new HttpError(404,'供应商不存在');
-    const models=(await pool.query(`SELECT e.id,e.model_id,e.label,e.credential_id,e.disabled_at,c.label AS credential_label,c.disabled_at AS credential_disabled_at,
+    const models=(await pool.query(`SELECT e.id,e.model_id,e.label,e.credential_id,e.disabled_at,e.catalog_stale_at,c.label AS credential_label,c.disabled_at AS credential_disabled_at,
       e.input_yuan_per_m,e.cached_input_yuan_per_m,e.output_yuan_per_m,
       count(t.id)::int AS lifetime_calls,coalesce(sum(t.input_tokens),0)::text AS lifetime_input,coalesce(sum(t.output_tokens),0)::text AS lifetime_output,
       count(t.id) FILTER(WHERE t.created_at >= date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')::int AS month_calls,
@@ -333,8 +363,8 @@ export function supplierLabRoutes(app, pool, requireStaff) {
     if(endpointId&&!models.some(m=>m.id===endpointId))throw new HttpError(404,'该型号不属于此供应商');
     const records=(await pool.query(`SELECT t.id,t.endpoint_id,t.case_id,t.created_at,t.http_status,t.error_code,t.latency_ms,t.input_tokens,t.cached_input_tokens,t.output_tokens,t.estimated_cost_yuan,t.upstream_request_id,t.output_sample,t.quality_score,t.checks,e.model_id,c.label AS credential_label
       FROM supplier_lab_transactions t JOIN supplier_lab_endpoints e ON e.id=t.endpoint_id JOIN supplier_lab_suppliers s ON s.id=e.supplier_id
-      LEFT JOIN supplier_lab_credentials c ON c.id=e.credential_id WHERE s.canonical_supplier_id=$1 AND ($2::uuid IS NULL OR e.id=$2) ORDER BY t.created_at DESC,t.id DESC LIMIT 5 OFFSET $3`,[supplierId,endpointId,page*5])).rows;
-    res.json({supplier,models,records,page,page_size:5,total_records:models.filter(m=>!endpointId||m.id===endpointId).reduce((n,m)=>n+m.lifetime_calls,0),scope:'platform_lab_only',month_timezone:'Asia/Shanghai',collected_at:new Date().toISOString()});
+      LEFT JOIN supplier_lab_credentials c ON c.id=e.credential_id WHERE s.canonical_supplier_id=$1 AND ($2::uuid IS NULL OR e.id=$2) ORDER BY t.created_at DESC,t.id DESC LIMIT 100`,[supplierId,endpointId])).rows;
+    res.json({supplier,models,records,page:0,page_size:100,total_records:models.filter(m=>!endpointId||m.id===endpointId).reduce((n,m)=>n+m.lifetime_calls,0),scope:'platform_lab_only',month_timezone:'Asia/Shanghai',collected_at:new Date().toISOString()});
   });
   app.get('/api/staff/lab/runs', requireStaff, async (req, res) => { access(req); res.json((await pool.query("SELECT r.id,r.supplier_endpoint_id,r.reference_endpoint_id,r.case_ids,r.status,r.created_at,r.finished_at,s.label AS supplier_label,s.model_id AS supplier_model,f.label AS reference_label,f.model_id AS reference_model,ss.name AS supplier_name,sc.label AS supplier_key_label,fs.name AS reference_supplier_name,fc.label AS reference_key_label,count(t.id)::int AS transaction_count,round(avg(t.quality_score),1) AS average_score FROM supplier_lab_runs r JOIN supplier_lab_endpoints s ON s.id=r.supplier_endpoint_id LEFT JOIN supplier_lab_endpoints f ON f.id=r.reference_endpoint_id LEFT JOIN supplier_lab_suppliers ss ON ss.id=s.supplier_id LEFT JOIN supplier_lab_credentials sc ON sc.id=s.credential_id LEFT JOIN supplier_lab_suppliers fs ON fs.id=f.supplier_id LEFT JOIN supplier_lab_credentials fc ON fc.id=f.credential_id LEFT JOIN supplier_lab_transactions t ON t.run_id=r.id GROUP BY r.id,s.id,f.id,ss.id,sc.id,fs.id,fc.id ORDER BY r.created_at DESC LIMIT 50")).rows); });
   app.get('/api/staff/lab/transactions.csv', requireStaff, async (req, res) => {

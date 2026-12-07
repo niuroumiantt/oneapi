@@ -44,9 +44,11 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
   const [creds,limits,instances,sellPools,latency,rej,shanghai,usage24h,models24h,suppliers,lastSync]=await Promise.all([
    pool.query(`SELECT c.id,c.label,c.base_url,c.credential_fingerprint,c.created_at,c.disabled_at,c.purpose,c.priority,
      c.last_token_usage,c.last_token_usage_at,
+     c.last_check_at,c.last_check_ok,c.last_check_ms,c.last_check_models,c.last_check_error,c.last_check_model,
      s.name AS supplier_name,s.kind AS supplier_kind,s.canonical_supplier_id AS supplier_id,
      count(DISTINCT e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL)::int AS model_count,
      coalesce(array_agg(DISTINCT e.model_id ORDER BY e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL),'{}') AS attached_models,
+     coalesce(array_agg(DISTINCT e.model_id ORDER BY e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.catalog_stale_at IS NOT NULL),'{}') AS stale_models,
      max(t.created_at) AS last_test_at,
      round(avg(t.latency_ms) FILTER(WHERE t.created_at>now()-interval '7 days'),0) AS latency_avg_7d,
      round((percentile_cont(0.95) WITHIN GROUP(ORDER BY t.latency_ms) FILTER(WHERE t.created_at>now()-interval '7 days'))::numeric,0) AS latency_p95_7d,
@@ -116,7 +118,14 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     created_at:c.created_at,disabled_at:c.disabled_at,purpose:c.purpose,priority:c.priority,
     supplier_name:c.supplier_name,supplier_kind:c.supplier_kind,supplier_id:c.supplier_id,
     model_count:c.model_count,attached_models:c.attached_models||[],
+    stale_models:c.stale_models||[],
     last_test_at:c.last_test_at,
+    last_check_at:c.last_check_at||null,
+    last_check_ok:c.last_check_ok??null,
+    last_check_ms:c.last_check_ms??null,
+    last_check_model:c.last_check_model||null,
+    last_check_error:c.last_check_error||null,
+    last_check_models:Array.isArray(c.last_check_models)?c.last_check_models:(c.last_check_models||null),
     latency_avg_7d:c.latency_avg_7d===null?null:Number(c.latency_avg_7d),
     latency_p95_7d:c.latency_p95_7d===null?null:Number(c.latency_p95_7d),
     probes_7d:probes,probes_ok_7d:c.probes_ok_7d||0,
@@ -211,11 +220,11 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'唯一技术后台：供应商登记→探测挂型号；能力池看上海采样与总闸；下游管售卖池。验真/对比/深测挂在区内。',
+    note:'唯一技术后台：供应商登记挂型号；上游 Key 健康看板与工具；能力池看上海采样与总闸；下游管售卖池。',
     credential_ready:Boolean(labBox())
    },
    upstream:{
-    focus:'全量看板：跨厂商 Key 健康与用量。登记与运维在供应商管理。',
+    focus:'健康看板：每 Key×型号最近探针延迟；监测 / 对账 / 验真对比等工具挂本区。',
     keys:upstream,
     suppliers:suppliers.rows,
     default_base_url:'https://kerapi.cn',
@@ -232,19 +241,17 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      amount:String(upstream.reduce((s,k)=>s+Number(k.amount_24h||0),0))
     },
     actions:[
-     {id:'probe',label:'深测工具',href:'#upstream/deep/keys'},
+     {id:'tools',label:'工具 · 验真/对比',href:'#upstream/tools/identity'},
      {id:'watch',label:'上游监测',href:'#upstream/monitor'},
      {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
     ]
    },
    vendors:{
-    focus:'厂商 Tab 直达 Dashboard。对方同步与我方探测对照；本页登记 sk- 并操作 Key。同步窗口≠完整账户账单。',
+    focus:'厂商 Tab 直达 Dashboard。登记 sk-、同步目录与用量；验真/对比请进「上游 Key → 工具」。同步窗口≠完整账户账单。',
     items:vendors,
     actions:[
-     {id:'identity',label:'验真 · 身份检测',href:'#suppliers/identity'},
-     {id:'compare',label:'型号对比',href:'#suppliers/compare'},
-     {id:'deep',label:'深测工具',href:'#suppliers/deep'},
-     {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
+     {id:'billing',label:'逐笔对账',href:'#upstream/billing'},
+     {id:'tools',label:'验真 / 对比工具',href:'#upstream/tools/identity'}
     ]
    },
    pool:{

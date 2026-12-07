@@ -12,13 +12,14 @@
  let showDisabledKeys=false;
  const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
  const ZONE_TOOLS={
-  suppliers:new Set(['identity','compare','deep']),
-  upstream:new Set(['monitor','billing','deep']),
+  suppliers:new Set([]),
+  upstream:new Set(['monitor','billing','tools','identity','compare','deep']),
   pool:new Set(['servers','capacity','routing','prices','deep']),
   downstream:new Set(['deep','billing'])
  };
  const TOOL_LAB={identity:'identity',compare:'compare',monitor:'monitor',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
- const DEEP_DEFAULT={suppliers:'tests',upstream:'keys',pool:'routing',downstream:'billing'};
+ const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'routing',downstream:'billing'};
+ const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['agentcmp','Agent 对比'],['features','功能'],['matrix','矩阵'],['evalkeys','评测 Key'],['keys','采购 Key'],['tests','验收'],['stress','压测']];
  const applyHashState=state=>{
   zone=state.zone;tool=state.tool;labTab=state.labTab;
   if(state.supplierId!==undefined)supplierId=state.supplierId;
@@ -29,9 +30,17 @@
   if(m)return {zone:'supplier',supplierId:m[1],tool:null,labTab:null};
   const parts=h.split('/').filter(Boolean);
   let z=parts[0]==='overview'?'suppliers':parts[0];
+  // Legacy: 验真/对比/深测曾挂在供应商区 → 迁到上游 Key · 工具
+  if(z==='suppliers'&&parts[1]&&['identity','compare','deep','tools'].includes(parts[1])){
+   z='upstream';
+   if(parts[1]==='deep'||parts[1]==='tools')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]||DEEP_DEFAULT.upstream};
+   return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[1]};
+  }
   if(!ZONE_OK.has(z))return {zone:'suppliers',supplierId:null,tool:null,labTab:null};
   let t=null,lt=null;
-  if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
+  if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;}
+  else if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
+  else if(parts[1]==='identity'||parts[1]==='compare'){t='tools';lt=parts[1];}
   else if(parts[1]&&(ZONE_TOOLS[z]||new Set()).has(parts[1])){t=parts[1];}
   return {zone:z,supplierId:z==='suppliers'?supplierId:null,tool:t,labTab:lt};
  };
@@ -43,6 +52,7 @@
  const parentSection=()=>zone==='supplier'||zone==='suppliers'?'suppliers':zone;
  const reportSection=()=>{
   const z=parentSection();
+  if(tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/tools'+(labTab?'/'+labTab:'');
   if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
   if(tool)return z+'/'+tool;
   return z;
@@ -50,6 +60,7 @@
  const hashForState=()=>{
   if(zone==='supplier'&&supplierId&&!tool)return 'supplier/'+supplierId;
   const z=parentSection();
+  if(tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/tools'+(labTab?'/'+labTab:'');
   if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
   if(tool)return z+'/'+tool;
   return z;
@@ -85,14 +96,14 @@
  const toolTabsHtml=(tabs,active)=>{
   return `<div class="tool-tabs" role="tablist">${tabs.map(([id,label])=>`<button type="button" role="tab" class="tab ${active===id?'active':''}" data-tool="${esc(id)}" aria-selected="${active===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`;
  };
- const supplierToolTabs=()=>toolTabsHtml([['board','看板'],['identity','验真'],['compare','对比'],['deep','深测']],tool||'board');
- const poolToolTabs=()=>toolTabsHtml([['board','采样 · 总闸'],['servers','服务器'],['capacity','容量'],['routing','路由'],['prices','定价'],['deep','深测']],tool||'board');
- const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['deep','深测']],tool||'board');
+ const supplierToolTabs=()=>'';
+ const poolToolTabs=()=>toolTabsHtml([['board','采样 · 总闸'],['servers','服务器'],['capacity','容量'],['routing','路由'],['prices','定价'],['deep','深测']],tool==='tools'?'deep':(tool||'board'));
+ const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
  const labEmbedTab=()=>{
-  if(tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
+  if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
   return TOOL_LAB[tool]||'tests';
  };
- const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],monitor:['上游监测','持续探测成功率与延迟。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],deep:['深测工具','验收、压测、Agent/矩阵。'],tests:['深测 · 验收','任务验收与功能探针。'],keys:['深测 · Key','采购 Key 与探测。'],stress:['深测 · 压测','负载与限流验证。'],features:['深测 · 功能对比','功能探针。'],agents:['深测 · Agent','Agent 请求回放。'],agentcmp:['深测 · Agent 对比','双路盲评。'],matrix:['深测 · 矩阵','工具兼容性。'],evalkeys:['深测 · 评测 Key','官方对照 sk。'],transactions:['深测 · 逐笔','探测交易流水。'],handoff:['深测 · 验收交付','发布前验收包。'],releases:['深测 · 发布','放行与下架。'],upstream:['深测 · 上游日志','上游原始记录。']};
+ const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],monitor:['上游监测','持续探测成功率与延迟。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],deep:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','负载与限流验证。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','官方对照 sk。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
  let labWarmed=false,labReady=false,labWarmTimer=0,labDesiredTab=null;
  const labDock=()=>document.getElementById('labDock');
  const labFrame=()=>document.getElementById('labFrame');
@@ -101,7 +112,7 @@
  const markLabReady=()=>{
   labReady=true;
   labDock()?.classList.add('ready');
-  setLabStatus('深测工具已就绪');
+  setLabStatus('工具已就绪');
  };
  const navigateLabTab=tab=>{
   labDesiredTab=tab;
@@ -121,7 +132,7 @@
   if(labWarmed)return;
   labWarmed=true;
   const frame=labFrame();if(!frame)return;
-  setLabStatus('后台预热深测工具…');
+  setLabStatus('后台预热工具…');
   frame.onload=()=>{
    markLabReady();
    if(labDesiredTab)navigateLabTab(labDesiredTab);
@@ -146,16 +157,20 @@
  };
  const renderLabChrome=()=>{
   const tab=labEmbedTab();
-  const tip=LAB_TITLES[tab]||LAB_TITLES.deep;
+  const tip=LAB_TITLES[tab]||LAB_TITLES.tools;
+  const sub=parentSection()==='upstream'&&(tool==='tools'||tool==='deep')
+   ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${tab===id?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${tab===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`
+   :'';
   return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2>
    <p>${esc(tip[1])} · ${labReady?'已预热，即时切换':'首次加载会稍慢，之后切换秒开'}</p></div>
-   <button type="button" class="btn" data-tool="board">返回看板</button></header></section>`;
+   <button type="button" class="btn" data-tool="board">返回看板</button></header>${sub}</section>`;
  };
  const applyToolNav=id=>{
   if(id==='board'||!id){tool=null;labTab=null;}
+  else if(id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='tools';labTab=labTab||DEEP_DEFAULT.upstream;}
   else if(id==='deep'){tool='deep';labTab=labTab||DEEP_DEFAULT[parentSection()]||null;}
   else{tool=id;labTab=null;}
-  if(zone==='supplier'&&tool)zone='suppliers';
+  if((zone==='supplier'||zone==='suppliers')&&tool)zone='upstream';
   draw();
  };
 
@@ -168,24 +183,35 @@
  }
 
  function modelsHtml(k,{open=false}={}){
-  // Prefer attached (mounted) models; annotate with 24h usage when present.
-  // Old UI sliced models_24h to 5, so unused mounted models (e.g. kimi) looked "missing".
-  // Default collapsed: Key 多时一屏塞不下，摘要在卡片正文，型号点开再看。
+  // Prefer attached (mounted) models; annotate with 24h usage + last light probe.
+  // Expanded list scrolls (max-height) so one open card doesn't blow past one viewport.
   const usage=new Map((k.models_24h||[]).map(m=>[m.model_id,m]));
+  const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
+  const stale=new Set(k.stale_models||[]);
   const attached=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean):[];
   const ids=attached.length?attached:[...(usage.keys())];
-  if(!ids.length)return '<p class="dense-note">尚未挂载型号；点「探测型号」勾选挂载。</p>';
+  if(!ids.length)return '<p class="dense-note">尚未挂载型号；点「同步目录」勾选挂载。</p>';
+  const staleN=ids.filter(id=>stale.has(id)).length;
+  const usedN=ids.filter(id=>usage.has(id)).length;
   const rows=ids.map(id=>{
    const m=usage.get(id);
-   const detail=m
-    ?`<span title="24h 调用次数">${m.calls} 次</span> · <span title="24h 消耗">${yuan(m.amount)}</span>${m.share!=null?` · <span title="占本 Key 24h 消耗份额">${Math.round(m.share*100)}%</span>`:''}`
+   const p=probes.get(id);
+   const usageCol=m
+    ?`${m.calls}次 · ${yuan(m.amount)}${m.share!=null?` · ${Math.round(m.share*100)}%`:''}`
     :'24h 无调用';
-   return `<li><span>${esc(id)}</span><span>${detail}</span></li>`;
+   const probeCol=p
+    ?`<span class="probe-dot ${p.ok?'ok':'bad'}" title="${p.ok?'通':'失败'}${p.error?': '+esc(p.error):''}"></span>${p.ok?`${p.ms}ms`:'败'}`
+    :'<span class="probe-dot idle"></span>未测';
+   const staleTag=stale.has(id)?' <span class="pill warn" title="上游 /models 已不返回">过期</span>':'';
+   return `<li class="${stale.has(id)?'is-stale':''}"><span class="model-id" title="${esc(id)}">${esc(id)}${staleTag}</span><span class="usage-col">${usageCol}</span><span class="probe-col">${probeCol}</span></li>`;
   }).join('');
+  const staleBtn=staleN?`<button type="button" class="btn" data-disable-stale="${esc(k.id)}" title="停用上游目录已不返回的挂载残留">停用 ${staleN} 个过期</button>`:'';
   return `<details class="key-models-fold"${open?' open':''}>
-   <summary>已挂型号 ${ids.length} · 展开看 24h 调用 / 消耗 / 占比</summary>
-   <p class="dense-note">右列：调用次数 · 消耗金额 · 占本 Key 24h 消耗比例（合计约 100%）。</p>
+   <summary>已挂 ${ids.length} · 24h 有调用 ${usedN}${staleN?` · 过期 ${staleN}`:''} · 展开</summary>
+   <div class="model-split-head"><span>型号</span><span>用量（上游同步）</span><span>探针</span></div>
    <ul class="models-mini">${rows}</ul>
+   <p class="dense-note">用量=用本 sk 同步的上游窗口；探针=「测延迟」/巡检，点测才刷新。${k.last_check_at?`上次 ${esc(when(k.last_check_at))}`:''}</p>
+   ${staleBtn?`<div class="row-actions" style="margin-top:4px">${staleBtn}</div>`:''}
   </details>`;
  }
 
@@ -249,22 +275,22 @@
  function keyCard(k,{ops=true}={}){
   const actions=k.disabled_at?'':`<div class="row-actions">
    ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}">同步用量</button>`:''}
-   <button type="button" class="btn" data-discover="${esc(k.id)}">探测型号</button>
+   <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载；并标出目录漂移">同步目录</button>
+   <button type="button" class="btn" data-probe="${esc(k.id)}" title="每个已挂型号极小请求，记延迟/成败">测延迟</button>
    <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
   </div>`;
-  const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return `剩余 ${fmt(t.total_available)}`;})();
+  const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '额度未同步';if(t.unlimited_quota)return '无限额度';return `剩 ${fmt(t.total_available)}`;})();
   const mounted=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:Number(k.model_count||0);
+  const staleN=(k.stale_models||[]).length;
+  const probeTxt=k.last_check_at?((k.last_check_ok?'通 ':'败 ')+(k.last_check_ms??'—')+'ms'):'未测';
   return `<article class="key-card">
-   <h3><span>${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':'<span class="pill ok">有效</span>'}</h3>
-   <div class="dense-note">供应商 ${esc(k.supplier_name||'—')} · ${esc(hostOf(k.base_url))}</div>
-   <div class="dense-note">加入 ${esc(when(k.created_at))} · 上游同步 ${esc(when(k.last_sync_at))} · 用途 ${esc(purposeLabel(k.purpose))}</div>
+   <h3><span>${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':staleN?`<span class="pill warn">${staleN} 过期</span>`:'<span class="pill ok">有效</span>'}</h3>
+   <div class="meta-line" title="${esc(k.supplier_name||'')} · ${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))}">${esc(hostOf(k.base_url))} · 加入 ${esc(when(k.created_at))} · 同步 ${esc(when(k.last_sync_at))}</div>
    <div class="kv">
-    <span>24h 调用 <b>${k.calls_24h}</b></span>
-    <span>Token <b>${fmt(k.tokens_24h)}</b></span>
-    <span>消耗 <b>${yuan(k.amount_24h)}</b></span>
-    <span>额度 <b>${quota}</b></span>
-    <span>已挂型号 <b>${mounted}</b></span>
-    <span>探测 <b>${k.probes_7d} · ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</b></span>
+    <span>24h <b>${k.calls_24h}</b> · <b>${fmt(k.tokens_24h)}</b> tok · <b>${yuan(k.amount_24h)}</b></span>
+    <span>${esc(quota)}</span>
+    <span>已挂 <b>${mounted}</b>${staleN?` · 过期 ${staleN}`:''}</span>
+    <span>探针 <b>${probeTxt}</b></span>
    </div>
    ${modelsHtml(k)}
    ${ops?actions:''}
@@ -277,7 +303,8 @@
    :`<strong>${esc(k.label)}</strong>`;
   const actions=k.disabled_at?'—':ops?`<div class="row-actions">
      ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/额度，刷新官方同步">同步对方用量</button>`:''}
-     <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，可追加未挂载型号">探测型号</button>
+     <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载">同步目录</button>
+     <button type="button" class="btn" data-probe="${esc(k.id)}" title="轻探针延迟">测延迟</button>
      <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
     </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
   return `<tr>
@@ -297,6 +324,26 @@
   </tr>`;
  }
 
+ function healthMatrixHtml(keys){
+  const active=keys.filter(k=>!k.disabled_at);
+  if(!active.length)return '';
+  const cards=active.map(k=>{
+   const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
+   const stale=new Set(k.stale_models||[]);
+   const models=(k.attached_models||[]).filter(Boolean);
+   const chips=models.length?models.map(id=>{
+    const p=probes.get(id);
+    const cls=stale.has(id)?'warn':p?(p.ok?'ok':'bad'):'idle';
+    const text=p?(p.ok?`${p.ms}ms`:'败'):'未测';
+    return `<span class="health-chip ${cls}" title="${esc(id)}">${esc(id.length>18?id.slice(0,16)+'…':id)} · ${text}</span>`;
+   }).join(''):'<span class="dense-note">未挂型号</span>';
+   return `<div class="health-key"><div class="health-key-h"><strong>${esc(k.label)}</strong><small>${esc(k.supplier_name||'')} · ${k.last_check_at?when(k.last_check_at):'未探针'}</small></div><div class="health-chips">${chips}</div></div>`;
+  }).join('');
+  return `<div class="dash-section"><h3>Key × 型号 · 最近探针</h3>
+   <p class="dense-note">绿=通 · 红=败 · 灰=未测 · 橙=目录过期。测延迟在供应商 Key 卡上触发；定时巡检见「监测」。</p>
+   <div class="health-grid">${cards}</div></div>`;
+ }
+
  function renderUpstream(){
   const u=data.upstream,agg=u.aggregate_7d,a24=u.aggregate_24h||{calls:0,amount:'0'};
   const tokens24=u.keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0);
@@ -310,7 +357,7 @@
   </tr></thead><tbody>${u.keys.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div>`
    :'<div class="body"><div class="empty">尚无上游 Key。到「供应商管理」登记 sk-。</div></div>';
 
-  return `<section class="panel"><header><div><h2>上游 Key · 全量看板</h2><p>跨厂商总览健康与用量。登记、同步、停用请到供应商管理操作台。</p></div></header>
+  return `<section class="panel"><header><div><h2>上游 Key · 健康看板</h2><p>跨厂商延迟 / 成功率 / 目录漂移。登记与测延迟请到供应商管理操作台。</p></div></header>
    <div class="body">
     <div class="grid">
      <div class="stat"><small>有效 Key</small><b>${u.active}</b></div>
@@ -321,7 +368,8 @@
      <div class="stat"><small>厂商数</small><b>${vendors.filter(s=>s.total_keys>0).length}</b></div>
     </div>
     ${vendorCards?`<div class="dash-section"><h3>按厂商（24h）</h3><div class="grid">${vendorCards}</div></div>`:''}
-    <p class="note">点 Key 名或厂商卡片进入供应商管理操作。本页只观察，不改 Key。</p>
+    ${healthMatrixHtml(u.keys)}
+    <p class="note">点 Key 名或厂商卡片进入供应商管理操作。验真 / 对比 / Agent 在「工具」。</p>
    </div>${rows}${actionsHtml(u.actions)}</section>`;
  }
 
@@ -382,67 +430,72 @@
   }).filter(Boolean);
   const lastSync=vendor?.last_sync_at||keys.map(k=>k.last_sync_at).filter(Boolean).sort().at(-1);
 
-  const modelChips=models.length
-   ?`<div class="model-chips">${models.map(m=>`<span>${esc(m.model_id)}<b>${m.calls} · ${yuan(m.amount)}</b></span>`).join('')}</div>`
-   :'<p class="dense-note">近 24h 尚无用量拆分；点「立即同步」拉取上游。</p>';
-
   const activeKeys=keys.filter(k=>!k.disabled_at);
   const disabledKeys=keys.filter(k=>k.disabled_at);
   const attachedUnion=[...new Set(activeKeys.flatMap(k=>k.attached_models||[]))];
+  const modelChips=models.length
+   ?`<div class="model-chips">${models.map(m=>`<span>${esc(m.model_id)}<b>${m.calls} · ${yuan(m.amount)}</b></span>`).join('')}</div>`
+   :'<p class="dense-note">近 24h 尚无调用拆分；点「立即同步」用本厂 sk 拉上游接口（不是官网 HTML 抓取）。</p>';
+  const n=Math.min(Math.max(activeKeys.length,1),8);
   const keyGrid=activeKeys.length
-   ?`<div class="key-cards">${activeKeys.map(k=>keyCard(k,{ops:true})).join('')}</div>`
+   ?`<div class="key-cards" data-count="${n}">${activeKeys.map(k=>keyCard(k,{ops:true})).join('')}</div>`
    :'<div class="empty">此供应商还没有有效 Key。展开下方登记 sk-。</div>';
   const disabledBlock=`<details class="disabled-fold" ${showDisabledKeys?'open':''} id="disabledKeysFold" data-disabled-count="${disabledKeys.length}">
    <summary>已停用 ${disabledKeys.length} 把 · ${showDisabledKeys?'收起':'展开'}</summary>
    ${disabledKeys.length
-     ?`<div class="key-cards" style="margin-top:8px">${disabledKeys.map(k=>keyCard(k,{ops:false})).join('')}</div>`
+     ?`<div class="key-cards" data-count="${Math.min(disabledKeys.length,4)}" style="margin-top:8px">${disabledKeys.map(k=>keyCard(k,{ops:false})).join('')}</div>`
      :'<p class="dense-note" style="margin:8px 12px">当前厂商没有已停用 Key。</p>'}
   </details>`;
   const canSync=keys.some(k=>k.kerapi);
   const syncBtn=canSync
-   ?`<button type="button" class="btn primary" data-upstream-refresh title="用已登记 sk 拉上游用量/额度">立即同步</button>`
+   ?`<button type="button" class="btn primary" data-upstream-refresh title="用已登记 sk 调上游用量 API，不是抓官网 HTML">立即同步</button>`
    :`<button type="button" class="btn" disabled title="基址非 kerapi.cn，暂无用量同步">仅探测</button>`;
   const quotaBlock=quotaBits.length
-   ?`<div class="dense-note">额度快照：${quotaBits.map(q=>`<b>${esc(q.label)}</b> ${esc(q.text)}`).join(' · ')}</div>`
-   :`<div class="dense-note">额度未同步 · ${canSync?'点「立即同步」拉取':'登记可同步基址后可用'}</div>`;
-  const healthBand=probes
-   ?`<div class="band-grid">
-      <div class="stat"><small>7 日探测</small><b>${probes}</b></div>
-      <div class="stat"><small>成功率</small><b>${Math.round(probeOk/probes*100)}%</b></div>
-      <div class="stat"><small>延迟 avg/p95</small><b style="font-size:14px">${avgLat??'—'} / ${avgP95??'—'} ms</b></div>
-      <div class="stat"><small>探测费用</small><b>${yuan(probeCost)}</b></div>
-     </div>`
-   :`<p class="band-empty">7 日探测：未跑 · 成功率 / 延迟 — · 费用 ¥0 · 连通样本空时不占八格</p>`;
+   ?`<div class="dense-note">额度：${quotaBits.map(q=>`<b>${esc(q.label)}</b> ${esc(q.text)}`).join(' · ')}</div>`
+   :'';
+  // Per-key last light probe (测延迟 / 巡检)，不是再单独测「厂商一次」
+  const probeRows=activeKeys.map(k=>{
+   const checked=k.last_check_at?when(k.last_check_at):'未测';
+   const modelsList=Array.isArray(k.last_check_models)?k.last_check_models:[];
+   const okN=modelsList.filter(r=>r.ok).length;
+   const chips=modelsList.length
+    ?modelsList.slice(0,8).map(r=>`<span class="health-chip ${r.ok?'ok':'bad'}">${esc((r.model||'').length>14?(r.model||'').slice(0,12)+'…':r.model)} ${r.ok?r.ms+'ms':'败'}</span>`).join('')
+    :`<span class="dense-note">${k.last_check_at?(k.last_check_ok?'通':'败')+' · '+(k.last_check_ms??'—')+'ms · 明细未存': '点 Key 卡「测延迟」按型号打极小请求'}</span>`;
+   return `<div class="band-probe-row"><strong>${esc(k.label)}</strong><span class="dense-note">${esc(checked)}${modelsList.length?` · ${okN}/${modelsList.length}`:''}</span><span class="health-chips">${chips}</span></div>`;
+  }).join('');
+  const healthBand=activeKeys.length
+   ?`<div class="band-probe-keys">${probeRows}</div>
+     ${probes?`<p class="dense-note" style="margin-top:4px">另有 7 日 Lab 验收样本 ${probes} 次 · 成功 ${probeOk} · avg/p95 ${avgLat??'—'}/${avgP95??'—'} ms · ${yuan(probeCost)}（≠ 上面轻探针）</p>`:''}`
+   :`<p class="band-empty">无有效 Key，无法探针。</p>`;
 
   return `${vendorTabsHtml(supplierId)}
-   <section class="panel"><header><div><h2>${esc(name)} · Dashboard</h2>
-   <p>${esc(vendor?.kind||'supplier')} · ${(vendor?.hosts||[]).map(esc).join(', ')||'—'} · 上次同步 ${esc(when(lastSync))}</p></div>
+   <section class="panel compact"><header><div><h2>${esc(name)}</h2>
+   <p>${(vendor?.hosts||[]).map(esc).join(', ')||'—'} · 同步 ${esc(when(lastSync))}</p></div>
    <div class="row-actions">${syncBtn}</div></header>
    <div class="body">
     <div class="dash-bands">
      <div class="band band-up">
-      <div class="band-head"><strong>上游用量</strong><span>已登记 sk · 同步窗口（≠ 官网整账户账单）</span></div>
+      <div class="band-head"><strong>上游用量</strong><span>本厂 sk → 上游 API 同步 · 非官网抓取 · 非我方自测流量</span></div>
       <div class="band-grid">
        <div class="stat"><small>24h 调用</small><b>${reportedCalls}</b></div>
        <div class="stat"><small>Token</small><b>${fmt(reportedTok)}</b></div>
        <div class="stat"><small>消耗</small><b>${yuan(reportedAmt)}</b></div>
        <div class="stat"><small>有效 Key</small><b>${activeKeys.length}</b></div>
       </div>
-      <div class="band-sub"><strong>用量拆分（24h 有调用）</strong><span>完整已挂目录看下方 Key 卡 · 当前目录 ${attachedUnion.length} 个型号</span></div>
+      <div class="band-sub"><strong>24h 有调用 ${models.length} 个</strong><span>已挂目录 ${attachedUnion.length} 个（含无调用）；拆分只列有调用的</span></div>
       ${modelChips}
       ${quotaBlock}
      </div>
      <div class="band band-health">
-      <div class="band-head"><strong>连通探测</strong><span>Lab 探针（≠ 账单 · ≠ 上游官网 Dashboard）</span></div>
+      <div class="band-head"><strong>连通探针</strong><span>按 Key×型号 · 「测延迟」或巡检 · 不是厂商级一次测完</span></div>
       ${healthBand}
      </div>
     </div>
-    <p class="dense-note">口径：上游同步窗口 ≠ 官网整账户；探测 ≠ 账单。长期要对齐「官网 Dashboard」与「我们经这些 Key 打出去的用量」，需选定对齐起点后再双边记账看缺口。</p>
    </div></section>
-   <section class="panel"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
-    <p>默认折叠型号 · 摘要看供应商 / 加入日 / 用量额度</p></div></header>
-   <div class="body">${keyGrid}${disabledBlock}</div>
-   ${actionsHtml(data.vendors?.actions)}</section>
+   <section class="panel compact"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
+    <p>1 把满宽 · 2–4 把均分占满 · 型号默认折叠（展开区内滚动）</p></div></header>
+   <div class="body">${keyGrid}${disabledBlock}</div></section>
+   <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
    ${registerForm(supplierId)}`;
  }
 
@@ -553,9 +606,9 @@
  }
 
  const titles={
-  upstream:['上游 Key','跨厂商全量看板：健康与用量；监测 / 对账挂本区。'],
-  suppliers:['供应商管理','厂商 Tab + Dashboard；验真 / 对比 / 深测挂本区。'],
-  supplier:['供应商管理','登记→探测→勾选挂载；操作台同步用量 / 再探测 / 停用。'],
+  upstream:['上游 Key','健康看板：延迟 / 成功率 / 目录漂移；监测 · 对账 · 工具（验真/对比/Agent）。'],
+  suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
+  supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测延迟 / 停用过期残留。'],
   pool:['能力池 · 上海阿里云','采样、总闸；服务器 / 容量 / 路由挂本区。'],
   downstream:['官网默认池','跨供应商型号目录：勾选进池、观察用量；客户 Key 跟随本池。']
  };
@@ -602,13 +655,19 @@
   scheduleLabWarm();
  }
 
- document.getElementById('nav').addEventListener('click',e=>{
+  document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('[data-zone]');if(!b)return;
   zone=b.dataset.zone;supplierId=null;tool=null;labTab=null;
   if(zone==='suppliers')supplierId=pickDefaultSupplier();
   draw();
  });
  document.addEventListener('click',async e=>{
+  const labTool=e.target.closest('[data-lab-tool]');
+  if(labTool){
+   e.preventDefault();
+   tool='tools';labTab=labTool.dataset.labTool;zone='upstream';
+   draw();return;
+  }
   const toolBtn=e.target.closest('[data-tool]');
   if(toolBtn){e.preventDefault();applyToolNav(toolBtn.dataset.tool);return;}
   const hashBtn=e.target.closest('[data-hash]');
@@ -728,14 +787,35 @@
    try{
     const id=discover.dataset.discover;
     const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(id)+'/discover',{method:'POST',body:'{}'});
-    if(r.error_code){toast('探测失败：'+r.error_code);discover.disabled=false;return;}
+    if(r.error_code){toast('同步目录失败：'+r.error_code);discover.disabled=false;return;}
     const models=Array.isArray(r.model_ids)?r.model_ids:[];
+    const stale=r.stale_count||0;
     const key=(data.upstream.keys||[]).find(k=>k.id===id);
     registerWizard={credentialId:id,supplierId:key?.supplier_id||supplierId,label:key?.label||'Key',modelIds:models,selected:[...models],error:null};
-    toast('发现 '+models.length+' 个型号，请勾选挂载');
-    draw();
+    toast('目录 '+models.length+' 个型号'+(stale?` · ${stale} 个挂载已过期`:'')+'，请勾选挂载');
+    await load();
    }catch(err){toast(err.message);}
    finally{discover.disabled=false;}
+   return;
+  }
+  const probe=e.target.closest('[data-probe]');
+  if(probe){
+   probe.disabled=true;probe.textContent='探测中…';
+   try{
+    const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(probe.dataset.probe)+'/check',{method:'POST',body:'{}'});
+    toast(r.ok?`延迟探针通过 ${r.passed} · ${r.latency_ms} ms`:`探针失败 ${r.passed}${r.error?' · '+r.error:''}`);
+    await load();
+   }catch(err){toast(err.message);probe.disabled=false;probe.textContent='测延迟';}
+   return;
+  }
+  const disableStale=e.target.closest('[data-disable-stale]');
+  if(disableStale){
+   if(!confirm('停用该 Key 下所有「上游目录已不返回」的过期挂载？'))return;
+   disableStale.disabled=true;
+   try{
+    const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(disableStale.dataset.disableStale)+'/disable-stale',{method:'POST',body:'{}'});
+    toast(`已停用 ${r.disabled_count} 个过期型号`);await load();
+   }catch(err){toast(err.message);disableStale.disabled=false;}
    return;
   }
   const disable=e.target.closest('[data-disable]');
