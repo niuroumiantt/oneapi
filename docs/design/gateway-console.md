@@ -11,13 +11,19 @@
 - 视觉语言对齐现网技术台（终端绿），便于与 Lab 并存切换。
 - 旧 lab 深度能力（探测、压测、验收）保留；有用入口从本台挂出。
 
-## 三区
+## 四区
 
-### 1. 上游 Key
+### 1. 上游 Key（看板）
 
 **登记**：本台表单调用 `POST /api/staff/lab/credentials`（供应商、别名、base_url、sk-）；不存 kerapi.cn 网站账密。  
-**观察**：延迟（7 日 avg / p95）、探测次数、成功率、探测费用；24h 调用/Token/金额与按模型占比（`supplier_usage_records`）；Key 额度快照（`/api/usage/token` → `last_token_usage`）。  
-**操作**：技术/商务确认（暂本进程内存）、行内同步用量、探测型号、停用、「刷新上游」批量 sync（`POST /api/staff/gateway/upstream/refresh`）。深度压测仍走旧 Lab。
+**观察**：Key 名称、加入时间、同步/探测时间、延迟（7 日 avg / p95）、24h 用量、额度快照。  
+**操作**：技术/商务确认、同步、探测、停用、「刷新上游」。点 Key /「上游厂商」进入供应商详情。
+
+### 1b. 供应商管理
+
+**列表** `#suppliers`：按上游原厂汇总 Key 数、24h 用量、探测、主机。  
+**详情** `#supplier/<supplier_uuid>`：该厂全部 Key；并排「对方回报（同步用量/额度）」vs「我方实测（探测）」；口径不同须标注。  
+仍只用 vaulted sk-，不做网站账密抓取。
 
 ### 2. 能力池 · 上海阿里云
 

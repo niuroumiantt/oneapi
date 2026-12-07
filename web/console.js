@@ -12,12 +12,12 @@
   owner: [...new Set([...commercePages, ...financePages])] // legacy hash remap
  };
  const titles = { owner:'商务工作台', commerce:'商务工作台', finance:'财务工作台', business: '员工工作台', technical: '技术后台' };
- const gatewaySections = new Set(['upstream', 'pool', 'downstream', 'overview']);
+ const gatewaySections = new Set(['upstream', 'pool', 'downstream', 'overview', 'suppliers', 'supplier']);
  const positions = { owner:'home', commerce:'home', finance:'home', business: 'home', technical: 'upstream' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
  const technicalFrameKey = section => gatewaySections.has(section) || section === 'overview' ? 'technical-gateway' : 'technical-lab';
  const technicalSrc = (section, useGateway) => useGateway
-  ? '/api/staff/gateway/console#' + (section === 'overview' ? 'upstream' : section)
+  ? '/api/staff/gateway/console#' + (section === 'overview' ? 'upstream' : section === 'supplier' ? 'suppliers' : section)
   : '/api/staff/lab/view' + (supplier ? '?supplier=' + encodeURIComponent(supplier) : '') + '#' + (section === 'lab' ? 'overview' : section);
  const handles = view => view === 'console' || view.startsWith('console/');
  const bossTabs = workspace => workspace === 'commerce' || workspace === 'finance' || workspace === 'owner';

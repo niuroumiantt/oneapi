@@ -14,10 +14,13 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/能力池 · 上海/);
  assert.match(html,/--lab-bg|--accent:#bbff7a|#14241a/);
  assert.match(html,/formgrid/);
+ assert.match(html,/供应商管理|data-zone="suppliers"/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
  assert.match(js,/data-confirm/);
  assert.match(js,/upstreamKeyForm/);
  assert.match(js,/data-upstream-refresh/);
+ assert.match(js,/data-open-supplier/);
+ assert.match(js,/renderSuppliers|renderSupplierDetail/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
@@ -26,7 +29,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/\/api\/staff\/gateway\/console/);
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
- assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh/);
+ assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh|供应商/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/101_credential_token_usage\.sql/);
 });
 
@@ -105,6 +108,7 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.ok(sqlLog.some(s=>s.includes('supplier_usage_records')&&s.includes('24 hours')),'overview aggregates 24h upstream usage');
  assert.equal(body.upstream.aggregate_24h.calls,0);
  assert.ok(Array.isArray(body.upstream.suppliers));
+ assert.ok(Array.isArray(body.vendors.items));
  assert.match(body.meta.note,/不.*账密|sk-/);
 });
 
@@ -148,4 +152,7 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
  assert.equal(k.kerapi,true);
  assert.equal(body.upstream.aggregate_24h.calls,3);
  assert.equal(body.upstream.suppliers[0].name,'KerAPI');
+ assert.equal(body.vendors.items[0].name,'KerAPI');
+ assert.equal(body.vendors.items[0].calls_24h,3);
+ assert.equal(body.vendors.items[0].kerapi,true);
 });

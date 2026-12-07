@@ -153,16 +153,31 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    };
   });
 
+  const vendors=suppliers.rows.map(s=>{
+   const keys=upstream.filter(k=>k.supplier_id===s.id);
+   const active=keys.filter(k=>!k.disabled_at);
+   const hosts=[...new Set(keys.map(k=>{try{return new URL(k.base_url).host;}catch{return null;}}).filter(Boolean))];
+   return {
+    id:s.id,name:s.name,kind:s.kind,
+    key_count:active.length,total_keys:keys.length,
+    calls_24h:keys.reduce((n,k)=>n+(k.calls_24h||0),0),
+    amount_24h:String(keys.reduce((n,k)=>n+Number(k.amount_24h||0),0)),
+    probes_7d:keys.reduce((n,k)=>n+(k.probes_7d||0),0),
+    hosts,kerapi:keys.some(k=>k.kerapi),
+    last_sync_at:keys.map(k=>k.last_sync_at).filter(Boolean).sort().at(-1)||null
+   };
+  }).sort((a,b)=>b.key_count-a.key_count||a.name.localeCompare(b.name,'zh'));
+
   res.json({
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'工作台：观察 + 操作。可在此登记上游 Key；用量来自已入库 sk- 同步，不用网站账密。确认仍为本进程内存；深度探测 / 压测 / 验收走旧 Lab。',
+    note:'工作台：观察 + 操作。Key 看板登记 sk-；供应商页对比对方回报与我方实测。不用网站账密。确认仍为本进程内存。',
     old_lab:'/api/staff/lab/view#overview',
     credential_ready:Boolean(labBox())
    },
    upstream:{
-    focus:'登记 KerAPI sk-、观察延迟/成功率/探测费用与 24h 用量，并做确认与同步。账户总余额需他们站内 Access Token，本台按 Key 展示。',
+    focus:'Key 看板：各来源采购 Key 的额度、24h 用量与探测健康。点 Key 或供应商名进入上游厂商页。',
     keys:upstream,
     suppliers:suppliers.rows,
     default_base_url:'https://kerapi.cn',
@@ -181,6 +196,14 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     actions:[
      {id:'probe',label:'深度探测（旧 Lab）',href:'/api/staff/lab/view#keys'},
      {id:'watch',label:'上游监测',href:'/api/staff/lab/view#monitor'}
+    ]
+   },
+   vendors:{
+    focus:'按上游原厂管理资源来源。对方回报（用量/额度同步）与我方实测（探测延迟/成功率）并排对照；同步窗口≠完整账户账单。',
+    items:vendors,
+    actions:[
+     {id:'lab_suppliers',label:'旧 Lab · 供应商',href:'/api/staff/lab/view#suppliers'},
+     {id:'billing',label:'逐笔对账（旧 Lab）',href:'/api/staff/lab/view#billing'}
     ]
    },
    pool:{
