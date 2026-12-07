@@ -9,7 +9,25 @@ const when=v=>v?new Date(v).toLocaleString('zh-CN'):'尚无';
 let tab=location.hash.slice(1)||'overview',selectedSupplier=new URLSearchParams(location.search).get('supplier')||sessionStorage.getItem('lab-supplier')||null,selectedRun=sessionStorage.getItem('lab-selected-run')||null,compareRightId=null,data={config:null,suppliers:[],credentials:[],endpoints:[],runs:[],transactions:[],reconciliations:[],discoveries:[],summary:{}},toastTimer;
 function toast(message){const el=$('#toast');el.textContent=message;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',4500)}
 async function api(path,options={}){const response=await fetch('/api/staff/lab/'+path,{credentials:'same-origin',headers:options.body?{'Content-Type':'application/json'}:{},...options});const json=await response.json().catch(()=>({}));if(!response.ok){const error=Error(json.error||`HTTP ${response.status}`);error.status=response.status;throw error;}return json}
-async function load(){try{const names=['config','suppliers','credentials','endpoints','runs','transactions','reconciliations','summary','discoveries','handoffs','releases'];const values=await Promise.all(names.map(name=>api(name)));data=Object.fromEntries(names.map((name,i)=>[name,values[i]]));if(selectedSupplier&&!data.suppliers.some(x=>x.id===selectedSupplier))selectedSupplier=null;$('#alert').textContent=data.config.ready?'':'验收服务尚未配置加密密钥，暂时无法保存 Key 或运行测试。';$('#configBadge').textContent=data.config.ready?'验收服务已就绪':'等待服务端配置';draw()}catch(error){$('#alert').textContent='无法读取验收数据：'+error.message;$('#configBadge').textContent='连接失败'}}
+const labEmbed=new URLSearchParams(location.search).get('embed')==='1';
+function signalLabReady(){if(labEmbed&&window.parent!==window)parent.postMessage({type:'lab-ready'},location.origin);}
+async function load(){try{
+  // Core first so embed tabs (验真/对比) can paint; secondary packs fill in after.
+  const core=['config','suppliers','credentials','endpoints','summary'];
+  const rest=['runs','transactions','reconciliations','discoveries','handoffs','releases'];
+  const coreVals=await Promise.all(core.map(name=>api(name)));
+  Object.assign(data,Object.fromEntries(core.map((name,i)=>[name,coreVals[i]])));
+  if(selectedSupplier&&!data.suppliers.some(x=>x.id===selectedSupplier))selectedSupplier=null;
+  $('#alert').textContent=data.config.ready?'':'验收服务尚未配置加密密钥，暂时无法保存 Key 或运行测试。';
+  $('#configBadge').textContent=data.config.ready?'验收服务已就绪':'等待服务端配置';
+  draw();signalLabReady();
+  if(tab==='identity')void loadId();
+  else if(tab==='compare')void loadCmp();
+  else if(tab==='stress')void loadLd();
+  const restVals=await Promise.all(rest.map(name=>api(name)));
+  Object.assign(data,Object.fromEntries(rest.map((name,i)=>[name,restVals[i]])));
+  if(['overview','monitor','transactions','billing','upstream','tests','handoff','releases'].includes(tab))draw();
+ }catch(error){$('#alert').textContent='无法读取验收数据：'+error.message;$('#configBadge').textContent='连接失败';signalLabReady()}}
 const groups=[['总览',['overview','supplier']],['上游接入',['suppliers','credentials']],['验收测试',['evalkeys','features','agents','matrix','tests','transactions']],['对比评测',['identity','compare','agentcmp']],['压测',['stress']],['运行观测',['monitor']],['路由与放行',['routing','handoff','releases']],['计量核账',['billing','upstream']],['服务器',['servers']],['云成本与容量',['capacity']],['官方定价',['prices']],['模型目录',['catalog','market']]];
 function nav(){if(!tabs.some(t=>t[0]===tab))tab='overview';$('#nav').innerHTML=groups.map(([label,ids],i)=>`<button type="button" data-tab="${ids[0]}" class="${ids.includes(tab)?'active':''}">${i+1} · ${label}</button>`).join('')}
 function stat(label,value,sub){return `<div class="card"><small>${esc(label)}</small><strong>${esc(value)}</strong><span>${esc(sub)}</span></div>`}
@@ -991,7 +1009,7 @@ document.addEventListener('submit',async event=>{
     else{await api('reconciliations',{method:'POST',body:JSON.stringify({endpoint_id:body.endpoint_id,period_start:new Date(body.period_start).toISOString(),period_end:new Date(body.period_end).toISOString(),supplier_billed_yuan:body.supplier_billed_yuan,note:body.note})});await load();toast('核对差额已记录')}
   }catch(error){toast(error.message)}finally{if(button)button.disabled=false}
 });
-nav();$('#content').innerHTML='<section class="panel"><h2>正在读取验收数据</h2></section>';void load().then(()=>pollLive());
+nav();$('#content').innerHTML=`<section class="panel"><h2>${labEmbed?'正在打开工具…':'正在读取验收数据'}</h2><p class="note">${labEmbed?'壳内嵌入：先出核心数据，其余后台补齐。':'加载供应商、Key 与探测记录。'}</p></section>`;void load().then(()=>pollLive());
 
 document.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;
  if(b.id==='refreshServer'){await refreshServer();return}
