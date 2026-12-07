@@ -157,12 +157,26 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    const keys=upstream.filter(k=>k.supplier_id===s.id);
    const active=keys.filter(k=>!k.disabled_at);
    const hosts=[...new Set(keys.map(k=>{try{return new URL(k.base_url).host;}catch{return null;}}).filter(Boolean))];
+   const modelMap=new Map();
+   for(const k of keys){
+    for(const m of k.models_24h||[]){
+     const cur=modelMap.get(m.model_id)||{model_id:m.model_id,calls:0,amount:0};
+     cur.calls+=m.calls||0;cur.amount+=Number(m.amount||0);modelMap.set(m.model_id,cur);
+    }
+   }
+   const models=[...modelMap.values()].sort((a,b)=>b.amount-a.amount||b.calls-a.calls).slice(0,12)
+    .map(m=>({model_id:m.model_id,calls:m.calls,amount:String(m.amount)}));
+   const modelAmountSum=models.reduce((n,m)=>n+Number(m.amount||0),0);
    return {
     id:s.id,name:s.name,kind:s.kind,
     key_count:active.length,total_keys:keys.length,
     calls_24h:keys.reduce((n,k)=>n+(k.calls_24h||0),0),
+    tokens_24h:String(keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0)),
     amount_24h:String(keys.reduce((n,k)=>n+Number(k.amount_24h||0),0)),
+    models_24h:models.map(m=>({...m,share:modelAmountSum>0?Number((Number(m.amount)/modelAmountSum).toFixed(3)):null})),
     probes_7d:keys.reduce((n,k)=>n+(k.probes_7d||0),0),
+    probes_ok_7d:keys.reduce((n,k)=>n+(k.probes_ok_7d||0),0),
+    probe_cost_7d:String(keys.reduce((n,k)=>n+Number(k.probe_cost_7d||0),0)),
     hosts,kerapi:keys.some(k=>k.kerapi),
     last_sync_at:keys.map(k=>k.last_sync_at).filter(Boolean).sort().at(-1)||null
    };

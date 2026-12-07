@@ -15,12 +15,14 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/--lab-bg|--accent:#bbff7a|#14241a/);
  assert.match(html,/formgrid/);
  assert.match(html,/供应商管理|data-zone="suppliers"/);
+ assert.match(html,/vendor-tabs/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
  assert.match(js,/data-confirm/);
  assert.match(js,/upstreamKeyForm/);
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
- assert.match(js,/renderSuppliers|renderSupplierDetail/);
+ assert.match(js,/renderSuppliers|renderSupplierDetail|vendorTabsHtml/);
+ assert.match(js,/供应商 Dashboard|本厂 Key · 操作台|对方 · 官方同步/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
@@ -30,6 +32,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh|供应商/);
+ assert.match(doc,/显性厂商 Tab|供应商 Dashboard/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/101_credential_token_usage\.sql/);
 });
 
@@ -154,5 +157,7 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
  assert.equal(body.upstream.suppliers[0].name,'KerAPI');
  assert.equal(body.vendors.items[0].name,'KerAPI');
  assert.equal(body.vendors.items[0].calls_24h,3);
+ assert.equal(body.vendors.items[0].tokens_24h,'900');
+ assert.equal(body.vendors.items[0].models_24h[0].model_id,'GLM-5.4');
  assert.equal(body.vendors.items[0].kerapi,true);
 });
