@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../web/screen-pages.js',import.meta.url),'utf8');
-function fixture({height=240,content=900,width=400,contentWidth=400,workspace=false}={}){
+function fixture({height=240,content=900,width=400,contentWidth=400,workspace=false,gateway=false}={}){
  const frames=[],listeners={},controls=[],classes=new Set();let observer;
  const body={append(el){controls.push(el);}};
  const region={id:'content',isConnected:true,clientHeight:height,scrollHeight:content,clientWidth:width,scrollWidth:contentWidth,scrollTop:0,scrollLeft:0,style:{paddingBottom:''},parentElement:body,
   classList:{add(c){classes.add(c)},remove(c){classes.delete(c)}},getClientRects:()=>[{}],closest:selector=>workspace&&selector==='.personal-console'?{}:null,matches:()=>false,
   getBoundingClientRect:()=>({top:100,bottom:100+height,left:20,right:20+width,width,height}),addEventListener(){},removeEventListener(){},scrollTo({top,left}){this.scrollTop=top;this.scrollLeft=left;}};
- const document={body,readyState:'complete',documentElement:{classList:{contains:()=>false}},querySelector:()=>null,querySelectorAll:s=>s==='main,aside,section,article,nav,pre,div,dialog'?[region]:[],addEventListener(){},
+ const document={body,readyState:'complete',documentElement:{classList:{contains:name=>gateway&&name==='gateway-console'}},querySelector:()=>null,querySelectorAll:s=>s==='main,aside,section,article,nav,pre,div,dialog'?[region]:[],addEventListener(){},
   createElement(){const nodes=new Map();return {style:{},setAttribute(){},addEventListener(type,fn){this[type]=fn},querySelector(s){if(!nodes.has(s))nodes.set(s,{});return nodes.get(s)},remove(){this.removed=true}};}};
- const context={window:{},document,innerHeight:720,innerWidth:1280,getComputedStyle:()=>({overflowY:'auto',overflowX:'auto',paddingBottom:'0'}),requestAnimationFrame:fn=>(frames.push(fn),frames.length),addEventListener:(key,fn)=>listeners[key]=fn,MutationObserver:class{constructor(fn){observer=fn}observe(){}}};
+ const context={window:{},document,location:{pathname:gateway?'/api/staff/gateway/console':'/'},innerHeight:720,innerWidth:1280,getComputedStyle:()=>({overflowY:'auto',overflowX:'auto',paddingBottom:'0'}),requestAnimationFrame:fn=>(frames.push(fn),frames.length),addEventListener:(key,fn)=>listeners[key]=fn,MutationObserver:class{constructor(fn){observer=fn}observe(){}}};
  vm.runInNewContext(source,context);
  const flush=()=>{while(frames.length)frames.shift()();};flush();
  return {region,controls,flush,listeners,context,changed:()=>observer([{type:'childList',target:{}}]),click(action){controls[0].click({target:{closest:()=>({dataset:{sp:action}})}})}};
@@ -40,6 +40,12 @@ test('compact docs layout sets both columns and rows at the same breakpoint',()=
 
 test('personal workspace uses native scrolling without injected page controls',()=>{
  const f=fixture({workspace:true});
+ assert.equal(f.controls.length,0);
+ assert.equal(f.region.style.paddingBottom,'');
+});
+
+test('gateway console uses native scrolling without injected page controls',()=>{
+ const f=fixture({gateway:true});
  assert.equal(f.controls.length,0);
  assert.equal(f.region.style.paddingBottom,'');
 });

@@ -9,11 +9,15 @@ if(window.parent===window){
  return;
 }
 document.documentElement.classList.add('framed');
-{const st=document.createElement('style');st.textContent='html.framed body>header{display:none!important}html.framed .shell,html.framed .layout{max-width:none;width:100%;height:100dvh;min-height:0;margin:0;grid-template-columns:220px minmax(0,1fr)}html.framed .side{min-height:0;height:100%;overflow:auto}html.framed .main{min-height:0;overflow:auto;padding:16px 24px}@media(max-width:800px){html.framed .shell,html.framed .layout{display:block;height:auto}html.framed .side{height:auto}html.framed .main{padding:12px 16px}}';document.head.append(st);}
-for(const [tag,file] of [['link','/screen-pages.css'],['script','/screen-pages.js']]){
- const el=document.createElement(tag);
- if(tag==='link'){el.rel='stylesheet';el.href=file;}else{el.src=file;el.defer=true;}
- document.head.append(el);
+if(gateway)document.documentElement.classList.add('gateway-console');
+{const st=document.createElement('style');st.textContent='html.framed body>header{display:none!important}html.framed .shell,html.framed .layout{max-width:none;width:100%;height:100dvh;min-height:0;margin:0;grid-template-columns:220px minmax(0,1fr)}html.framed .side{min-height:0;height:100%;overflow:auto}html.framed .main{min-height:0;overflow:auto;padding:16px 24px}@media(max-width:800px){html.framed .shell,html.framed .layout{display:block;height:auto}html.framed .side{height:auto}html.framed .main{padding:12px 16px}}html.gateway-console .sp-controls{display:none!important}';document.head.append(st);}
+// Gateway console uses native scrolling; keep screen-pages only for Lab / business shells.
+if(!gateway){
+ for(const [tag,file] of [['link','/screen-pages.css'],['script','/screen-pages.js']]){
+  const el=document.createElement(tag);
+  if(tag==='link'){el.rel='stylesheet';el.href=file;}else{el.src=file;el.defer=true;}
+  document.head.append(el);
+ }
 }
 function position(){parent.postMessage({type:'workspace-position',section:location.hash.slice(1)||defaultSection},location.origin);}
 addEventListener('hashchange',position);addEventListener('workspace-position',position);

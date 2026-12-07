@@ -13,8 +13,11 @@
  const nativeWorkspaceScroll=el=>!!el.closest?.('.personal-console');
  // Personal settings keep long lists scrollable instead of splitting them into pager pages.
  const nativeSettingsScroll=el=>el.matches('.pc-stage:has(.personal-settings)');
+ // Gateway technical console: native scroll, not "上一页/下一页".
+ const nativeGatewayScroll=()=>document.documentElement.classList.contains('gateway-console')||location.pathname.includes('/gateway/');
  // The registration/login canvas scrolls natively; never convert it into paged "上一页/下一页" controls.
  const authScroll=el=>el.closest?.('.auth-dashboard')||el.querySelector?.('.live-auth-layout');
+ const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeGatewayScroll()||authScroll(el);
  const visible=el=>el.isConnected&&el.getClientRects().length&&!el.closest('[hidden],dialog:not([open]),.sp-controls');
  const px=n=>Math.max(0,Math.round(n))+'px';
  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -77,14 +80,14 @@
  function scan(){
   pending=0;documentChapters();compactNavigation();fitPrimary();
   for(const [el,rec] of records){
-   if(!el.isConnected||nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||authScroll(el)){
+   if(!el.isConnected||nativeScroll(el)){
     rec.controls.remove();records.delete(el);
     el.classList.remove('sp-surface');el.style.paddingBottom=rec.oldPadding;
     el.removeEventListener('scroll',schedule);
    }else update(rec);
   }
   for(const el of document.querySelectorAll(selectors)){
-   if(records.has(el)||!visible(el)||nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||authScroll(el)||el.closest('.sp-controls,.site-header,.account-popover,[role="listbox"],[data-screen-local]')||el.matches('.mx-story,.mx-watermark'))continue;
+   if(records.has(el)||!visible(el)||nativeScroll(el)||el.closest('.sp-controls,.site-header,.account-popover,[role="listbox"],[data-screen-local]')||el.matches('.mx-story,.mx-watermark'))continue;
    const r=el.getBoundingClientRect();if(r.width<110||r.height<85)continue;
    const style=getComputedStyle(el);if(!/auto|scroll/.test(style.overflowY+style.overflowX))continue;
    if(el.scrollHeight<=el.clientHeight+3&&el.scrollWidth<=el.clientWidth+3)continue;
