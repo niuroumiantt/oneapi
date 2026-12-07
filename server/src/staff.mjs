@@ -6,11 +6,12 @@ const vipPartnerPrefix = vipPath + '&partner=';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const vipDestination = partner => typeof partner==='string' && uuid.test(partner) ? vipPartnerPrefix+partner : vipPath;
 const accountDestination = '/#staff-account';
-const consoleEntries = {owner:'home', employee:'home', technical:'overview'};
+const consoleEntries = {owner:'home', employee:'home', technical:'upstream'};
 const consolePaths = {owner:'owner', employee:'business', technical:'technical'};
 function loginDestination(next, section, partner) {
  if (next === 'vip') return vipDestination(partner);
  if (next === 'lab') return '/api/staff/lab/console';
+ if (next === 'gateway') return '/api/staff/gateway/console';
  if (next === 'business') return '/api/staff/workspace/console';
  if (!Object.hasOwn(consoleEntries, next)) return accountDestination;
  const page = typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : consoleEntries[next];
@@ -23,9 +24,11 @@ function loginIntent(query) {
 }
 function retryDestination(intent) {
  const query = new URLSearchParams({error:'authentication_failed'});
- if (intent && Object.hasOwn(consoleEntries, intent.next)) {
-  query.set('next',intent.next);
+ const next = intent?.next;
+ if (next && (Object.hasOwn(consoleEntries, next) || ['lab','gateway','business','vip'].includes(next))) {
+  query.set('next',next);
   if (intent.section) query.set('section',intent.section);
+  if (next==='vip' && typeof intent.partner==='string') query.set('partner',intent.partner);
  }
  return '/#staff?'+query;
 }
@@ -81,7 +84,7 @@ export function staffRoutes(app,pool,cfg){
    // A login started before publication may still have the old destination in its state.
    const legacy = flow.destination;
    const legacyPartner = legacy?.startsWith(vipPartnerPrefix) ? legacy.slice(vipPartnerPrefix.length) : '';
-   const legacyNext = legacy === vipDestination(legacyPartner) ? 'vip' : legacy === loginDestination('lab') ? 'lab' : legacy === loginDestination('business') ? 'business' : 'auto';
+   const legacyNext = legacy === vipDestination(legacyPartner) ? 'vip' : legacy === loginDestination('lab') ? 'lab' : legacy === loginDestination('gateway') ? 'gateway' : legacy === loginDestination('business') ? 'business' : 'auto';
    const requested = intent || {next:legacyNext,partner:legacyPartner};
    const next = requested.next==='auto' ? (member.role==='platform_admin'?'owner':'employee') : requested.next;
    const waiting = member.status!=='active' || member.role==='pending';

@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server/src/index.mjs",
     "migrate": "node server/src/migrate.mjs",
+    "preview:gateway": "node scripts/dev/gateway-console-preview.mjs",
     "test": "node --test --test-concurrency=1 server/test/*.test.mjs",
     "build:identity": "python3 scripts/build_identity.py"
   },

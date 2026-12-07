@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>网关技术台 · semifly</title>
+<style>
+:root{
+  --bg:#14241a;--surface:#1b3225;--surface-2:#243c2e;--ink:#e9f9e8;--muted:#b5cdb8;--dim:#8eab93;
+  --line:#52735a;--accent:#bbff7a;--accent-ink:#071109;
+  --ok:#bbff7a;--warn:#ffd17b;--bad:#ff8983;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --edge:clamp(14px,2vw,24px);
+  font:15px/1.5 var(--sans);color:var(--ink);background:var(--bg);
+}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink)}
+button,input{font:inherit}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px;padding:0 var(--edge);
+  background:#1b3425f2;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand b{font:700 15px/1.2 var(--mono);color:var(--accent)}.brand b:before{content:">_ "}
+.brand span{font:12px var(--mono);color:var(--muted)}
+.top-nav{display:flex;gap:14px;flex-wrap:wrap;font:13px var(--mono)}
+.top-nav a{color:var(--muted)}.top-nav a:hover{color:var(--accent)}
+
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 56px)}
+.side{background:#1b3425;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column}
+.side h2{margin:0 8px 4px;font:700 15px var(--mono);color:var(--accent)}.side h2:before{content:">_ "}
+.side p{margin:0 8px 16px;font-size:12px;color:var(--muted);line-height:1.55}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{text-align:left;border:1px solid transparent;background:transparent;color:var(--muted);
+  border-radius:6px;padding:11px 12px;cursor:pointer;font:13px/1.4 var(--mono)}
+.nav button:hover{background:#2a4a34;color:var(--ink)}
+.nav button.active{background:#31553a;border-color:#7eaf79;color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);font-weight:700}
+.nav button small{display:block;margin-top:3px;color:var(--dim);font-weight:400;font-size:11px}
+.side .foot{margin-top:auto;padding:14px 8px 4px;border-top:1px solid var(--line);font:11px/1.6 var(--mono);color:var(--dim)}
+
+.main{padding:16px var(--edge) 36px;min-width:0}
+.banner{padding:9px 12px;border-radius:5px;background:#342714;border:1px solid #806c40;color:var(--warn);font:12px/1.5 var(--mono);margin-bottom:14px}
+.hero{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hero small{display:block;color:var(--accent);font:12px var(--mono);letter-spacing:.08em}
+.hero small:before{content:"— "}
+.hero h1{margin:6px 0 4px;font-size:24px;letter-spacing:-.01em;font-weight:700}
+.hero p{margin:0;color:var(--muted);max-width:48rem;font-size:13px}
+.meta{font:11px/1.5 var(--mono);color:var(--dim);margin-top:8px}
+
+.panel{background:linear-gradient(145deg,#25412f,#1b3225);border:1px solid var(--line);border-radius:8px;margin-bottom:12px;overflow:hidden}
+.panel>header{display:flex;justify-content:space-between;gap:12px;align-items:end;padding:12px 14px;border-bottom:1px solid var(--line);background:#20392a}
+.panel>header h2{margin:0;font:600 14px var(--mono)}.panel>header h2:before{content:"> ";color:var(--accent)}
+.panel>header p{margin:4px 0 0;color:var(--muted);font-size:12px}
+.panel .body{padding:14px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--line);background:#20392a}
+.btn{border:1px solid var(--line);background:#294632;border-radius:5px;padding:8px 11px;font:12px var(--mono);cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn.primary:hover{background:#d3ffa7;color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+a.btn{display:inline-block;text-decoration:none}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.stat{padding:10px 12px;border-radius:5px;background:#294632;border:1px solid var(--line)}
+.stat small{display:block;color:var(--muted);font:11px var(--mono)}.stat b{display:block;margin-top:4px;font:600 18px/1.2 var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+.stat.warn{background:#3a2e1e;border-color:#806c40}.stat.warn b{color:var(--warn)}
+.stat.bad{background:#4c2926;border-color:#8a4a45}.stat.bad b{color:var(--bad)}
+
+.table{width:100%;border-collapse:collapse;font-size:13px}
+.table th,.table td{text-align:left;padding:9px 8px;border-bottom:1px solid #4e7055;vertical-align:top}
+.table th{color:var(--muted);font:11px var(--mono);font-weight:500;background:#294632}
+.table td.num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px}
+.table tbody tr:hover{background:#31513a}
+.pill{display:inline-block;padding:2px 7px;border-radius:4px;font:11px var(--mono);border:1px solid var(--line);background:#31553a;color:var(--accent)}
+.pill.ok{background:#31553a;border-color:#7eaf79;color:var(--ok)}
+.pill.warn{background:#3a2e1e;border-color:#806c40;color:var(--warn)}
+.pill.bad{background:#4c2926;border-color:#8a4a45;color:var(--bad)}
+.note{font-size:12px;color:var(--muted);line-height:1.55;margin:0 0 10px}
+.empty{padding:22px;text-align:center;color:var(--muted);font:13px var(--mono);background:#20392a;border:1px dashed var(--line);border-radius:5px}
+.split{display:grid;gap:12px}@media(min-width:900px){.split{grid-template-columns:1fr 1fr}}
+.toast{position:fixed;right:14px;bottom:14px;max-width:320px;padding:10px 12px;border-radius:5px;background:#0d1a12;border:1px solid var(--line);color:var(--ink);font:13px var(--mono);display:none;z-index:20}
+.row-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.hidden{display:none!important}
+
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr}
+  .side{border-right:0;border-bottom:1px solid var(--line);padding:10px}
+  .side p,.side .foot{display:none}
+  .nav{flex-direction:row;overflow:auto}
+  .nav button{white-space:nowrap}
+  .nav button small{display:none}
+  .hero h1{font-size:20px}
+}
+html.framed body>.top{display:none!important}
+html.framed .shell{min-height:100dvh;height:100dvh}
+html.framed .side{overflow:auto}
+html.framed .main{overflow:auto}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>网关技术台</b><span>observe + operate</span></div>
+  <nav class="top-nav">
+    <a href="/api/staff/lab/view#overview" id="labLink">旧技术台 · Lab</a>
+    <a href="/api/staff/workspace/console">业务运营</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <h2>工作区</h2>
+    <p>左侧进区，右侧观察与操作。深度探测、压测仍走旧 Lab。</p>
+    <nav class="nav" id="nav">
+      <button type="button" data-zone="upstream" class="active">上游 Key<small>健康 · 确认 · 同步</small></button>
+      <button type="button" data-zone="pool">能力池 · 上海<small>采样 · 总闸 · 实例</small></button>
+      <button type="button" data-zone="downstream">下游 Key<small>内部 / 外部 · 费用</small></button>
+    </nav>
+    <div class="foot">仅平台管理员 · 确认暂存本进程<br>测试与探测会消耗上游额度</div>
+  </aside>
+  <main class="main">
+    <div class="banner" id="banner">加载中…</div>
+    <div class="hero">
+      <small id="eyebrow">GATEWAY CONSOLE</small>
+      <h1 id="title">上游 Key</h1>
+      <p id="subtitle">观察延迟与费用，执行探测与确认。</p>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div id="content"><div class="empty">正在读取…</div></div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/api/staff/gateway/console.js" defer></script>
+<script src="/api/staff/workspace/bridge.js" defer></script>
+</body>
+</html>

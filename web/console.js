@@ -3,14 +3,19 @@
  'use strict';
  const known = {
   business: ['home','acquisition','direct','promotions','approvals','overview', 'pnl', 'payments', 'transfers', 'invoices', 'payables', 'suppliers', 'customers', 'upgrades', 'products', 'discounts', 'cw', 'tickets', 'answers'],
-  technical: ['overview', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'upstream', 'servers', 'capacity', 'prices', 'catalog', 'market']
+  technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market']
  };
  known.owner = [...known.business];
  known.business = ['apioverview','apimodels','apikeys','apiusage','apicompare','vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions'];
  known.business.push('pending');
  const titles = { owner:'老板工作台', business: '员工工作台', technical: '技术后台' };
- const positions = { owner:'home', business: 'home', technical: 'overview' }, frames = {};
+ const gatewaySections = new Set(['upstream', 'pool', 'downstream', 'overview']);
+ const positions = { owner:'home', business: 'home', technical: 'upstream' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
+ const technicalFrameKey = section => gatewaySections.has(section) || section === 'overview' ? 'technical-gateway' : 'technical-lab';
+ const technicalSrc = (section, useGateway) => useGateway
+  ? '/api/staff/gateway/console#' + (section === 'overview' ? 'upstream' : section)
+  : '/api/staff/lab/view' + (supplier ? '?supplier=' + encodeURIComponent(supplier) : '') + '#' + (section === 'lab' ? 'overview' : section);
  const handles = view => view === 'console' || view.startsWith('console/');
 
  function shell() {
@@ -87,6 +92,7 @@
    return;
   }
   section = known[workspace].includes(section) ? section : positions[workspace];
+  if (workspace === 'technical' && section === 'overview') section = 'upstream';
   positions[workspace] = section;
   current = workspace;
   host.classList.toggle('technical', workspace === 'technical');
@@ -98,25 +104,30 @@
    tab.setAttribute('aria-selected', String(tab.dataset.consoleTab === workspace));
    tab.href = '#console/' + tab.dataset.consoleTab + '/' + positions[tab.dataset.consoleTab];
   }
-  if (!frames[workspace]) {
+  const frameKey = workspace === 'technical' ? technicalFrameKey(section) : workspace;
+  const useGateway = frameKey === 'technical-gateway';
+  if (!frames[frameKey]) {
    const frame = document.createElement('iframe');
-   frame.title = workspace === 'technical' ? '技术运维工作台' : workspace==='owner'?'老板工作台':'业务运营工作台';
-   frame.src = '/api/staff/' + (workspace === 'technical' ? 'lab' : 'workspace') + '/view' + (workspace==='owner'?'?surface=owner':'') + (workspace === 'technical' && supplier ? '?supplier=' + encodeURIComponent(supplier) : '') + '#' + section;
+   frame.title = workspace === 'technical' ? (useGateway ? '网关技术台' : '技术运维 Lab') : workspace==='owner'?'老板工作台':'业务运营工作台';
+   frame.src = workspace === 'technical'
+    ? technicalSrc(section, useGateway)
+    : '/api/staff/workspace/view' + (workspace==='owner'?'?surface=owner':'') + '#' + section;
    frame.addEventListener('load', () => {
     frame.dataset.loaded = 'true';
     if (current === workspace) message().hidden = true;
    });
-   frames[workspace] = frame;
+   frames[frameKey] = frame;
    panes().append(frame);
   }
   for (const [name, frame] of Object.entries(frames)) {
-   frame.hidden = name !== workspace;
-   if (name === workspace) frame.contentWindow?.postMessage({ type: 'workspace-navigate', section }, location.origin);
+   const active = name === frameKey;
+   frame.hidden = !active;
+   if (active) frame.contentWindow?.postMessage({ type: 'workspace-navigate', section: useGateway && section === 'overview' ? 'upstream' : section }, location.origin);
   }
-  const loading = !frames[workspace].dataset.loaded;
+  const loading = !frames[frameKey].dataset.loaded;
   message().textContent = '正在打开' + titles[workspace] + '…';
   message().hidden = !loading;
-  live(workspace==='owner' ? '老板身份' : workspace==='business' ? '员工工作空间' : '技术运维');
+  live(workspace==='owner' ? '老板身份' : workspace==='business' ? '员工工作空间' : (useGateway ? '网关技术台' : '技术运维 Lab'));
   document.title = 'semifly.ai · ' + titles[workspace];
   const target = hashFor(workspace, section);
   if (location.hash !== target) history.replaceState(null, '', location.pathname + location.search + target);
@@ -154,12 +165,19 @@
 
  addEventListener('message', e => {
   if (e.origin !== location.origin || !host) return;
-  const workspace = Object.keys(frames).find(k => frames[k].contentWindow === e.source);
-  if (!workspace) return;
+  const frameName = Object.keys(frames).find(k => frames[k].contentWindow === e.source);
+  if (!frameName) return;
+  const workspace = frameName.startsWith('technical') ? 'technical' : frameName;
   const m = e.data;
   if (m?.type === 'supplier-selected' && workspace === 'technical' && typeof m.id === 'string' && /^[a-f0-9-]{36}$/.test(m.id)) supplier = m.id;
-  if (m?.type === 'workspace-switch' && known[m.workspace]) { location.hash = 'console/' + m.workspace + (m.section ? '/' + m.section : ''); return; }
-  if (m?.type === 'workspace-position' && known[workspace].includes(m.section)) {
+  if (m?.type === 'workspace-switch' && known[m.workspace]) {
+   const section = m.surface === 'lab' ? (m.section && m.section !== 'overview' ? m.section : 'lab')
+    : m.surface === 'gateway' ? (m.section || 'upstream')
+    : m.section;
+   location.hash = 'console/' + m.workspace + (section ? '/' + section : '');
+   return;
+  }
+  if (m?.type === 'workspace-position' && known[workspace]?.includes(m.section)) {
    positions[workspace] = m.section;
    const tab = host.querySelector(`[data-console-tab="${workspace}"]`);
    if (tab) tab.href = '#console/' + workspace + '/' + m.section;
@@ -178,7 +196,7 @@
    frame.remove();
    delete frames[name];
   }
-  Object.assign(positions,{owner:'home',business:'home',technical:'overview'});
+  Object.assign(positions,{owner:'home',business:'home',technical:'upstream'});
  }
 
  window.ConsoleUI = { handles, render, hide, clearAccess };
