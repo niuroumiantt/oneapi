@@ -27,6 +27,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh/);
+ assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/101_credential_token_usage\.sql/);
 });
 
 test('gatewayConsoleRoutes registers overview and console paths',()=>{
