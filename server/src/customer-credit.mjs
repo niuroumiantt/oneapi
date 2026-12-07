@@ -7,6 +7,7 @@ import {accountFor,settlePaidCall,refundQuote} from './pack-ledger.mjs';
 import {guardedModels} from './output-guard.mjs';
 import {GATEWAY_INSTANCE} from './gateway-instance.mjs';
 import {fenToYuan,yuanToFen} from './alipay.mjs';
+import {filterModelsForPool,keyExpiresAt,resolveCustomerMintPool} from './sell-pools.mjs';
 const pattern=/^Bearer (sf_paid_[A-Za-z0-9_-]{43})$/;
 export const paidEnabled=cfg=>Boolean(cfg.customerPaid?.enabled&&cfg.customerPaid?.models?.length&&process.env.SUPPLIER_LAB_SECRET);
 export const paidRoutes=async(pool,cfg)=>{const [routes,blocked]=await Promise.all([employeeRoutes(pool,cfg),guardedModels(pool)]);return routes.filter(r=>cfg.customerPaid?.models?.includes(r.model.id)&&!blocked.has(r.model.id)&&!blocked.has(r.model.upstreamModel));};
@@ -83,7 +84,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
  const account=async req=>accountFor(pool,req.customer.id,req.query.org? id(req.query.org):null,{create:true});
  app.get('/api/customer-credit/status',requireCustomer,async(req,res)=>{
   const a=await account(req),routes=paidEnabled(cfg)?await paidRoutes(pool,cfg):[];
-  const keys=(await pool.query(`SELECT k.id,k.label,k.key_hint,k.model_ids,trim(to_char(k.limit_yuan,'FM9999999990.00')) AS limit_yuan,k.created_at,k.revoked_at,
+  const keys=(await pool.query(`SELECT k.id,k.label,k.key_hint,k.model_ids,trim(to_char(k.limit_yuan,'FM9999999990.00')) AS limit_yuan,k.created_at,k.revoked_at,k.expires_at,k.sell_pool_id,
     coalesce((SELECT sum(coalesce(c.charged_yuan,CASE WHEN c.status IN ('pending','awaiting_bill') THEN c.hold_yuan END)) FROM customer_calls c WHERE c.key_id=k.id),0)::numeric AS used_yuan,
     (SELECT count(*)::int FROM customer_calls c WHERE c.key_id=k.id) AS calls
     FROM customer_api_keys k WHERE k.account_id=$1 AND k.purpose='api' ORDER BY k.created_at DESC`,[a.id])).rows;
@@ -92,12 +93,22 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   const held=allocation.held_fen;
   const personal=!a.organization_id;
   const configured=cfg.customerPaid?.models?.length?customerCatalogModelIds(cfg,personal):undefined;
-  res.json({enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models:customerUsagePrices(routes,cfg,{personal}),configured_model_ids:configured,key_limit:MAX_PAID_KEYS,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls});
+  const mint=await transaction(pool,db=>resolveCustomerMintPool(db,a.id));
+  const routeIds=new Set(routes.map(r=>r.model.id));
+  const poolModels=mint.pool?.model_ids?.length?mint.pool.model_ids.filter(m=>routeIds.has(m)):null;
+  const models=customerUsagePrices(routes,cfg,{personal}).filter(m=>!poolModels||poolModels.includes(m.id));
+  res.json({
+   enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models,configured_model_ids:configured,
+   key_limit:MAX_PAID_KEYS,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,
+   unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls,
+   sell_pool:mint.pool?{id:mint.pool.id,name:mint.pool.name,kind:mint.pool.kind,model_ids:mint.pool.model_ids||[]}:null,
+   sell_pool_entitlement:mint.entitlement?{pool_id:mint.entitlement.pool_id,expires_at:mint.entitlement.expires_at,pool_name:mint.entitlement.pool_name}:null
+  });
  });
  app.post('/api/customer-credit/keys',requireCustomer,async(req,res)=>{
   if(!paidEnabled(cfg))throw new HttpError(503,'客户付费调用尚未开放');
-  const a=await account(req),b=req.body||{},routes=await paidRoutes(pool,cfg),models=[...new Set(Array.isArray(b.models)?b.models:[])];
-  if(!models.length||models.some(m=>!routes.some(r=>r.model.id===m)))throw new HttpError(400,'请选择已开放模型');
+  const a=await account(req),b=req.body||{},routes=await paidRoutes(pool,cfg),requested=[...new Set(Array.isArray(b.models)?b.models:[])];
+  if(!requested.length||requested.some(m=>!routes.some(r=>r.model.id===m)))throw new HttpError(400,'请选择已开放模型');
   const automatic=b.limit_yuan===undefined||b.limit_yuan==='';
   if(!automatic&&(typeof b.limit_yuan!=='string'||!/^\d{1,6}(\.\d{1,2})?$/.test(b.limit_yuan)||Number(b.limit_yuan)<=0))
    throw new HttpError(400,'请输入大于零且最多两位小数的消费上限');
@@ -107,6 +118,9 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   const secret='sf_paid_'+token();
   const key=await transaction(pool,async db=>{
    await db.query('SELECT id FROM billing_accounts WHERE id=$1 FOR UPDATE',[a.id]);
+   const {pool:sellPool,entitlement}=await resolveCustomerMintPool(db,a.id);
+   const legacy=routes.map(r=>r.model.id);
+   const models=filterModelsForPool(requested,sellPool,legacy);
    const allocation=await paidKeyAllocation(db,a.id);
    if(Number(allocation.list_credit_fen)<=0)throw new HttpError(402,'请先购买额度包');
    if((await db.query("SELECT 1 FROM customer_api_keys WHERE account_id=$1 AND purpose='api' AND revoked_at IS NULL",[a.id])).rowCount>=MAX_PAID_KEYS)throw new HttpError(409,`每个付费账户最多保留 ${MAX_PAID_KEYS} 把有效 Key，请先停用一把再创建`);
@@ -116,8 +130,9 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
    const limit=automatic?available:yuanToFen(b.limit_yuan);
    if(limit<=0n||limit>available)
     throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余额度 ¥${fenToYuan(available)}，请调小或充值`);
-   const k=(await db.query('INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,label,key_hint,model_ids,limit_yuan',[a.id,req.customer.id,text(b.label,'名称',50),hash(secret),secret.slice(-6),models,fenToYuan(limit)])).rows[0];
-   await audit(db,req.actor,'customer.key_created',a.organization_id,k.id,{models});return k;
+   const expires=keyExpiresAt(sellPool,entitlement);
+   const k=(await db.query('INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan,sell_pool_id,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,label,key_hint,model_ids,limit_yuan,sell_pool_id,expires_at',[a.id,req.customer.id,text(b.label,'名称',50),hash(secret),secret.slice(-6),models,fenToYuan(limit),sellPool?.id||null,expires])).rows[0];
+   await audit(db,req.actor,'customer.key_created',a.organization_id,k.id,{models,sell_pool_id:sellPool?.id||null});return k;
   });res.status(201).json({key,secret,base_url:cfg.origin+'/v1'});
  });
  app.post('/api/customer-credit/keys/:key/revoke',requireCustomer,async(req,res)=>{const a=await account(req);const r=await pool.query('UPDATE customer_api_keys SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND account_id=$2 RETURNING id',[id(req.params.key),a.id]);if(!r.rowCount)throw new HttpError(404,'Key 不存在');await audit(pool,req.actor,'customer.key_revoked',a.organization_id,req.params.key);res.json({ok:true});});

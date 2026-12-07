@@ -5,6 +5,7 @@ import {creditCW,refundCW} from './cw-ledger.mjs';
 import {syncWechatBill} from './wechat-bills.mjs';
 import {syncAlipayBill,billDay} from './alipay-bills.mjs';
 import {addPack,accountFor,quotePack,refundQuote} from './pack-ledger.mjs';
+import {grantEntitlement} from './sell-pools.mjs';
 // Online recharge through Alipay 电脑网站支付 and WeChat Pay Native. Alipay opens the official
 // cashier (scan-to-pay there); WeChat returns a Native QR on our page. Balance changes only after a
 // signed channel result confirms that exact order and amount.
@@ -52,6 +53,16 @@ export async function creditPaidOrder(pool,outTradeNoValue,{provider,tradeNo,tot
   await db.query("INSERT INTO billing_ledger(account_id,kind,amount_fen,balance_after_fen,reference_kind,reference_id) VALUES($1,'recharge',$2,$3,'payment',$4)",[o.account_id,o.amount_fen,account.cash_balance_fen,o.id]);
   const pack=await addPack(db,{accountId:o.account_id,sourceKind:'payment',sourceId:o.id,faceFen:o.face_fen,cashFen:o.amount_fen,modelPack:o.discount_snapshot?.model_pack});
   await creditCW(db,o,pack);
+  // Sell-pool promo recharge grants a time-boxed entitlement (models + Key TTL), never a shared API secret.
+  const snap=o.discount_snapshot||{};
+  if(snap.sell_pool_id){
+   const ttl=Number(snap.key_ttl_days)||30;
+   const expires=new Date(Date.now()+ttl*864e5);
+   await grantEntitlement(db,{
+    accountId:o.account_id,poolId:snap.sell_pool_id,promoCodeId:snap.sell_pool_promo_code_id||null,
+    paymentOrderId:o.id,expiresAt:expires.toISOString()
+   });
+  }
   // Discount-code recharge alone does NOT grant formal VIP. Sales verifies the payment, then
   // activates via POST /api/staff/cw/:partner/activate.
   const order=(await db.query("UPDATE payment_orders SET status='paid',provider_trade_no=$2,paid_at=now(),updated_at=now() WHERE id=$1 RETURNING *",[o.id,tradeNo])).rows[0];

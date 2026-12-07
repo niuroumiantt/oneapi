@@ -13,7 +13,12 @@ export async function availableForModel(db, accountId, modelId, excludeCallId = 
 
 // Procurement estimates and legacy settlement prices are internal, never checkout data.
 export function publicDiscount(snapshot) {
- if (!snapshot?.model_pack) return snapshot;
- const {cost_bps,settlement_bps,...model}=snapshot.model_pack;
- return {...snapshot,model_pack:model};
+ if (!snapshot) return snapshot;
+ let out=snapshot;
+ if(snapshot.model_pack){
+  const {cost_bps,settlement_bps,...model}=snapshot.model_pack;
+  out={...snapshot,model_pack:model};
+ }
+ // Sell-pool promo snapshots are already customer-safe (no secrets); keep benefit fields.
+ return out;
 }

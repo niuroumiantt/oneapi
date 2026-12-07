@@ -7,6 +7,8 @@ import { GATEWAY_DEFAULTS, SEAT_CONCURRENT, SEAT_TPM } from './gateway-limits.mj
 import { GONE_AFTER } from './gateway-instance.mjs';
 import { projectMetrics } from './server-observation.mjs';
 import { syncKerapi } from './usage-reconciliation.mjs';
+import { sellPoolStaffRoutes } from './sell-pools.mjs';
+import { OFFICIAL_MODELS } from './official-models.mjs';
 
 /** credentialId → { tech_ok, business_ok, updated_at } — not durable. */
 const confirmations=new Map();
@@ -26,6 +28,7 @@ async function shanghaiObservation(cfg){
 
 export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
  const access=(req)=>{requireTechnical(req);};
+ sellPoolStaffRoutes(app,pool,requireStaff,access);
 
  app.get('/api/staff/gateway/console',requireStaff,(req,res)=>{
   access(req);res.set('Cache-Control','no-store');
@@ -38,7 +41,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
 
  app.get('/api/staff/gateway/overview',requireStaff,async(req,res)=>{
   access(req);
-  const [creds,limits,instances,employeeKeys,customerKeys,empUsage,custUsage,empCost,custCost,topEmp,topCust,latency,rej,shanghai,usage24h,models24h,suppliers,lastSync]=await Promise.all([
+  const [creds,limits,instances,sellPools,latency,rej,shanghai,usage24h,models24h,suppliers,lastSync]=await Promise.all([
    pool.query(`SELECT c.id,c.label,c.base_url,c.credential_fingerprint,c.created_at,c.disabled_at,c.purpose,c.priority,
      c.last_token_usage,c.last_token_usage_at,
      s.name AS supplier_name,s.kind AS supplier_kind,s.canonical_supplier_id AS supplier_id,
@@ -59,36 +62,10 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      (stopped_at IS NULL AND seen_at>now()-interval '${GONE_AFTER}') AS alive
      FROM gateway_instances
      WHERE coalesce(stopped_at,seen_at)>now()-interval '1 day' ORDER BY seen_at DESC LIMIT 20`),
-   pool.query(`SELECT count(*) FILTER(WHERE revoked_at IS NULL AND purpose='api')::int AS active,
-     count(*)::int AS total FROM employee_api_keys`),
-   pool.query(`SELECT count(*) FILTER(WHERE revoked_at IS NULL AND purpose='api')::int AS active,
-     count(*)::int AS total FROM customer_api_keys`),
-   pool.query(`SELECT coalesce(sum(coalesce(input_tokens,0)+coalesce(output_tokens,0)),0)::bigint AS tokens,
-     count(*)::int AS calls,count(*) FILTER(WHERE status='pending')::int AS pending
-     FROM employee_calls WHERE created_at>now()-interval '24 hours'`),
-   pool.query(`SELECT coalesce(sum(coalesce(input_tokens,0)+coalesce(output_tokens,0)),0)::bigint AS tokens,
-     count(*)::int AS calls,count(*) FILTER(WHERE status='pending')::int AS pending
-     FROM customer_calls WHERE created_at>now()-interval '24 hours'`),
-   pool.query(`SELECT coalesce(sum(charged_yuan),0)::text AS charged FROM employee_calls
-     WHERE created_at>now()-interval '24 hours' AND status IN ('settled','awaiting_bill')`),
-   pool.query(`SELECT coalesce(sum(charged_yuan),0)::text AS charged FROM customer_calls
-     WHERE created_at>now()-interval '24 hours' AND status IN ('settled','awaiting_bill')`),
-   pool.query(`SELECT k.id,k.label,k.key_hint,k.owner_id,u.name AS owner_name,
-     count(c.id)::int AS calls_24h,
-     coalesce(sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)),0)::bigint AS tokens_24h,
-     coalesce(sum(c.charged_yuan),0)::text AS charged_24h
-     FROM employee_api_keys k JOIN "user" u ON u.id=k.owner_id
-     LEFT JOIN employee_calls c ON c.key_id=k.id AND c.created_at>now()-interval '24 hours'
-     WHERE k.revoked_at IS NULL AND k.purpose='api'
-     GROUP BY k.id,u.name ORDER BY sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)) DESC NULLS LAST LIMIT 15`),
-   pool.query(`SELECT k.id,k.label,k.key_hint,k.owner_id,u.name AS owner_name,
-     count(c.id)::int AS calls_24h,
-     coalesce(sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)),0)::bigint AS tokens_24h,
-     coalesce(sum(c.charged_yuan),0)::text AS charged_24h
-     FROM customer_api_keys k JOIN "user" u ON u.id=k.owner_id
-     LEFT JOIN customer_calls c ON c.key_id=k.id AND c.created_at>now()-interval '24 hours'
-     WHERE k.revoked_at IS NULL AND k.purpose='api'
-     GROUP BY k.id,u.name ORDER BY sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)) DESC NULLS LAST LIMIT 15`),
+   pool.query(`SELECT p.id,p.name,p.kind,p.model_ids,p.status,p.key_ttl_days,p.ends_at,p.benefit_copy,p.created_at,p.updated_at,
+     (SELECT count(*)::int FROM sell_pool_promo_codes c WHERE c.pool_id=p.id AND c.status='active') AS promo_active
+     FROM sell_pools p
+     ORDER BY CASE p.kind WHEN 'employee' THEN 0 WHEN 'customer_default' THEN 1 ELSE 2 END, p.created_at`),
    pool.query(`SELECT round(avg(latency_ms),0) AS avg,round((percentile_cont(0.95) WITHIN GROUP(ORDER BY latency_ms))::numeric,0) AS p95,
      count(*)::int AS n FROM supplier_lab_transactions WHERE created_at>now()-interval '7 days'`),
    pool.query(`SELECT coalesce(sum(count),0)::int AS n FROM gateway_rejection_counts WHERE day=CURRENT_DATE`).catch(()=>({rows:[{n:0}]})),
@@ -180,7 +157,52 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     hosts,kerapi:keys.some(k=>k.kerapi),
     last_sync_at:keys.map(k=>k.last_sync_at).filter(Boolean).sort().at(-1)||null
    };
-  }).sort((a,b)=>b.key_count-a.key_count||a.name.localeCompare(b.name,'zh'));
+   }).sort((a,b)=>b.key_count-a.key_count||a.name.localeCompare(b.name,'zh'));
+
+  const catalogModels=OFFICIAL_MODELS.map(m=>({id:m.id,name:m.name}));
+  const paidModels=(cfg.customerPaid?.models||[]).map(id=>{
+   const m=OFFICIAL_MODELS.find(x=>x.id===id);return {id,name:m?.name||id};
+  });
+  const poolDashboards=await Promise.all(sellPools.rows.map(async p=>{
+   const isEmp=p.kind==='employee';
+   const keyTable=isEmp?'employee_api_keys':'customer_api_keys';
+   const callTable=isEmp?'employee_calls':'customer_calls';
+   const [keys,usage,cost,top,promos]=await Promise.all([
+    pool.query(`SELECT count(*) FILTER(WHERE revoked_at IS NULL AND purpose='api')::int AS active,
+      count(*) FILTER(WHERE purpose='api')::int AS total FROM ${keyTable} WHERE sell_pool_id=$1`,[p.id]),
+    pool.query(`SELECT coalesce(sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)),0)::bigint AS tokens,
+      count(*)::int AS calls,count(*) FILTER(WHERE c.status='pending')::int AS pending
+      FROM ${callTable} c JOIN ${keyTable} k ON k.id=c.key_id
+      WHERE k.sell_pool_id=$1 AND c.created_at>now()-interval '24 hours'`,[p.id]),
+    pool.query(`SELECT coalesce(sum(c.charged_yuan),0)::text AS charged FROM ${callTable} c
+      JOIN ${keyTable} k ON k.id=c.key_id
+      WHERE k.sell_pool_id=$1 AND c.created_at>now()-interval '24 hours' AND c.status IN ('settled','awaiting_bill')`,[p.id]),
+    pool.query(`SELECT k.id,k.label,k.key_hint,k.owner_id,u.name AS owner_name,
+      count(c.id)::int AS calls_24h,
+      coalesce(sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)),0)::bigint AS tokens_24h,
+      coalesce(sum(c.charged_yuan),0)::text AS charged_24h
+      FROM ${keyTable} k JOIN "user" u ON u.id=k.owner_id
+      LEFT JOIN ${callTable} c ON c.key_id=k.id AND c.created_at>now()-interval '24 hours'
+      WHERE k.revoked_at IS NULL AND k.purpose='api' AND k.sell_pool_id=$1
+      GROUP BY k.id,u.name ORDER BY sum(coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0)) DESC NULLS LAST LIMIT 15`,[p.id]),
+    p.kind==='campaign'
+     ?pool.query(`SELECT id,code,starts_at,ends_at,min_cash_fen,benefit_copy,status,created_at
+       FROM sell_pool_promo_codes WHERE pool_id=$1 ORDER BY created_at DESC LIMIT 20`,[p.id])
+     :Promise.resolve({rows:[]})
+   ]);
+   return {
+    id:p.id,name:p.name,kind:p.kind,status:p.status,model_ids:p.model_ids||[],
+    key_ttl_days:p.key_ttl_days,ends_at:p.ends_at,benefit_copy:p.benefit_copy,
+    promo_active:p.promo_active||0,updated_at:p.updated_at,
+    keys:keys.rows[0],
+    last_24h:{
+     tokens:String(usage.rows[0].tokens),calls:usage.rows[0].calls,pending:usage.rows[0].pending,
+     charged_yuan:cost.rows[0].charged
+    },
+    top_keys:top.rows.map(r=>({...r,tokens_24h:String(r.tokens_24h)})),
+    promos:promos.rows
+   };
+  }));
 
   res.json({
    meta:{
@@ -243,26 +265,11 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     ]
    },
    downstream:{
-    focus:'内部=员工 Key；外部=客户付费 Key。看在运作量、Token、本台记账费用；与上游实扣差额第二步做深。',
-    internal:{
-     label:'内部 · 员工',
-     keys:employeeKeys.rows[0],
-     last_24h:{
-      tokens:String(empUsage.rows[0].tokens),calls:empUsage.rows[0].calls,pending:empUsage.rows[0].pending,
-      charged_yuan:empCost.rows[0].charged
-     },
-     top_keys:topEmp.rows.map(r=>({...r,tokens_24h:String(r.tokens_24h)}))
-    },
-    external:{
-     label:'外部 · 客户',
-     keys:customerKeys.rows[0],
-     last_24h:{
-      tokens:String(custUsage.rows[0].tokens),calls:custUsage.rows[0].calls,pending:custUsage.rows[0].pending,
-      charged_yuan:custCost.rows[0].charged
-     },
-     top_keys:topCust.rows.map(r=>({...r,tokens_24h:String(r.tokens_24h)}))
-    },
-    gap_note:'本台 charged_yuan 是网关记账；与 KerAPI 账单逐笔对齐仍走旧台对账，后续迁入本台。',
+    focus:'按售卖 Pool 观察：员工自助、官网默认、促销推广码。对外卖推广码不卖明文 API Key。',
+    pools:poolDashboards,
+    catalog_models:catalogModels,
+    paid_models:paidModels.length?paidModels:catalogModels,
+    gap_note:'本台 charged_yuan 是网关记账；与 KerAPI 账单逐笔对齐仍走旧台对账。促销充值写入权益后，用户自己生成 Key。',
     actions:[
      {id:'reconcile',label:'逐笔对账（旧 Lab）',href:'/api/staff/lab/view#billing'},
      {id:'upstream_logs',label:'上游原始日志',href:'/api/staff/lab/view#upstream'}

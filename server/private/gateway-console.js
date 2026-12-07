@@ -6,7 +6,7 @@
  const when=iso=>{if(!iso)return '—';try{return new Date(iso).toLocaleString('zh-CN',{hour12:false});}catch{return String(iso);}};
  const hostOf=url=>{try{return new URL(url).host;}catch{return url||'—';}};
  const bytes=n=>{const x=Number(n);if(!Number.isFinite(x))return '—';if(x>=1e9)return (x/1e9).toFixed(2)+' GB';if(x>=1e6)return (x/1e6).toFixed(1)+' MB';if(x>=1e3)return (x/1e3).toFixed(0)+' KB';return x+' B';};
- let data=null,zone='suppliers',supplierId=null,toastTimer;
+ let data=null,zone='suppliers',supplierId=null,sellPoolId=null,toastTimer;
  /** @type {{credentialId:string,supplierId:string,label:string,modelIds:string[],selected:string[],error:string|null}|null} */
  let registerWizard=null;
  let showDisabledKeys=false;
@@ -321,30 +321,56 @@
    </div>${actionsHtml(p.actions)}</section>`;
  }
 
- function sideBlock(side){
-  const h=side.last_24h;
-  const top=side.top_keys?.length?`<table class="table"><thead><tr><th>Key</th><th>24h 调用</th><th>Token</th><th>记账费用</th></tr></thead><tbody>
-   ${side.top_keys.map(k=>`<tr>
+ const kindLabel=k=>k==='employee'?'员工':k==='customer_default'?'官网默认':'促销';
+ function sellPoolTabsHtml(pools,activeId){
+  if(!pools?.length)return '<div class="empty">暂无售卖池（请先跑迁移 102）。</div>';
+  return `<div class="vendor-tabs" role="tablist">${pools.map(p=>`<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="${p.id===activeId?'active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${p.status==='active'?'生效':'停用'} · 模型 ${(p.model_ids||[]).length}</small></button>`).join('')}<button type="button" data-sell-pool-new class="btn">+ 新建促销池</button></div>`;
+ }
+ function renderDownstream(){
+  const d=data.downstream;
+  const pools=d.pools||[];
+  if(!sellPoolId||!pools.some(p=>p.id===sellPoolId))sellPoolId=pools[0]?.id||null;
+  const p=pools.find(x=>x.id===sellPoolId)||null;
+  const catalog=p?.kind==='employee'?(d.catalog_models||[]):(d.paid_models||d.catalog_models||[]);
+  const selected=new Set(p?.model_ids||[]);
+  const h=p?.last_24h||{tokens:0,calls:0,pending:0,charged_yuan:0};
+  const top=p?.top_keys?.length?`<table class="table"><thead><tr><th>Key</th><th>24h 调用</th><th>Token</th><th>记账费用</th></tr></thead><tbody>
+   ${p.top_keys.map(k=>`<tr>
     <td><strong>${esc(k.label)}</strong><div class="note" style="margin:0">${esc(k.owner_name)} · 尾号 ${esc(k.key_hint)}</div></td>
     <td class="num">${k.calls_24h}</td><td class="num">${fmt(k.tokens_24h)}</td><td class="num">${yuan(k.charged_24h)}</td>
    </tr>`).join('')}</tbody></table>`:'<div class="empty">近 24 小时无活跃 Key。</div>';
-  return `<div class="panel" style="margin:0"><header><div><h2>${esc(side.label)}</h2>
-   <p>有效 ${side.keys.active} · 历史 ${side.keys.total}</p></div></header>
+  const modelPick=p?`<div class="model-pick" id="sellPoolModels">${catalog.map(m=>`<label><input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}> ${esc(m.name||m.id)}</label>`).join('')||'<p class="note">暂无可选模型目录。</p>'}</div>
+   <p class="note">空白名单时仍按现网环境/官方列表发 Key；勾选并保存后，只允许本池型号。</p>
+   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存模型白名单</button>
+   ${p.kind==='campaign'?`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="${p.status==='active'?'disabled':'active'}">${p.status==='active'?'停用本池':'启用本池'}</button>`:''}</div>`:'';
+  const promos=p?.kind==='campaign'?`<h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">推广码（卖码不卖明文 Key）</h3>
+   <div class="ops" style="margin-bottom:8px"><button type="button" class="btn primary" data-sell-promo-new="${esc(p.id)}">生成推广码</button></div>
+   ${(p.promos||[]).length?`<table class="table"><thead><tr><th>推广码</th><th>有效期</th><th>最低实付</th><th>状态</th><th></th></tr></thead><tbody>
+   ${p.promos.map(c=>`<tr><td><strong>${esc(c.code)}</strong><div class="note" style="margin:0">${esc(c.benefit_copy||'')}</div></td>
+    <td>${when(c.starts_at)} – ${when(c.ends_at)}</td><td class="num">¥${(Number(c.min_cash_fen)/100).toFixed(2)}</td>
+    <td>${c.status==='active'?'生效':'停用'}</td>
+    <td>${c.status==='active'?`<button type="button" class="btn" data-sell-promo-copy="${esc(c.code)}">复制</button> <button type="button" class="btn" data-sell-promo-disable="${esc(c.id)}" data-pool="${esc(p.id)}">停用</button>`:'—'}</td></tr>`).join('')}
+   </tbody></table>`:'<div class="empty">还没有推广码。</div>'}`:'';
+  const dash=p?`<div class="panel" style="margin:0"><header><div><h2>${esc(p.name)}</h2>
+   <p>${kindLabel(p.kind)} · 有效 Key ${p.keys?.active??0} · 历史 ${p.keys?.total??0}${p.key_ttl_days?` · Key TTL ${p.key_ttl_days} 天`:''}</p></div>
+   <span class="pill ${p.status==='active'?'ok':'warn'}">${p.status}</span></header>
    <div class="body">
     <div class="grid">
      <div class="stat"><small>24h Token</small><b>${fmt(h.tokens)}</b></div>
      <div class="stat"><small>24h 调用 / 在途</small><b>${h.calls} / ${h.pending}</b></div>
      <div class="stat"><small>24h 记账费用</small><b>${yuan(h.charged_yuan)}</b></div>
-    </div>${top}
-   </div></div>`;
- }
-
- function renderDownstream(){
-  const d=data.downstream;
-  return `<section class="panel"><header><div><h2>观察 · 下游在运作</h2><p>${esc(d.focus)}</p></div></header>
+     <div class="stat"><small>生效推广码</small><b>${p.promo_active||0}</b></div>
+    </div>
+    ${p.benefit_copy?`<p class="note">${esc(p.benefit_copy)}</p>`:''}
+    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">模型白名单</h3>${modelPick}
+    ${promos}
+    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">活跃 Key</h3>${top}
+   </div></div>`:'<div class="empty">请选择售卖池。</div>';
+  return `<section class="panel"><header><div><h2>售卖 Pool</h2><p>${esc(d.focus)}</p></div></header>
    <div class="body">
     <p class="note">${esc(d.gap_note)}</p>
-    <div class="split">${sideBlock(d.internal)}${sideBlock(d.external)}</div>
+    ${sellPoolTabsHtml(pools,sellPoolId)}
+    ${dash}
    </div>${actionsHtml(d.actions)}</section>`;
  }
 
@@ -353,7 +379,7 @@
   suppliers:['供应商管理','厂商 Tab + Dashboard；登记时先探测再挂型号。'],
   supplier:['供应商管理','登记→探测→勾选挂载；操作台同步用量 / 再探测 / 停用。'],
   pool:['能力池 · 上海阿里云','看服务器采样、容器健康、公司总闸与实例心跳。'],
-  downstream:['下游发出的 Key','内部分员工、外部分客户：在运作 Key、Token、本台费用。按模型发放在这里。']
+  downstream:['下游售卖 Pool','员工 / 官网默认 / 促销推广码：白名单、用量与推广码。']
  };
 
  function draw(){
@@ -398,6 +424,73 @@
    zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;draw();return;
   }
   if(e.target.closest('[data-refresh]')){e.target.disabled=true;try{await load();toast('已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;}
+  const sellTab=e.target.closest('[data-sell-pool]');
+  if(sellTab?.dataset.sellPool){sellPoolId=sellTab.dataset.sellPool;draw();return;}
+  if(e.target.closest('[data-sell-pool-new]')){
+   const name=prompt('促销售卖池名称（例如：圣诞一个月）');
+   if(!name)return;
+   const ttlRaw=prompt('Key 有效天数（默认 30）','30');
+   const ttl=ttlRaw===null||ttlRaw===''?30:Number(ttlRaw);
+   try{
+    const r=await api('/api/staff/gateway/sell-pools',{method:'POST',body:JSON.stringify({name,kind:'campaign',key_ttl_days:Number.isFinite(ttl)?ttl:30,benefit_copy:'促销充值后可使用本池模型；请用推广码传播，勿发明文 Key。'})});
+    await load();sellPoolId=r.pool.id;toast('已新建促销池');draw();
+   }catch(err){toast(err.message);}
+   return;
+  }
+  const savePool=e.target.closest('[data-sell-pool-save]');
+  if(savePool){
+   const box=$('#sellPoolModels');
+   const model_ids=[...box.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);
+   savePool.disabled=true;
+   try{
+    await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(savePool.dataset.sellPoolSave),{method:'PATCH',body:JSON.stringify({model_ids})});
+    await load();toast('已保存模型白名单');
+   }catch(err){toast(err.message);}
+   finally{savePool.disabled=false;}
+   return;
+  }
+  const togglePool=e.target.closest('[data-sell-pool-toggle]');
+  if(togglePool){
+   togglePool.disabled=true;
+   try{
+    await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(togglePool.dataset.sellPoolToggle),{method:'PATCH',body:JSON.stringify({status:togglePool.dataset.status})});
+    await load();toast(togglePool.dataset.status==='active'?'已启用':'已停用');
+   }catch(err){toast(err.message);}
+   finally{togglePool.disabled=false;}
+   return;
+  }
+  const promoNew=e.target.closest('[data-sell-promo-new]');
+  if(promoNew){
+   const days=prompt('推广码有效天数（从今天起）','30');
+   if(days===null)return;
+   const n=Number(days)||30;
+   const ends=new Date(Date.now()+n*864e5).toISOString();
+   promoNew.disabled=true;
+   try{
+    const r=await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(promoNew.dataset.sellPromoNew)+'/promos',{method:'POST',body:JSON.stringify({ends_at:ends,min_cash_fen:500})});
+    await load();
+    try{await navigator.clipboard.writeText(r.code.code);}catch{}
+    toast('推广码 '+r.code.code+' 已生成并尝试复制');
+   }catch(err){toast(err.message);}
+   finally{promoNew.disabled=false;}
+   return;
+  }
+  const promoCopy=e.target.closest('[data-sell-promo-copy]');
+  if(promoCopy){
+   try{await navigator.clipboard.writeText(promoCopy.dataset.sellPromoCopy);toast('已复制推广码');}
+   catch{toast(promoCopy.dataset.sellPromoCopy);}
+   return;
+  }
+  const promoOff=e.target.closest('[data-sell-promo-disable]');
+  if(promoOff){
+   promoOff.disabled=true;
+   try{
+    await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(promoOff.dataset.pool)+'/promos/'+encodeURIComponent(promoOff.dataset.sellPromoDisable)+'/disable',{method:'POST',body:'{}'});
+    await load();toast('推广码已停用');
+   }catch(err){toast(err.message);}
+   finally{promoOff.disabled=false;}
+   return;
+  }
   const refreshUp=e.target.closest('[data-upstream-refresh]');
   if(refreshUp){
    refreshUp.disabled=true;refreshUp.textContent='同步中…';

@@ -1,6 +1,7 @@
 import {prepareCredit,allocateCredit,fenUnits,fenText,cleanExpiredCredit} from './credit-pack-balances.mjs';
 import {createHash} from 'node:crypto';
 import {quoteCW,consumeCW} from './cw-ledger.mjs';
+import {quoteSellPoolPromo} from './sell-pools.mjs';
 import {HttpError,transaction} from './core.mjs';
 // Exact credit and cumulative integer cash stay separate so sub-cent calls do not overcharge.
 export const GIFT_TTL_DAYS = 180;
@@ -23,6 +24,11 @@ export async function quotePack(db,account,faceFen,promo='',options={}){
  // (owner decision 2026-12-01): VIP status no longer silently halves the price.
  const cashInput=options.cashFen??null;
  const cashSnapshot=cashInput===null?{}:{requested_cash_fen:cashInput};
+ // Gateway sell-pool promo codes (model allowlist + Key TTL) are separate from commerce discount codes.
+ if(promo){
+  const sell=await quoteSellPoolPromo(db,promo,faceFen,cashInput);
+  if(sell)return sell;
+ }
  const grants=(await db.query(`SELECT d.* FROM discount_grants d LEFT JOIN customers c ON c.id=d.customer_id
  WHERE d.status='active' AND now()>=d.starts_at AND now()<d.ends_at AND d.model_id IS NULL
  AND (($3='' AND d.promo_code IS NULL) OR ($3<>'' AND upper(d.promo_code)=$3)) AND

@@ -12,6 +12,7 @@ import { routeFetch } from './output-guard.mjs';
 import { createGate,createSeatGate,gatewayLimits,estimateTokens,SEAT_CONCURRENT,SEAT_TPM } from './gateway-limits.mjs';
 import { OFFICIAL_VENDORS,STANDBY_VENDORS } from './eval-keys.mjs';
 import { GATEWAY_INSTANCE } from './gateway-instance.mjs';
+import {filterModelsForPool,resolveEmployeeMintPool} from './sell-pools.mjs';
 
 // One 10-yuan grant per employee, never topped up automatically. Usage is charged at official list prices.
 export const GRANT_YUAN='10.000000000000';
@@ -412,7 +413,10 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
    pool.query("SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD') AS day,model_id,count(*)::int AS calls,coalesce(sum(charged_yuan),0) AS yuan FROM employee_calls WHERE owner_id=$1 AND created_at>=now()-interval '14 days' GROUP BY 1,2 ORDER BY 1,2",[req.customer.id]),
    pool.query("SELECT count(*)::int AS calls_30d,count(*) FILTER(WHERE status='failed')::int AS failed_30d,coalesce(sum(charged_yuan) FILTER(WHERE settled_at>=(date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')),0) AS month_yuan FROM employee_calls WHERE owner_id=$1 AND created_at>=now()-interval '30 days'",[req.customer.id])
   ]);
-  res.json({enabled:true,...(assignedOnly?{user_id:req.customer.id}:{}),summaries_enabled:await summariesOn(pool,cfg),summary_chars:SUMMARY_CHARS,organization_id:organization.id,organization_name:organization.name,...money,base_url:cfg.origin+'/v1',model_ids:available.map(r=>r.model.id),models:available.map(r=>publicModel(r.model)),daily:daily.rows,...period.rows[0],key_limit:MAX_KEYS,max_output_tokens:MAX_OUTPUT,keys:keys.rows,recent_calls:calls.rows});
+  const sellPool=await resolveEmployeeMintPool(pool);
+  const poolAllow=sellPool?.model_ids?.length?new Set(sellPool.model_ids):null;
+  const shown=poolAllow?available.filter(r=>poolAllow.has(r.model.id)):available;
+  res.json({enabled:true,...(assignedOnly?{user_id:req.customer.id}:{}),summaries_enabled:await summariesOn(pool,cfg),summary_chars:SUMMARY_CHARS,organization_id:organization.id,organization_name:organization.name,...money,base_url:cfg.origin+'/v1',model_ids:shown.map(r=>r.model.id),models:shown.map(r=>publicModel(r.model)),daily:daily.rows,...period.rows[0],key_limit:MAX_KEYS,max_output_tokens:MAX_OUTPUT,keys:keys.rows,recent_calls:calls.rows,sell_pool:sellPool?{id:sellPool.id,name:sellPool.name,kind:sellPool.kind,model_ids:sellPool.model_ids||[]}:null});
  });
  app.post('/api/employee-credit/keys',requireCustomer,async(req,res)=>{
   await requireMember(req);
@@ -426,10 +430,16 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
   const key=await transaction(pool,async db=>{
    await db.query('SELECT user_id FROM employee_credit_accounts WHERE user_id=$1 FOR UPDATE',[req.customer.id]);
    if(!await activeMember(db,cfg,req.customer.id))throw new HttpError(403,'当前账号不是公司员工');
+   const sellPool=await resolveEmployeeMintPool(db);
+   const legacy=OFFICIAL_MODELS.map(m=>m.id);
+   if(sellPool?.model_ids?.length){
+    if(models===null)models=[...sellPool.model_ids];
+    else models=filterModelsForPool(models,sellPool,legacy);
+   }
    const count=(await db.query("SELECT count(*)::int AS count FROM employee_api_keys WHERE owner_id=$1 AND revoked_at IS NULL AND purpose='api'",[req.customer.id])).rows[0].count;
    if(count>=MAX_KEYS)throw new HttpError(409,`最多保留 ${MAX_KEYS} 枚有效 Key，请先停用旧 Key`);
-   const created=(await db.query('INSERT INTO employee_api_keys(owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,label,key_hint,created_at,model_ids,limit_yuan',[req.customer.id,label,hash(secret),secret.slice(-6),models,limit])).rows[0];
-   await audit(db,req.actor,'employee_credit.key_created',cfg.employeeCredit.organizationId,created.id,{models,limit_yuan:limit});return created;
+   const created=(await db.query('INSERT INTO employee_api_keys(owner_id,label,secret_hash,key_hint,model_ids,limit_yuan,sell_pool_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,label,key_hint,created_at,model_ids,limit_yuan,sell_pool_id',[req.customer.id,label,hash(secret),secret.slice(-6),models,limit,sellPool?.id||null])).rows[0];
+   await audit(db,req.actor,'employee_credit.key_created',cfg.employeeCredit.organizationId,created.id,{models,limit_yuan:limit,sell_pool_id:sellPool?.id||null});return created;
   });
   res.status(201).json({key,secret,show_once:true});
  });

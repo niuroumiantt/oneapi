@@ -30,25 +30,38 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
  assert.match(js,/live_note/);
+ assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码/);
+ assert.match(html,/下游售卖 Pool|员工 \/ 默认 \/ 促销码/);
  assert.match(doc,/观察 \+ 操作/);
  assert.match(doc,/\/api\/staff\/gateway\/console/);
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh|供应商/);
  assert.match(doc,/厂商 Tab|默认入口|全量看板|attach-models|已停用默认折叠/);
- assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/101_credential_token_usage\.sql/);
+ assert.match(doc,/售卖 Pool|customer_default|推广码/);
+ assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/102_sell_pools\.sql/);
  assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models/);
 });
 
-test('gatewayConsoleRoutes registers overview and console paths',()=>{
+test('gatewayConsoleRoutes registers overview, console and sell-pool paths',()=>{
  const paths=[];
- const app={get(path){paths.push(['GET',path]);},post(path){paths.push(['POST',path]);}};
+ const app={
+  get(path){paths.push(['GET',path]);},
+  post(path){paths.push(['POST',path]);},
+  patch(path){paths.push(['PATCH',path]);}
+ };
  gatewayConsoleRoutes(app,{},()=>{},{source:'test'},createGate());
  assert.deepEqual(paths.map(p=>p[1]).sort(),[
   '/api/staff/gateway/console',
   '/api/staff/gateway/console.js',
   '/api/staff/gateway/credentials/:id/confirm',
   '/api/staff/gateway/overview',
+  '/api/staff/gateway/sell-pools',
+  '/api/staff/gateway/sell-pools',
+  '/api/staff/gateway/sell-pools/:id',
+  '/api/staff/gateway/sell-pools/:id/promos',
+  '/api/staff/gateway/sell-pools/:id/promos',
+  '/api/staff/gateway/sell-pools/:id/promos/:promoId/disable',
   '/api/staff/gateway/upstream/refresh'
  ].sort());
 });
@@ -63,14 +76,10 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
    {id:'stale-1',host:'api-b',seen_at:new Date(now-120000).toISOString(),stopped_at:null,alive:false},
    {id:'stop-1',host:'api-c',seen_at:new Date(now-5000).toISOString(),stopped_at:new Date(now-1000).toISOString(),alive:false}
   ]},
-  employeeKeys:{rows:[{active:0,total:0}]},
-  customerKeys:{rows:[{active:0,total:0}]},
-  empUsage:{rows:[{tokens:0,calls:0,pending:0}]},
-  custUsage:{rows:[{tokens:0,calls:0,pending:0}]},
-  empCost:{rows:[{charged:'0'}]},
-  custCost:{rows:[{charged:'0'}]},
-  topEmp:{rows:[]},
-  topCust:{rows:[]},
+  sellPools:{rows:[{
+   id:'33333333-3333-3333-3333-333333333333',name:'内部员工',kind:'employee',model_ids:[],status:'active',
+   key_ttl_days:null,ends_at:null,benefit_copy:null,created_at:null,updated_at:null,promo_active:0
+  }]},
   latency:{rows:[{avg:null,p95:null,n:0}]},
   rej:{rows:[{n:0}]}
  };
@@ -80,14 +89,11 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
   if(sql.includes('supplier_lab_credentials'))return rows.creds;
   if(sql.includes('FROM gateway_limits'))return rows.limits;
   if(sql.includes('FROM gateway_instances'))return rows.instances;
-  if(sql.includes('FROM employee_api_keys k'))return rows.topEmp;
-  if(sql.includes('FROM customer_api_keys k'))return rows.topCust;
-  if(sql.includes('FROM employee_api_keys'))return rows.employeeKeys;
-  if(sql.includes('FROM customer_api_keys'))return rows.customerKeys;
-  if(sql.includes('FROM employee_calls')&&sql.includes('status IN'))return rows.empCost;
-  if(sql.includes('FROM customer_calls')&&sql.includes('status IN'))return rows.custCost;
-  if(sql.includes('FROM employee_calls'))return rows.empUsage;
-  if(sql.includes('FROM customer_calls'))return rows.custUsage;
+  if(sql.includes('FROM sell_pools'))return rows.sellPools;
+  if(sql.includes('FROM employee_api_keys')&&sql.includes('sell_pool_id')&&sql.includes('GROUP BY'))return {rows:[]};
+  if(sql.includes('FROM employee_api_keys')&&sql.includes('sell_pool_id'))return {rows:[{active:0,total:0}]};
+  if(sql.includes('FROM employee_calls')&&sql.includes('sell_pool_id')&&sql.includes('charged_yuan'))return {rows:[{charged:'0'}]};
+  if(sql.includes('FROM employee_calls')&&sql.includes('sell_pool_id'))return {rows:[{tokens:0,calls:0,pending:0}]};
   if(sql.includes('FROM supplier_lab_transactions')&&sql.includes('percentile_cont'))return rows.latency;
   if(sql.includes('gateway_rejection_counts'))return rows.rej;
   return {rows:[]};
@@ -95,7 +101,8 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  const handlers={};
  const app={
   get(path,...fns){handlers['GET '+path]=fns.at(-1);},
-  post(path,...fns){handlers['POST '+path]=fns.at(-1);}
+  post(path,...fns){handlers['POST '+path]=fns.at(-1);},
+  patch(path,...fns){handlers['PATCH '+path]=fns.at(-1);}
  };
  const requireStaff=(req,_res,next)=>next();
  gatewayConsoleRoutes(app,pool,requireStaff,{source:'deadbeef'},createGate());
@@ -117,6 +124,10 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.ok(Array.isArray(body.upstream.suppliers));
  assert.ok(Array.isArray(body.vendors.items));
  assert.match(body.meta.note,/不.*账密|sk-/);
+ assert.equal(body.downstream.pools.length,1);
+ assert.equal(body.downstream.pools[0].name,'内部员工');
+ assert.equal(body.downstream.pools[0].keys.active,0);
+ assert.ok(Array.isArray(body.downstream.catalog_models));
 });
 
 test('overview maps per-key 24h usage, models and token snapshot',async()=>{
@@ -139,15 +150,17 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
   if(sql.includes('FROM supplier_usage_syncs'))return {rows:[{credential_id:keyId,created_at:new Date().toISOString(),record_count:3}]};
   if(sql.includes('FROM gateway_limits'))return {rows:[{max_concurrent:50,tpm:'15000000',org_max_concurrent:10,org_tpm:'2000000',updated_at:null}]};
   if(sql.includes('FROM gateway_instances'))return {rows:[]};
-  if(sql.includes('FROM employee_api_keys k')||sql.includes('FROM customer_api_keys k'))return {rows:[]};
-  if(sql.includes('FROM employee_api_keys')||sql.includes('FROM customer_api_keys'))return {rows:[{active:0,total:0}]};
-  if(sql.includes('FROM employee_calls')||sql.includes('FROM customer_calls'))return {rows:[{tokens:0,calls:0,pending:0,charged:'0'}]};
+  if(sql.includes('FROM sell_pools'))return {rows:[]};
   if(sql.includes('FROM supplier_lab_transactions'))return {rows:[{avg:null,p95:null,n:0}]};
   if(sql.includes('gateway_rejection_counts'))return {rows:[{n:0}]};
   return {rows:[]};
  }};
  const handlers={};
- const app={get(path,...fns){handlers['GET '+path]=fns.at(-1);},post(path,...fns){handlers['POST '+path]=fns.at(-1);}};
+ const app={
+  get(path,...fns){handlers['GET '+path]=fns.at(-1);},
+  post(path,...fns){handlers['POST '+path]=fns.at(-1);},
+  patch(path,...fns){handlers['PATCH '+path]=fns.at(-1);}
+ };
  gatewayConsoleRoutes(app,pool,(req,_res,next)=>next(),{source:'deadbeef'},createGate());
  let body=null;
  await handlers['GET /api/staff/gateway/overview']({staff:{role:'platform_admin',status:'active'}},{json(v){body=v;},set(){return this;},type(){return this;},sendFile(){}});
@@ -164,4 +177,5 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
  assert.equal(body.vendors.items[0].tokens_24h,'900');
  assert.equal(body.vendors.items[0].models_24h[0].model_id,'GLM-5.4');
  assert.equal(body.vendors.items[0].kerapi,true);
+ assert.deepEqual(body.downstream.pools,[]);
 });
