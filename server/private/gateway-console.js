@@ -168,9 +168,16 @@
  }
 
  function modelsHtml(k){
-  const list=(k.models_24h||[]).slice(0,5);
-  if(!list.length)return '';
-  return `<ul class="models-mini">${list.map(m=>`<li><span>${esc(m.model_id)}</span><span>${m.calls} · ${yuan(m.amount)}${m.share!=null?' · '+Math.round(m.share*100)+'%':''}</span></li>`).join('')}</ul>`;
+  // Prefer attached (mounted) models; annotate with 24h usage when present.
+  // Old UI sliced models_24h to 5, so unused mounted models (e.g. kimi) looked "missing".
+  const usage=new Map((k.models_24h||[]).map(m=>[m.model_id,m]));
+  const attached=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean):[];
+  const ids=attached.length?attached:[...(usage.keys())];
+  if(!ids.length)return '<p class="dense-note">尚未挂载型号；点「探测型号」勾选挂载。</p>';
+  return `<ul class="models-mini">${ids.map(id=>{
+   const m=usage.get(id);
+   return `<li><span>${esc(id)}</span><span>${m?`${m.calls} · ${yuan(m.amount)}${m.share!=null?' · '+Math.round(m.share*100)+'%':''}`:'24h 无调用'}</span></li>`;
+  }).join('')}</ul>`;
  }
 
  function supplierNameOf(sid){
@@ -371,10 +378,12 @@
   const keyGrid=activeKeys.length
    ?`<div class="key-cards">${activeKeys.map(k=>keyCard(k,{ops:true})).join('')}</div>`
    :'<div class="empty">此供应商还没有有效 Key。展开下方登记 sk-。</div>';
-  const disabledBlock=disabledKeys.length?`<details class="disabled-fold" ${showDisabledKeys?'open':''} id="disabledKeysFold">
+  const disabledBlock=`<details class="disabled-fold" ${showDisabledKeys?'open':''} id="disabledKeysFold" data-disabled-count="${disabledKeys.length}">
    <summary>已停用 ${disabledKeys.length} 把 · ${showDisabledKeys?'收起':'展开'}</summary>
-   <div class="key-cards" style="margin-top:8px">${disabledKeys.map(k=>keyCard(k,{ops:false})).join('')}</div>
-  </details>`:'';
+   ${disabledKeys.length
+     ?`<div class="key-cards" style="margin-top:8px">${disabledKeys.map(k=>keyCard(k,{ops:false})).join('')}</div>`
+     :'<p class="dense-note" style="margin:8px 12px">当前厂商没有已停用 Key。</p>'}
+  </details>`;
   const quotaLine=quotaBits.length
    ?`<span class="dense-note">额度：${quotaBits.map(q=>`${esc(q.label)} ${esc(q.text)}`).join(' · ')}</span>`
    :'<span class="dense-note">额度未同步</span>';
@@ -664,9 +673,13 @@
    return;
   }
   const fold=e.target.closest('#disabledKeysFold');
-  if(fold&&e.target.tagName==='SUMMARY'){
-   // toggle after browser default; sync flag on next tick
-   setTimeout(()=>{showDisabledKeys=fold.open;const s=fold.querySelector('summary');if(s)s.textContent=`已停用 ${fold.querySelectorAll('tbody tr').length} 把 · ${fold.open?'收起':'展开'}`;},0);
+  if(fold&&e.target.closest('summary')){
+   setTimeout(()=>{
+    showDisabledKeys=fold.open;
+    const n=Number(fold.dataset.disabledCount||fold.querySelectorAll('.key-card').length||0);
+    const s=fold.querySelector('summary');
+    if(s)s.textContent=`已停用 ${n} 把 · ${fold.open?'收起':'展开'}`;
+   },0);
   }
   const sync=e.target.closest('[data-sync]');
   if(sync){

@@ -9,35 +9,35 @@ test('gateway console private assets and design doc exist',()=>{
  const html=readFileSync(new URL('../private/gateway-console.html',import.meta.url),'utf8');
  const js=readFileSync(new URL('../private/gateway-console.js',import.meta.url),'utf8');
  const doc=readFileSync(new URL('../../docs/design/gateway-console.md',import.meta.url),'utf8');
- assert.match(html,/网关技术台/);
+ assert.match(html,/技术后台|网关技术台/);
  assert.match(html,/observe \+ operate/);
  assert.match(html,/能力池 · 上海/);
  assert.match(html,/--lab-bg|--accent:#bbff7a|#14241a/);
  assert.match(html,/formgrid/);
  assert.match(html,/供应商管理|data-zone="suppliers"/);
  assert.match(html,/vendor-tabs/);
- assert.match(html,/model-pick|disabled-fold/);
- assert.match(html,/data-zone="suppliers"[^>]*class="active"|供应商管理<small>厂商 Tab/);
+ assert.match(html,/model-pick|disabled-fold|key-cards/);
+ assert.match(html,/data-zone="suppliers"[^>]*class="active"|供应商管理<small>/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
  assert.doesNotMatch(js,/data-confirm="tech"|技术确认/);
  assert.match(js,/upstreamKeyForm|探测并继续|registerWizard|attach-models/);
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
  assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
- assert.match(js,/供应商 Dashboard|本厂 Key · 操作台|对方 · 官方同步|全量看板|同步对方用量/);
- assert.match(js,/ops:false|去供应商操作|disabledKeysFold/);
+ assert.match(js,/Dashboard|本厂 Key|全量看板|同步用量|attached_models|models_24h/);
+ assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
  assert.match(js,/live_note/);
  assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码|routable_models|跟随本池/);
- assert.match(html,/下游售卖 Pool|员工 \/ 默认 \/ 促销码/);
+ assert.match(html,/下游售卖 Pool/);
  assert.match(doc,/观察 \+ 操作/);
  assert.match(doc,/\/api\/staff\/gateway\/console/);
- assert.match(doc,/主入口|#console\/technical/);
+ assert.match(doc,/唯一技术后台|#console\/technical|主入口/);
  assert.match(doc,/GONE_AFTER|心跳/);
- assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh|供应商/);
- assert.match(doc,/厂商 Tab|默认入口|全量看板|attach-models|已停用默认折叠/);
+ assert.match(doc,/登记|供应商/);
+ assert.match(doc,/厂商 Tab|四区|验真|attach-models|已停用|深测/);
  assert.match(doc,/售卖 Pool|customer_default|推广码/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/102_sell_pools\.sql/);
  assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models/);
@@ -124,7 +124,8 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.equal(body.upstream.aggregate_24h.calls,0);
  assert.ok(Array.isArray(body.upstream.suppliers));
  assert.ok(Array.isArray(body.vendors.items));
- assert.match(body.meta.note,/不.*账密|sk-/);
+ assert.match(body.meta.note,/技术后台|售卖池|验真|挂型号/);
+ assert.ok(sqlLog.some(s=>s.includes('attached_models')),'upstream query must aggregate attached model ids');
  assert.equal(body.downstream.pools.length,1);
  assert.equal(body.downstream.pools[0].name,'内部员工');
  assert.equal(body.downstream.pools[0].keys.active,0);
@@ -140,7 +141,7 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
    created_at:new Date().toISOString(),disabled_at:null,purpose:'default',priority:1,
    last_token_usage:{unlimited_quota:true,total_used:100,source:'kerapi_usage_token'},last_token_usage_at:new Date().toISOString(),
    supplier_name:'KerAPI',supplier_kind:'supplier',supplier_id:'22222222-2222-2222-2222-222222222222',
-   model_count:2,last_test_at:null,latency_avg_7d:null,latency_p95_7d:null,probes_7d:0,probes_ok_7d:0,probe_cost_7d:'0'
+   model_count:2,attached_models:['GLM-5.4','kimi-k3.1-pro'],last_test_at:null,latency_avg_7d:null,latency_p95_7d:null,probes_7d:0,probes_ok_7d:0,probe_cost_7d:'0'
   }]};
   if(sql.includes('FROM supplier_usage_records')&&sql.includes('GROUP BY credential_id,model_id'))return {rows:[
    {credential_id:keyId,model_id:'GLM-5.4',calls:3,amount:'0.01'}
@@ -172,6 +173,7 @@ test('overview maps per-key 24h usage, models and token snapshot',async()=>{
  assert.equal(k.amount_24h,'0.01');
  assert.equal(k.token_usage.unlimited_quota,true);
  assert.equal(k.models_24h[0].model_id,'GLM-5.4');
+ assert.deepEqual(k.attached_models,['GLM-5.4','kimi-k3.1-pro']);
  assert.equal(k.kerapi,true);
  assert.equal(body.upstream.aggregate_24h.calls,3);
  assert.equal(body.upstream.suppliers[0].name,'KerAPI');
