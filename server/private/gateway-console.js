@@ -167,17 +167,26 @@
    <div class="note" style="margin:2px 0 0">授权 ${fmt(t.total_granted)} · ${esc(when(k.token_usage_at))}</div>`;
  }
 
- function modelsHtml(k){
+ function modelsHtml(k,{open=false}={}){
   // Prefer attached (mounted) models; annotate with 24h usage when present.
   // Old UI sliced models_24h to 5, so unused mounted models (e.g. kimi) looked "missing".
+  // Default collapsed: Key 多时一屏塞不下，摘要在卡片正文，型号点开再看。
   const usage=new Map((k.models_24h||[]).map(m=>[m.model_id,m]));
   const attached=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean):[];
   const ids=attached.length?attached:[...(usage.keys())];
   if(!ids.length)return '<p class="dense-note">尚未挂载型号；点「探测型号」勾选挂载。</p>';
-  return `<ul class="models-mini">${ids.map(id=>{
+  const rows=ids.map(id=>{
    const m=usage.get(id);
-   return `<li><span>${esc(id)}</span><span>${m?`${m.calls} · ${yuan(m.amount)}${m.share!=null?' · '+Math.round(m.share*100)+'%':''}`:'24h 无调用'}</span></li>`;
-  }).join('')}</ul>`;
+   const detail=m
+    ?`<span title="24h 调用次数">${m.calls} 次</span> · <span title="24h 消耗">${yuan(m.amount)}</span>${m.share!=null?` · <span title="占本 Key 24h 消耗份额">${Math.round(m.share*100)}%</span>`:''}`
+    :'24h 无调用';
+   return `<li><span>${esc(id)}</span><span>${detail}</span></li>`;
+  }).join('');
+  return `<details class="key-models-fold"${open?' open':''}>
+   <summary>已挂型号 ${ids.length} · 展开看 24h 调用 / 消耗 / 占比</summary>
+   <p class="dense-note">右列：调用次数 · 消耗金额 · 占本 Key 24h 消耗比例（合计约 100%）。</p>
+   <ul class="models-mini">${rows}</ul>
+  </details>`;
  }
 
  function supplierNameOf(sid){
@@ -243,16 +252,18 @@
    <button type="button" class="btn" data-discover="${esc(k.id)}">探测型号</button>
    <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
   </div>`;
+  const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return `剩余 ${fmt(t.total_available)}`;})();
   return `<article class="key-card">
    <h3><span>${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':'<span class="pill ok">有效</span>'}</h3>
-   <div class="dense-note">${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂 ${k.model_count}</div>
+   <div class="dense-note">供应商 ${esc(k.supplier_name||'—')} · ${esc(hostOf(k.base_url))}</div>
+   <div class="dense-note">加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 用途 ${esc(purposeLabel(k.purpose))}</div>
    <div class="kv">
     <span>24h 调用 <b>${k.calls_24h}</b></span>
     <span>Token <b>${fmt(k.tokens_24h)}</b></span>
     <span>消耗 <b>${yuan(k.amount_24h)}</b></span>
+    <span>额度 <b>${quota}</b></span>
+    <span>已挂型号 <b>${k.model_count}</b></span>
     <span>探测 <b>${k.probes_7d} · ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</b></span>
-    <span>延迟 <b>${k.latency_avg_7d??'—'} / ${k.latency_p95_7d??'—'} ms</b></span>
-    <span>额度 <b>${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '—';if(t.unlimited_quota)return '无限';return fmt(t.total_available);})()}</b></span>
    </div>
    ${modelsHtml(k)}
    ${ops?actions:''}
@@ -271,7 +282,8 @@
   return `<tr>
    <td>${labelHtml}
     <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${k.model_count}
-    <br>指纹 ${esc(k.fingerprint)} · 加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 探测 ${esc(when(k.last_test_at))}</div>
+    <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 额度 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return '剩余 '+fmt(t.total_available);})()}
+    <br>指纹 ${esc(k.fingerprint)} · 探测 ${esc(when(k.last_test_at))}</div>
     ${k.disabled_at?'<span class="pill bad">已停用</span>':'<span class="pill ok">有效</span>'}
     ${modelsHtml(k)}
    </td>

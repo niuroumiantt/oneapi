@@ -101,6 +101,12 @@ a.btn{display:inline-block;text-decoration:none}
 .formgrid input,.formgrid select{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;padding:8px 10px;font:13px var(--sans)}
 .formgrid input:focus,.formgrid select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .form-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.key-models-fold{margin:6px 0 0;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0}
+.key-models-fold>summary{cursor:pointer;list-style:none;padding:7px 10px;font:600 11px/1.4 var(--mono);color:var(--accent)}
+.key-models-fold>summary::-webkit-details-marker{display:none}
+.key-models-fold[open]>summary{border-bottom:1px solid var(--line)}
+.key-models-fold .dense-note{margin:6px 10px 0}
+.key-models-fold .models-mini{margin:0;padding:4px 10px 8px}
 .models-mini{margin:4px 0 0;padding:0;list-style:none;font:11px/1.45 var(--mono);color:var(--dim)}
 .models-mini li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding:2px 0}
 .models-mini li:last-child{border-bottom:0}
