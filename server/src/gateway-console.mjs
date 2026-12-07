@@ -45,7 +45,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    pool.query(`SELECT c.id,c.label,c.base_url,c.credential_fingerprint,c.created_at,c.disabled_at,c.purpose,c.priority,
      c.last_token_usage,c.last_token_usage_at,
      s.name AS supplier_name,s.kind AS supplier_kind,s.canonical_supplier_id AS supplier_id,
-     count(DISTINCT e.id) FILTER(WHERE e.disabled_at IS NULL)::int AS model_count,
+     count(DISTINCT e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL)::int AS model_count,
      coalesce(array_agg(DISTINCT e.model_id ORDER BY e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL),'{}') AS attached_models,
      max(t.created_at) AS last_test_at,
      round(avg(t.latency_ms) FILTER(WHERE t.created_at>now()-interval '7 days'),0) AS latency_avg_7d,

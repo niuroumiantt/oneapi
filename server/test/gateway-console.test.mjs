@@ -24,7 +24,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
  assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
- assert.match(js,/Dashboard|本厂 Key|全量看板|同步用量|attached_models|models_24h|key-models-fold/);
+ assert.match(js,/Dashboard|本厂 Key|全量看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通探测/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);

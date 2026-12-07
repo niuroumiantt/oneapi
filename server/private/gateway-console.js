@@ -253,16 +253,17 @@
    <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
   </div>`;
   const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return `剩余 ${fmt(t.total_available)}`;})();
+  const mounted=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:Number(k.model_count||0);
   return `<article class="key-card">
    <h3><span>${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':'<span class="pill ok">有效</span>'}</h3>
    <div class="dense-note">供应商 ${esc(k.supplier_name||'—')} · ${esc(hostOf(k.base_url))}</div>
-   <div class="dense-note">加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 用途 ${esc(purposeLabel(k.purpose))}</div>
+   <div class="dense-note">加入 ${esc(when(k.created_at))} · 上游同步 ${esc(when(k.last_sync_at))} · 用途 ${esc(purposeLabel(k.purpose))}</div>
    <div class="kv">
     <span>24h 调用 <b>${k.calls_24h}</b></span>
     <span>Token <b>${fmt(k.tokens_24h)}</b></span>
     <span>消耗 <b>${yuan(k.amount_24h)}</b></span>
     <span>额度 <b>${quota}</b></span>
-    <span>已挂型号 <b>${k.model_count}</b></span>
+    <span>已挂型号 <b>${mounted}</b></span>
     <span>探测 <b>${k.probes_7d} · ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</b></span>
    </div>
    ${modelsHtml(k)}
@@ -281,7 +282,7 @@
     </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
   return `<tr>
    <td>${labelHtml}
-    <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${k.model_count}
+    <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:k.model_count}
     <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 额度 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return '剩余 '+fmt(t.total_available);})()}
     <br>指纹 ${esc(k.fingerprint)} · 探测 ${esc(when(k.last_test_at))}</div>
     ${k.disabled_at?'<span class="pill bad">已停用</span>':'<span class="pill ok">有效</span>'}
@@ -383,10 +384,11 @@
 
   const modelChips=models.length
    ?`<div class="model-chips">${models.map(m=>`<span>${esc(m.model_id)}<b>${m.calls} · ${yuan(m.amount)}</b></span>`).join('')}</div>`
-   :'<p class="dense-note">近 24h 尚无模型拆分；点「刷新上游」同步。</p>';
+   :'<p class="dense-note">近 24h 尚无用量拆分；点「立即同步」拉取上游。</p>';
 
   const activeKeys=keys.filter(k=>!k.disabled_at);
   const disabledKeys=keys.filter(k=>k.disabled_at);
+  const attachedUnion=[...new Set(activeKeys.flatMap(k=>k.attached_models||[]))];
   const keyGrid=activeKeys.length
    ?`<div class="key-cards">${activeKeys.map(k=>keyCard(k,{ops:true})).join('')}</div>`
    :'<div class="empty">此供应商还没有有效 Key。展开下方登记 sk-。</div>';
@@ -396,31 +398,49 @@
      ?`<div class="key-cards" style="margin-top:8px">${disabledKeys.map(k=>keyCard(k,{ops:false})).join('')}</div>`
      :'<p class="dense-note" style="margin:8px 12px">当前厂商没有已停用 Key。</p>'}
   </details>`;
-  const quotaLine=quotaBits.length
-   ?`<span class="dense-note">额度：${quotaBits.map(q=>`${esc(q.label)} ${esc(q.text)}`).join(' · ')}</span>`
-   :'<span class="dense-note">额度未同步</span>';
+  const canSync=keys.some(k=>k.kerapi);
+  const syncBtn=canSync
+   ?`<button type="button" class="btn primary" data-upstream-refresh title="用已登记 sk 拉上游用量/额度">立即同步</button>`
+   :`<button type="button" class="btn" disabled title="基址非 kerapi.cn，暂无用量同步">仅探测</button>`;
+  const quotaBlock=quotaBits.length
+   ?`<div class="dense-note">额度快照：${quotaBits.map(q=>`<b>${esc(q.label)}</b> ${esc(q.text)}`).join(' · ')}</div>`
+   :`<div class="dense-note">额度未同步 · ${canSync?'点「立即同步」拉取':'登记可同步基址后可用'}</div>`;
+  const healthBand=probes
+   ?`<div class="band-grid">
+      <div class="stat"><small>7 日探测</small><b>${probes}</b></div>
+      <div class="stat"><small>成功率</small><b>${Math.round(probeOk/probes*100)}%</b></div>
+      <div class="stat"><small>延迟 avg/p95</small><b style="font-size:14px">${avgLat??'—'} / ${avgP95??'—'} ms</b></div>
+      <div class="stat"><small>探测费用</small><b>${yuan(probeCost)}</b></div>
+     </div>`
+   :`<p class="band-empty">7 日探测：未跑 · 成功率 / 延迟 — · 费用 ¥0 · 连通样本空时不占八格</p>`;
 
-  const refreshBtn=`<button type="button" class="btn primary" data-upstream-refresh>刷新上游</button>`;
   return `${vendorTabsHtml(supplierId)}
    <section class="panel"><header><div><h2>${esc(name)} · Dashboard</h2>
-   <p>${esc(vendor?.kind||'')} · ${(vendor?.hosts||[]).map(esc).join(', ')||'—'} · 同步 ${esc(when(lastSync))}</p></div>
-   <span class="pill ${keys.some(k=>k.kerapi)?'ok':'warn'}">${keys.some(k=>k.kerapi)?'KerAPI 可同步':'仅探测'}</span></header>
+   <p>${esc(vendor?.kind||'supplier')} · ${(vendor?.hosts||[]).map(esc).join(', ')||'—'} · 上次同步 ${esc(when(lastSync))}</p></div>
+   <div class="row-actions">${syncBtn}</div></header>
    <div class="body">
-    <div class="grid">
-     <div class="stat"><small>对方 24h 调用</small><b>${reportedCalls}</b></div>
-     <div class="stat"><small>对方 Token</small><b>${fmt(reportedTok)}</b></div>
-     <div class="stat"><small>对方消耗</small><b>${yuan(reportedAmt)}</b></div>
-     <div class="stat"><small>有效 Key</small><b>${activeKeys.length}</b></div>
-     <div class="stat"><small>我方 7 日探测</small><b>${probes}</b></div>
-     <div class="stat"><small>成功率</small><b>${probes?Math.round(probeOk/probes*100)+'%':'—'}</b></div>
-     <div class="stat"><small>延迟 avg/p95</small><b style="font-size:14px">${avgLat??'—'} / ${avgP95??'—'} ms</b></div>
-     <div class="stat"><small>探测费用</small><b>${yuan(probeCost)}</b></div>
+    <div class="dash-bands">
+     <div class="band band-up">
+      <div class="band-head"><strong>上游用量</strong><span>已登记 sk · 同步窗口（≠ 官网整账户账单）</span></div>
+      <div class="band-grid">
+       <div class="stat"><small>24h 调用</small><b>${reportedCalls}</b></div>
+       <div class="stat"><small>Token</small><b>${fmt(reportedTok)}</b></div>
+       <div class="stat"><small>消耗</small><b>${yuan(reportedAmt)}</b></div>
+       <div class="stat"><small>有效 Key</small><b>${activeKeys.length}</b></div>
+      </div>
+      <div class="band-sub"><strong>用量拆分（24h 有调用）</strong><span>完整已挂目录看下方 Key 卡 · 当前目录 ${attachedUnion.length} 个型号</span></div>
+      ${modelChips}
+      ${quotaBlock}
+     </div>
+     <div class="band band-health">
+      <div class="band-head"><strong>连通探测</strong><span>Lab 探针（≠ 账单 · ≠ 上游官网 Dashboard）</span></div>
+      ${healthBand}
+     </div>
     </div>
-    <div class="toolbar-row"><div class="left"><strong style="font:12px var(--mono);color:var(--muted)">模型 24h</strong>${modelChips}</div><div class="right">${quotaLine}</div></div>
-    <p class="dense-note">口径：已登记 sk 同步窗口 ≠ 官网整账户；探测 ≠ 账单。</p>
+    <p class="dense-note">口径：上游同步窗口 ≠ 官网整账户；探测 ≠ 账单。长期要对齐「官网 Dashboard」与「我们经这些 Key 打出去的用量」，需选定对齐起点后再双边记账看缺口。</p>
    </div></section>
    <section class="panel"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
-    <p>横排卡片：同步用量 · 探测型号 · 停用</p></div>${refreshBtn}</header>
+    <p>默认折叠型号 · 摘要看供应商 / 加入日 / 用量额度</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div>
    ${actionsHtml(data.vendors?.actions)}</section>
    ${registerForm(supplierId)}`;
