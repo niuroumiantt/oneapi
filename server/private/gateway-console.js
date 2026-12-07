@@ -6,28 +6,60 @@
  const when=iso=>{if(!iso)return '—';try{return new Date(iso).toLocaleString('zh-CN',{hour12:false});}catch{return String(iso);}};
  const hostOf=url=>{try{return new URL(url).host;}catch{return url||'—';}};
  const bytes=n=>{const x=Number(n);if(!Number.isFinite(x))return '—';if(x>=1e9)return (x/1e9).toFixed(2)+' GB';if(x>=1e6)return (x/1e6).toFixed(1)+' MB';if(x>=1e3)return (x/1e3).toFixed(0)+' KB';return x+' B';};
- let data=null,zone='suppliers',supplierId=null,sellPoolId=null,toastTimer;
+ let data=null,zone='suppliers',supplierId=null,tool=null,labTab=null,sellPoolId=null,toastTimer;
  /** @type {{credentialId:string,supplierId:string,label:string,modelIds:string[],selected:string[],error:string|null}|null} */
  let registerWizard=null;
  let showDisabledKeys=false;
+ const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
+ const ZONE_TOOLS={
+  suppliers:new Set(['identity','compare','deep']),
+  upstream:new Set(['monitor','billing','deep']),
+  pool:new Set(['servers','capacity','routing','prices','deep']),
+  downstream:new Set(['deep','billing'])
+ };
+ const TOOL_LAB={identity:'identity',compare:'compare',monitor:'monitor',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
+ const DEEP_DEFAULT={suppliers:'tests',upstream:'keys',pool:'routing',downstream:'billing'};
+ const applyHashState=state=>{
+  zone=state.zone;tool=state.tool;labTab=state.labTab;
+  if(state.supplierId!==undefined)supplierId=state.supplierId;
+ };
  const parseHash=()=>{
   const h=location.hash.slice(1)||'suppliers';
   const m=/^supplier\/([a-f0-9-]{36})$/i.exec(h);
-  if(m)return {zone:'supplier',supplierId:m[1]};
-  if(['upstream','suppliers','pool','downstream'].includes(h))return {zone:h,supplierId:null};
-  return {zone:'suppliers',supplierId:null};
+  if(m)return {zone:'supplier',supplierId:m[1],tool:null,labTab:null};
+  const parts=h.split('/').filter(Boolean);
+  let z=parts[0]==='overview'?'suppliers':parts[0];
+  if(!ZONE_OK.has(z))return {zone:'suppliers',supplierId:null,tool:null,labTab:null};
+  let t=null,lt=null;
+  if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
+  else if(parts[1]&&(ZONE_TOOLS[z]||new Set()).has(parts[1])){t=parts[1];}
+  return {zone:z,supplierId:z==='suppliers'?supplierId:null,tool:t,labTab:lt};
  };
- ({zone,supplierId}=parseHash());
+ applyHashState(parseHash());
  const goSupplier=id=>{
   if(registerWizard&&registerWizard.supplierId!==id)registerWizard=null;
-  zone='supplier';supplierId=id;location.hash='supplier/'+id;draw();
+  zone='supplier';supplierId=id;tool=null;labTab=null;draw();
  };
  const parentSection=()=>zone==='supplier'||zone==='suppliers'?'suppliers':zone;
+ const reportSection=()=>{
+  const z=parentSection();
+  if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
+  if(tool)return z+'/'+tool;
+  return z;
+ };
+ const hashForState=()=>{
+  if(zone==='supplier'&&supplierId&&!tool)return 'supplier/'+supplierId;
+  const z=parentSection();
+  if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
+  if(tool)return z+'/'+tool;
+  return z;
+ };
  const pickDefaultSupplier=()=>{
   const items=data?.vendors?.items||[];
   return (items.find(s=>s.total_keys>0)||items[0]||null)?.id||null;
  };
  const ensureSupplierZone=()=>{
+  if(tool)return;
   if(zone==='suppliers'||(zone==='supplier'&&!supplierId)){
    const id=supplierId||pickDefaultSupplier();
    if(id){zone='supplier';supplierId=id;}
@@ -43,7 +75,40 @@
   return body;
  };
  const purposeLabel=p=>p==='gateway_standby'?'官方备用':'KerAPI/采购';
- const actionsHtml=(list,extra='')=>`<div class="ops">${(list||[]).map(a=>`<a class="btn" href="${esc(a.href)}">${esc(a.label)}</a>`).join('')}${extra}<button type="button" class="btn primary" data-refresh>刷新数据</button></div>`;
+ const actionsHtml=(list,extra='')=>`<div class="ops">${(list||[]).map(a=>{
+  const href=a.href||'#';
+  const local=href.startsWith('#');
+  return local
+   ?`<button type="button" class="btn" data-hash="${esc(href.slice(1))}">${esc(a.label)}</button>`
+   :`<a class="btn" href="${esc(href)}">${esc(a.label)}</a>`;
+ }).join('')}${extra}<button type="button" class="btn primary" data-refresh>刷新数据</button></div>`;
+ const toolTabsHtml=(tabs,active)=>{
+  return `<div class="tool-tabs" role="tablist">${tabs.map(([id,label])=>`<button type="button" role="tab" class="tab ${active===id?'active':''}" data-tool="${esc(id)}" aria-selected="${active===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`;
+ };
+ const supplierToolTabs=()=>toolTabsHtml([['board','看板'],['identity','验真'],['compare','对比'],['deep','深测']],tool||'board');
+ const poolToolTabs=()=>toolTabsHtml([['board','采样 · 总闸'],['servers','服务器'],['capacity','容量'],['routing','路由'],['prices','定价'],['deep','深测']],tool||'board');
+ const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['deep','深测']],tool||'board');
+ const labEmbedTab=()=>{
+  if(tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
+  return TOOL_LAB[tool]||'tests';
+ };
+ const renderLabEmbed=()=>{
+  const tab=labEmbedTab();
+  const titles={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份，证明上游型号是否满血。'],compare:['型号对比','同题官方 vs 我们；盲评与人工复核。'],monitor:['上游监测','持续探测成功率与延迟。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器明细。'],capacity:['云成本与容量','并发占用与阿里云费用估算。'],routing:['路由与总闸','模型放行、熔断与公司限流。'],prices:['官方定价','对照官网公开价与现行目录。'],deep:['深测工具','验收、压测、Agent/矩阵等低频工具。'],tests:['深测 · 验收','任务验收与功能探针。'],keys:['深测 · Key','采购 Key 与探测。'],stress:['深测 · 压测','负载与限流验证。'],features:['深测 · 功能对比','官方 vs 我们的功能探针。'],agents:['深测 · Agent','Agent 请求回放。'],agentcmp:['深测 · Agent 对比','双路盲评。'],matrix:['深测 · 矩阵','工具 × 选项兼容性。'],evalkeys:['深测 · 评测 Key','官方对照 sk，仅验真用。'],transactions:['深测 · 逐笔','探测交易流水。'],handoff:['深测 · 验收交付','发布前验收包。'],releases:['深测 · 发布','放行与下架。'],upstream:['深测 · 上游日志','上游原始记录。']};
+  const tip=titles[tab]||titles.deep;
+  return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2><p>${esc(tip[1])}</p></div>
+   <button type="button" class="btn" data-tool="board">返回看板</button></header>
+   <div class="body" style="padding:0">
+    <div class="lab-frame-wrap"><iframe title="${esc(tip[0])}" src="/api/staff/lab/view?embed=1#${esc(tab)}"></iframe></div>
+   </div></section>`;
+ };
+ const applyToolNav=id=>{
+  if(id==='board'||!id){tool=null;labTab=null;}
+  else if(id==='deep'){tool='deep';labTab=labTab||DEEP_DEFAULT[parentSection()]||null;}
+  else{tool=id;labTab=null;}
+  if(zone==='supplier'&&tool)zone='suppliers';
+  draw();
+ };
 
  function tokenUsageHtml(k){
   const t=k.token_usage;
@@ -390,17 +455,18 @@
  }
 
  const titles={
-  upstream:['上游 Key','跨厂商全量看板：健康与用量；操作请到供应商管理。'],
-  suppliers:['供应商管理','厂商 Tab + Dashboard；登记时先探测再挂型号。'],
+  upstream:['上游 Key','跨厂商全量看板：健康与用量；监测 / 对账挂本区。'],
+  suppliers:['供应商管理','厂商 Tab + Dashboard；验真 / 对比 / 深测挂本区。'],
   supplier:['供应商管理','登记→探测→勾选挂载；操作台同步用量 / 再探测 / 停用。'],
-  pool:['能力池 · 上海阿里云','看服务器采样、容器健康、公司总闸与实例心跳。'],
+  pool:['能力池 · 上海阿里云','采样、总闸；服务器 / 容量 / 路由挂本区。'],
   downstream:['官网默认池','跨供应商型号目录：勾选进池、观察用量；客户 Key 跟随本池。']
  };
 
  function draw(){
-  if(!['upstream','suppliers','supplier','pool','downstream'].includes(zone)){zone='suppliers';supplierId=null;}
+  if(!['upstream','suppliers','supplier','pool','downstream'].includes(zone)){zone='suppliers';supplierId=null;tool=null;labTab=null;}
   ensureSupplierZone();
-  location.hash=zone==='supplier'&&supplierId?('supplier/'+supplierId):(zone==='suppliers'?'suppliers':zone);
+  const nextHash=hashForState();
+  if(location.hash.slice(1)!==nextHash)location.hash=nextHash;
   const titleKey=zone==='supplier'?'supplier':zone;
   const vendorName=zone==='supplier'?((data.vendors?.items||[]).find(s=>s.id===supplierId)?.name||data.upstream.keys.find(k=>k.supplier_id===supplierId)?.supplier_name):null;
   $('#banner').textContent=data.meta.note;
@@ -409,15 +475,24 @@
   $('#meta').textContent=`SHA ${(data.meta.source_sha||'local').slice(0,12)} · ${when(data.meta.generated_at)}`;
   document.querySelectorAll('#nav button').forEach(b=>{
    const z=b.dataset.zone;
-   b.classList.toggle('active',z===zone||(zone==='supplier'&&z==='suppliers'));
+   b.classList.toggle('active',z===zone||(zone==='supplier'&&z==='suppliers')||(Boolean(tool)&&z===parentSection()));
   });
-  const body=zone==='upstream'?renderUpstream()
-   :zone==='supplier'?renderSupplierDetail()
-   :zone==='suppliers'?renderSuppliersEmpty()
-   :zone==='pool'?renderPool()
-   :renderDownstream();
+  let body;
+  if(tool){
+   const chrome=parentSection()==='pool'?poolToolTabs()
+    :parentSection()==='upstream'?upstreamToolTabs()
+    :parentSection()==='suppliers'?supplierToolTabs()
+    :'';
+   body=chrome+renderLabEmbed();
+  }else{
+   body=zone==='upstream'?upstreamToolTabs()+renderUpstream()
+    :zone==='supplier'?supplierToolTabs()+renderSupplierDetail()
+    :zone==='suppliers'?supplierToolTabs()+renderSuppliersEmpty()
+    :zone==='pool'?poolToolTabs()+renderPool()
+    :renderDownstream();
+  }
   $('#content').innerHTML=body;
-  if(window.parent!==window)parent.postMessage({type:'workspace-position',section:parentSection()},location.origin);
+  if(window.parent!==window)parent.postMessage({type:'workspace-position',section:reportSection()},location.origin);
  }
 
  async function load(){
@@ -427,16 +502,26 @@
 
  document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('[data-zone]');if(!b)return;
-  zone=b.dataset.zone;supplierId=null;
+  zone=b.dataset.zone;supplierId=null;tool=null;labTab=null;
   if(zone==='suppliers')supplierId=pickDefaultSupplier();
   draw();
  });
  document.addEventListener('click',async e=>{
+  const toolBtn=e.target.closest('[data-tool]');
+  if(toolBtn){e.preventDefault();applyToolNav(toolBtn.dataset.tool);return;}
+  const hashBtn=e.target.closest('[data-hash]');
+  if(hashBtn?.dataset.hash){
+   e.preventDefault();
+   location.hash=hashBtn.dataset.hash;
+   applyHashState(parseHash());
+   if(data)draw();
+   return;
+  }
   const open=e.target.closest('[data-open-supplier]');
   if(open?.dataset.openSupplier){e.preventDefault();goSupplier(open.dataset.openSupplier);return;}
   const zoneBtn=e.target.closest('button[data-zone]');
   if(zoneBtn&&!zoneBtn.closest('#nav')){
-   zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;draw();return;
+   zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;tool=null;labTab=null;draw();return;
   }
   if(e.target.closest('[data-refresh]')){e.target.disabled=true;try{await load();toast('已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;}
   const sellTab=e.target.closest('[data-sell-pool]');
@@ -634,15 +719,16 @@
   if(urlField&&typeof c.url==='string')urlField.value=c.url;
   toast(urlField?'已从连接串拆出地址和 Key':'已取出 Key');
  });
- window.addEventListener('hashchange',()=>{({zone,supplierId}=parseHash());if(data)draw();});
+ window.addEventListener('hashchange',()=>{applyHashState(parseHash());if(data)draw();});
  window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='workspace-navigate')return;
   const section=e.data.section;
-  if(typeof section==='string'&&['upstream','suppliers','supplier','pool','downstream','overview'].includes(section)){
-   zone=section==='overview'||section==='supplier'?'suppliers':section;
-   supplierId=zone==='suppliers'?pickDefaultSupplier():null;
-   if(data)draw();
-  }
+  if(typeof section!=='string'||!section)return;
+  // Accept zone, zone/tool, zone/deep/labTab, or legacy overview.
+  location.hash=section==='overview'?'suppliers':section;
+  applyHashState(parseHash());
+  if(zone==='suppliers'&&!tool&&!supplierId)supplierId=pickDefaultSupplier();
+  if(data)draw();
  });
 
  load().catch(err=>{$('#content').innerHTML=`<div class="empty">${esc(err.message)}</div>`;toast(err.message);});

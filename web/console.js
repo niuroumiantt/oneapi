@@ -12,13 +12,34 @@
   owner: [...new Set([...commercePages, ...financePages])] // legacy hash remap
  };
  const titles = { owner:'商务工作台', commerce:'商务工作台', finance:'财务工作台', business: '员工工作台', technical: '技术后台' };
- const gatewaySections = new Set(['upstream', 'pool', 'downstream', 'overview', 'suppliers', 'supplier']);
+ // One technical shell (gateway). Old Lab section names map into the four zones + optional tool.
+ const technicalRoute = {
+  suppliers:{zone:'suppliers'}, supplier:{zone:'suppliers'}, overview:{zone:'suppliers'},
+  upstream:{zone:'upstream'}, keys:{zone:'upstream'}, credentials:{zone:'upstream'},
+  models:{zone:'suppliers'}, catalog:{zone:'suppliers'}, market:{zone:'suppliers'},
+  pool:{zone:'pool'}, downstream:{zone:'downstream'},
+  identity:{zone:'suppliers',tool:'identity'}, compare:{zone:'suppliers',tool:'compare'},
+  agentcmp:{zone:'suppliers',tool:'deep',lab:'agentcmp'},
+  features:{zone:'suppliers',tool:'deep',lab:'features'}, agents:{zone:'suppliers',tool:'deep',lab:'agents'},
+  matrix:{zone:'suppliers',tool:'deep',lab:'matrix'}, tests:{zone:'suppliers',tool:'deep',lab:'tests'},
+  transactions:{zone:'suppliers',tool:'deep',lab:'transactions'}, evalkeys:{zone:'suppliers',tool:'deep',lab:'evalkeys'},
+  stress:{zone:'suppliers',tool:'deep',lab:'stress'}, monitor:{zone:'upstream',tool:'monitor'},
+  routing:{zone:'pool',tool:'routing'}, handoff:{zone:'pool',tool:'deep',lab:'handoff'},
+  releases:{zone:'pool',tool:'deep',lab:'releases'},
+  billing:{zone:'upstream',tool:'billing'}, servers:{zone:'pool',tool:'servers'},
+  capacity:{zone:'pool',tool:'capacity'}, prices:{zone:'pool',tool:'prices'},
+  lab:{zone:'suppliers',tool:'deep'}
+ };
  const positions = { owner:'home', commerce:'home', finance:'home', business: 'home', technical: 'suppliers' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
- const technicalFrameKey = section => gatewaySections.has(section) || section === 'overview' ? 'technical-gateway' : 'technical-lab';
- const technicalSrc = (section, useGateway) => useGateway
-  ? '/api/staff/gateway/console#' + (section === 'overview' || section === 'supplier' ? 'suppliers' : section)
-  : '/api/staff/lab/view' + (supplier ? '?supplier=' + encodeURIComponent(supplier) : '') + '#' + (section === 'lab' ? 'overview' : section);
+ const resolveTechnical = section => technicalRoute[section] || {zone:'suppliers'};
+ const technicalHash = (section) => {
+  const r = resolveTechnical(section);
+  if (r.tool === 'deep' && r.lab) return r.zone + '/deep/' + r.lab;
+  if (r.tool) return r.zone + '/' + r.tool;
+  return r.zone;
+ };
+ const technicalSrc = (section) => '/api/staff/gateway/console#' + technicalHash(section);
  const handles = view => view === 'console' || view.startsWith('console/');
  const bossTabs = workspace => workspace === 'commerce' || workspace === 'finance' || workspace === 'owner';
  const remapOwner = (section) => financeOnly.has(section) ? 'finance' : 'commerce';
@@ -115,14 +136,15 @@
    tab.setAttribute('aria-selected', String(name === workspace));
    tab.href = '#console/' + name + '/' + positions[name];
   }
-  const frameKey = workspace === 'technical' ? technicalFrameKey(section) : workspace;
-  const useGateway = frameKey === 'technical-gateway';
+  // Technical console is a single gateway shell; old Lab URLs remap into zones/tools.
+  const frameKey = workspace === 'technical' ? 'technical-gateway' : workspace;
   const surface = workspace === 'finance' ? 'finance' : workspace === 'commerce' ? 'commerce' : '';
+  const navigateSection = workspace === 'technical' ? technicalHash(section) : section;
   if (!frames[frameKey]) {
    const frame = document.createElement('iframe');
-   frame.title = workspace === 'technical' ? (useGateway ? '网关技术台' : '技术运维 Lab') : titles[workspace] || '业务运营工作台';
+   frame.title = workspace === 'technical' ? '技术后台' : titles[workspace] || '业务运营工作台';
    frame.src = workspace === 'technical'
-    ? technicalSrc(section, useGateway)
+    ? technicalSrc(section)
     : '/api/staff/workspace/view' + (surface ? '?surface=' + surface : '') + '#' + section;
    frame.addEventListener('load', () => {
     frame.dataset.loaded = 'true';
@@ -134,12 +156,14 @@
   for (const [name, frame] of Object.entries(frames)) {
    const active = name === frameKey;
    frame.hidden = !active;
-   if (active) frame.contentWindow?.postMessage({ type: 'workspace-navigate', section: useGateway && (section === 'overview' || section === 'supplier') ? 'suppliers' : section }, location.origin);
+   if (active) frame.contentWindow?.postMessage({ type: 'workspace-navigate', section: navigateSection }, location.origin);
   }
+  // Drop stale Lab frame if any left from older sessions in this tab.
+  if (frames['technical-lab']) { frames['technical-lab'].remove(); delete frames['technical-lab']; }
   const loading = !frames[frameKey].dataset.loaded;
   message().textContent = '正在打开' + titles[workspace] + '…';
   message().hidden = !loading;
-  live(workspace==='commerce' ? '商务工作台' : workspace==='finance' ? '财务工作台' : workspace==='business' ? '员工工作空间' : (useGateway ? '网关技术台' : '技术运维 Lab'));
+  live(workspace==='commerce' ? '商务工作台' : workspace==='finance' ? '财务工作台' : workspace==='business' ? '员工工作空间' : '技术后台');
   document.title = 'semifly.ai · ' + titles[workspace];
   const target = hashFor(workspace, section);
   if (location.hash !== target) history.replaceState(null, '', location.pathname + location.search + target);
@@ -189,17 +213,31 @@
   const m = e.data;
   if (m?.type === 'supplier-selected' && workspace === 'technical' && typeof m.id === 'string' && /^[a-f0-9-]{36}$/.test(m.id)) supplier = m.id;
   if (m?.type === 'workspace-switch' && known[m.workspace]) {
-   const section = m.surface === 'lab' ? (m.section && m.section !== 'overview' ? m.section : 'lab')
-    : m.surface === 'gateway' ? (m.section || 'suppliers')
-    : m.section;
+   // Lab surface links become console sections; gateway keeps zone/tool names.
+   let section = m.section;
+   if (m.surface === 'lab') section = section && section !== 'overview' ? section : 'lab';
+   else if (m.surface === 'gateway') {
+    // suppliers/identity → identity for bookmarkable console URL when tool is set
+    const parts = String(section || 'suppliers').split('/');
+    section = parts[1] === 'deep' ? (parts[2] || 'lab') : (parts[1] || parts[0] || 'suppliers');
+    if (section === 'supplier') section = 'suppliers';
+   }
    location.hash = 'console/' + m.workspace + (section ? '/' + section : '');
    return;
   }
-  if (m?.type === 'workspace-position' && known[workspace]?.includes(m.section)) {
-   positions[workspace] = m.section;
+  if (m?.type === 'workspace-position') {
+   let section = m.section;
+   // Gateway may report suppliers/identity — fold to a known console section.
+   if (workspace === 'technical' && typeof section === 'string' && section.includes('/')) {
+    const parts = section.split('/');
+    section = parts[1] === 'deep' ? (parts[2] || 'lab') : (parts[1] || parts[0]);
+   }
+   if (section === 'supplier') section = 'suppliers';
+   if (!known[workspace]?.includes(section)) return;
+   positions[workspace] = section;
    const tab = host.querySelector(`[data-console-tab="${workspace}"]`);
-   if (tab) tab.href = '#console/' + workspace + '/' + m.section;
-   if (workspace === current && !host.hidden) history.replaceState(null, '', location.pathname + location.search + hashFor(workspace, m.section));
+   if (tab) tab.href = '#console/' + workspace + '/' + section;
+   if (workspace === current && !host.hidden) history.replaceState(null, '', location.pathname + location.search + hashFor(workspace, section));
   }
   if (m?.type === 'lab-progress' && workspace === 'technical') live(String(m.text).slice(0, 100));
  });

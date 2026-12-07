@@ -209,8 +209,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'工作台：供应商管理登记时先探测再挂型号；操作台同步用量/再探测/停用。上游 Key 为全量看板。不用网站账密。',
-    old_lab:'/api/staff/lab/view#overview',
+    note:'唯一技术后台：供应商登记→探测挂型号；能力池看上海采样与总闸；下游管售卖池。验真/对比/深测挂在区内。',
     credential_ready:Boolean(labBox())
    },
    upstream:{
@@ -231,16 +230,19 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      amount:String(upstream.reduce((s,k)=>s+Number(k.amount_24h||0),0))
     },
     actions:[
-     {id:'probe',label:'深度探测（旧 Lab）',href:'/api/staff/lab/view#keys'},
-     {id:'watch',label:'上游监测',href:'/api/staff/lab/view#monitor'}
+     {id:'probe',label:'深测工具',href:'#upstream/deep/keys'},
+     {id:'watch',label:'上游监测',href:'#upstream/monitor'},
+     {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
     ]
    },
    vendors:{
     focus:'厂商 Tab 直达 Dashboard。对方同步与我方探测对照；本页登记 sk- 并操作 Key。同步窗口≠完整账户账单。',
     items:vendors,
     actions:[
-     {id:'lab_suppliers',label:'旧 Lab · 供应商',href:'/api/staff/lab/view#suppliers'},
-     {id:'billing',label:'逐笔对账（旧 Lab）',href:'/api/staff/lab/view#billing'}
+     {id:'identity',label:'验真 · 身份检测',href:'#suppliers/identity'},
+     {id:'compare',label:'型号对比',href:'#suppliers/compare'},
+     {id:'deep',label:'深测工具',href:'#suppliers/deep'},
+     {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
     ]
    },
    pool:{
@@ -260,9 +262,9 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     live_scope:'process_local',
     live_note:'在途与窗口 TPM 仅本进程内存计数；多实例协调尚未落地，扩到第二台前以实例心跳与总闸为准。',
     actions:[
-     {id:'limits',label:'调整总闸',href:'/api/staff/lab/view#routing'},
-     {id:'capacity',label:'云成本与容量模型',href:'/api/staff/lab/view#capacity'},
-     {id:'servers',label:'旧台·服务器',href:'/api/staff/lab/view#servers'}
+     {id:'limits',label:'调整总闸 / 路由',href:'#pool/routing'},
+     {id:'capacity',label:'云成本与容量',href:'#pool/capacity'},
+     {id:'servers',label:'服务器明细',href:'#pool/servers'}
     ]
    },
    downstream:{
@@ -274,8 +276,8 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     gap_note:'只能从上游已挂载型号里勾选进池，不能凭空加型号。收入看本池 charged_yuan；成本仍对照供应商 Key 用量。',
     actions:[
      {id:'suppliers',label:'去供应商管理挂型号',href:'#suppliers'},
-     {id:'reconcile',label:'逐笔对账（旧 Lab）',href:'/api/staff/lab/view#billing'},
-     {id:'upstream_logs',label:'上游原始日志',href:'/api/staff/lab/view#upstream'}
+     {id:'reconcile',label:'逐笔对账',href:'#upstream/billing'},
+     {id:'upstream_logs',label:'上游原始日志',href:'#upstream/deep/upstream'}
     ]
    }
   });

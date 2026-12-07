@@ -11,7 +11,8 @@ if(window.parent===window){
 }
 document.documentElement.classList.add('framed');
 if(gateway)document.documentElement.classList.add('gateway-console');
-{const st=document.createElement('style');st.textContent='html.framed body>header{display:none!important}html.framed .shell,html.framed .layout{max-width:none;width:100%;height:100dvh;min-height:0;margin:0;grid-template-columns:220px minmax(0,1fr)}html.framed .side{min-height:0;height:100%;overflow:auto}html.framed .main{min-height:0;overflow:auto;padding:16px 24px}@media(max-width:800px){html.framed .shell,html.framed .layout{display:block;height:auto}html.framed .side{height:auto}html.framed .main{padding:12px 16px}}html.gateway-console .sp-controls{display:none!important}';document.head.append(st);}
+{const st=document.createElement('style');st.textContent='html.framed body>header{display:none!important}html.framed .shell,html.framed .layout{max-width:none;width:100%;height:100dvh;min-height:0;margin:0;grid-template-columns:220px minmax(0,1fr)}html.framed .side{min-height:0;height:100%;overflow:auto}html.framed .main{min-height:0;overflow:auto;padding:16px 24px}@media(max-width:800px){html.framed .shell,html.framed .layout{display:block;height:auto}html.framed .side{height:auto}html.framed .main{padding:12px 16px}}html.gateway-console .sp-controls{display:none!important}html.lab-embed .top,html.lab-embed .side,html.lab-embed .intro{display:none!important}html.lab-embed .layout{display:block;height:100dvh;padding:0;margin:0;max-width:none}html.lab-embed .main{padding:12px 16px;height:100dvh;overflow:auto}';document.head.append(st);}
+if(lab&&new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('lab-embed');
 // Gateway console uses native scrolling; keep screen-pages only for Lab / business shells.
 if(!gateway){
  for(const [tag,file] of [['link','/screen-pages.css'],['script','/screen-pages.js']]){
@@ -25,7 +26,8 @@ addEventListener('hashchange',position);addEventListener('workspace-position',po
 addEventListener('message',e=>{
  if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='workspace-navigate')return;
  const section=e.data.section;
- if(typeof section==='string'&&/^[a-z]+$/.test(section)&&location.hash!=='#'+section)location.hash=section;
+ // Gateway hashes may be zone or zone/tool or zone/deep/labTab.
+ if(typeof section==='string'&&/^[a-z]+(?:\/[a-z0-9_-]+)*$/i.test(section)&&location.hash!=='#'+section)location.hash=section;
 });
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');if(!a)return;
@@ -34,11 +36,12 @@ document.addEventListener('click',e=>{
   e.preventDefault();
   const toGateway=u.pathname.includes('/gateway/');
   const toLab=u.pathname.includes('/lab/');
+  // Inside the gateway shell, Lab deep-links stay as technical sections (console remaps to zone/tool).
   parent.postMessage({
    type:'workspace-switch',
    workspace:toLab||toGateway?'technical':'business',
    section:toGateway?(u.hash.slice(1)||'suppliers'):toLab?(u.hash.slice(1)||'lab'):u.hash.slice(1)||undefined,
-   surface:toGateway?'gateway':toLab?'lab':undefined
+   surface:toGateway||(gateway&&toLab)?'gateway':toLab?'lab':undefined
   },location.origin);
  }else if(u.pathname==='/'&&!a.download){a.target='_top';}
 });

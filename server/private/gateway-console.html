@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>网关技术台 · semifly</title>
+<title>技术后台 · semifly</title>
 <style>
 :root{
   --bg:#14241a;--surface:#1b3225;--surface-2:#243c2e;--ink:#e9f9e8;--muted:#b5cdb8;--dim:#8eab93;
@@ -108,6 +108,12 @@ a.btn{display:inline-block;text-decoration:none}
 .disabled-fold summary{cursor:pointer;font:12px var(--mono);color:var(--muted);list-style:none}
 .disabled-fold summary::-webkit-details-marker{display:none}
 .disabled-fold[open] summary{margin-bottom:8px;color:var(--accent)}
+.tool-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.tool-tabs .tab{border:1px solid var(--line);background:#294632;border-radius:5px;padding:7px 12px;font:12px var(--mono);cursor:pointer;color:var(--muted)}
+.tool-tabs .tab:hover{border-color:var(--accent);color:var(--accent)}
+.tool-tabs .tab.active{background:#31553a;border-color:#7eaf79;color:var(--accent);font-weight:700;box-shadow:inset 0 -2px 0 var(--accent)}
+.lab-frame-wrap{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#14241a;min-height:min(70vh,720px)}
+.lab-frame-wrap iframe{display:block;width:100%;height:min(70vh,720px);border:0;background:#14241a}
 
 @media(max-width:860px){
   .shell{grid-template-columns:1fr}
@@ -126,23 +132,22 @@ html.framed .main{overflow:auto}
 </head>
 <body>
 <header class="top">
-  <div class="brand"><b>网关技术台</b><span>observe + operate</span></div>
+  <div class="brand"><b>技术后台</b><span>observe + operate · 一壳四区</span></div>
   <nav class="top-nav">
-    <a href="/api/staff/lab/view#overview" id="labLink">旧技术台 · Lab</a>
     <a href="/api/staff/workspace/console">业务运营</a>
   </nav>
 </header>
 <div class="shell">
   <aside class="side">
     <h2>工作区</h2>
-    <p>左侧进区，右侧观察与操作。深度探测、压测仍走旧 Lab。</p>
+    <p>唯一技术后台：上游产能 · 能力池 · 下游售卖。验真与深测挂在对应区内。</p>
     <nav class="nav" id="nav">
-      <button type="button" data-zone="suppliers" class="active">供应商管理<small>厂商 Tab · 登记 · 操作</small></button>
-      <button type="button" data-zone="upstream">上游 Key<small>全量看板 · 健康</small></button>
-      <button type="button" data-zone="pool">能力池 · 上海<small>采样 · 总闸 · 实例</small></button>
-      <button type="button" data-zone="downstream">下游售卖 Pool<small>员工 / 默认 / 促销码</small></button>
+      <button type="button" data-zone="suppliers" class="active">供应商管理<small>登记 · 验真 · 对比</small></button>
+      <button type="button" data-zone="upstream">上游 Key<small>全量看板 · 对账</small></button>
+      <button type="button" data-zone="pool">能力池 · 上海<small>采样 · 总闸 · 容量</small></button>
+      <button type="button" data-zone="downstream">下游售卖 Pool<small>默认池 · 促销</small></button>
     </nav>
-    <div class="foot">仅平台管理员 · 确认暂存本进程<br>测试与探测会消耗上游额度</div>
+    <div class="foot">仅平台管理员<br>测试与探测会消耗上游额度</div>
   </aside>
   <main class="main">
     <div class="banner" id="banner">加载中…</div>

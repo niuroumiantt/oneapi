@@ -29,6 +29,6 @@ flowchart TD
 
 邮件、用量同步、账单同步、退款恢复、供应监测和月结现由 API 进程调度。退款由数据库持久保存状态及下次处理时间，原商户退款号贯穿通知、查单和重试。发布与重启后可继续恢复。渠道明确拒绝才撤销冻结，结果未知继续等待。账单对账另外记录差异。
 
-技术后台主入口为「上游 / 能力池 / 下游」网关技术台（`/api/staff/gateway/console`，设计见 [gateway-console.md](design/gateway-console.md)）；旧 Lab 保留作深度探测与验收。
+技术后台唯一主壳为「供应商 / 上游 / 能力池 / 下游」网关台（`/api/staff/gateway/console`，设计见 [gateway-console.md](design/gateway-console.md)）；验真与深测以嵌入方式挂在对应区内。
 
 部署、验证与日常维护从 [Day 1 指南](day1/guide.md) 开始。
