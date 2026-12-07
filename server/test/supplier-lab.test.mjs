@@ -159,3 +159,13 @@ test('operator first run rejects a duplicate before any upstream request', async
  const pool={connect:async()=>db,query:async()=>({rows:[{id:endpointId,kind:'supplier',base_url:'https://api.deepseek.com',model_id:'deepseek-chat'}]})};
  try{await assert.rejects(startSupplierRun(pool,{}, {supplier_endpoint_id:endpointId,case_ids:['arithmetic']},'test',{kind:'system',id:'test'},{firstRunOnly:true}),e=>e.status===409);assert.equal(network,0)}finally{global.fetch=original}
 });
+
+test('supplierLabRoutes registers attach-models',()=>{
+ const paths=[];
+ const app={get(path){paths.push(['GET',path]);},post(path){paths.push(['POST',path]);}};
+ process.env.SUPPLIER_LAB_SECRET='local-test-secret-that-is-over-32-characters';
+ try{
+  supplierLabRoutes(app,{query:async()=>({rows:[]})},()=>{});
+ }finally{/* leave secret for other tests if needed */}
+ assert.ok(paths.some(([m,p])=>m==='POST'&&p==='/api/staff/lab/credentials/:id/attach-models'));
+});

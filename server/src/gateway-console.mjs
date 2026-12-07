@@ -186,7 +186,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'工作台：供应商管理为操作入口（登记/同步/停用）；上游 Key 为全量看板。不用网站账密。确认仍为本进程内存。',
+    note:'工作台：供应商管理登记时先探测再挂型号；操作台同步用量/再探测/停用。上游 Key 为全量看板。不用网站账密。',
     old_lab:'/api/staff/lab/view#overview',
     credential_ready:Boolean(labBox())
    },

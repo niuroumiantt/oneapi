@@ -272,6 +272,42 @@ export function supplierLabRoutes(app, pool, requireStaff) {
       await audit(db,req.actor,'supplier_lab.models_discovered',null,credentialId,{discovery_id:result.id,model_count:modelIds.length,error_code:errorCode});return result;});
     res.status(201).json(row);
   });
+  // Bulk-attach discovered model ids as lab endpoints (rates null until priced).
+  app.post('/api/staff/lab/credentials/:id/attach-models',requireStaff,async(req,res)=>{
+    access(req,true);const credentialId=id(req.params.id),b=req.body||{};
+    if(!Array.isArray(b.model_ids)||!b.model_ids.length||b.model_ids.length>200)throw new HttpError(400,'请选择要挂载的型号（1–200）');
+    const wanted=[...new Set(b.model_ids.map(x=>String(x||'').trim()).filter(x=>x.length>0&&x.length<=120))];
+    if(!wanted.length)throw new HttpError(400,'型号列表无效');
+    const result=await transaction(pool,async db=>{
+      const source=(await db.query(`SELECT c.id,c.supplier_id,c.base_url,c.credential_fingerprint,s.kind,s.canonical_supplier_id FROM supplier_lab_credentials c
+        JOIN supplier_lab_suppliers s ON s.id=c.supplier_id WHERE c.id=$1 AND c.disabled_at IS NULL AND s.disabled_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM suppliers p WHERE p.id=s.canonical_supplier_id AND p.status='blocked') FOR SHARE OF c,s`,[credentialId])).rows[0];
+      if(!source)throw new HttpError(404,'Key 不存在或已停用');
+      const latest=(await db.query(`SELECT model_ids FROM supplier_lab_discoveries WHERE credential_id=$1 ORDER BY created_at DESC LIMIT 1`,[credentialId])).rows[0];
+      const discovered=new Set(Array.isArray(latest?.model_ids)?latest.model_ids:[]);
+      if(discovered.size&&wanted.some(m=>!discovered.has(m)))throw new HttpError(400,'所选型号不在最近一次探测结果中，请先重新探测');
+      const existing=new Set((await db.query('SELECT model_id FROM supplier_lab_endpoints WHERE credential_id=$1 AND disabled_at IS NULL',[credentialId])).rows.map(r=>r.model_id));
+      const attached=[],skipped=[];
+      for(const model of wanted){
+        if(existing.has(model)){skipped.push(model);continue;}
+        await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[source.canonical_supplier_id+':'+model]);
+        const label=model.slice(0,100);
+        const row=(await db.query(`INSERT INTO supplier_lab_endpoints(label,kind,base_url,model_id,credential_ciphertext,credential_fingerprint,
+          input_yuan_per_m,cached_input_yuan_per_m,output_yuan_per_m,created_by,supplier_id,credential_id)
+          VALUES($1,$2,$3,$4,NULL,$5,NULL,NULL,NULL,$6,$7,$8)
+          RETURNING id,model_id`,[label,source.kind,source.base_url,model,source.credential_fingerprint,req.staff.subject,source.supplier_id,credentialId])).rows[0];
+        let offer=(await db.query("SELECT id FROM supplier_offers WHERE supplier_id=$1 AND upstream_model_id=$2 AND status<>'blocked' ORDER BY created_at LIMIT 1",[source.canonical_supplier_id,model])).rows[0];
+        if(!offer){offer=(await db.query(`INSERT INTO supplier_offers(supplier_id,model_name,upstream_model_id,protocol,region,created_by)
+          SELECT id,$2,$3,'openai_compatible',region,$4 FROM suppliers WHERE id=$1 RETURNING id`,[source.canonical_supplier_id,label,model,req.staff.subject])).rows[0];
+          await db.query("INSERT INTO supplier_offer_checks(offer_id,check_key) SELECT $1,unnest(ARRAY['source','sales_rights','model_version','protocol','data_region','usage_billing','capacity'])",[offer.id]);}
+        await db.query('UPDATE supplier_lab_endpoints SET offer_id=$2 WHERE id=$1',[row.id,offer.id]);
+        attached.push(model);existing.add(model);
+      }
+      await audit(db,req.actor,'supplier_lab.models_attached',null,credentialId,{attached:attached.length,skipped:skipped.length});
+      return {credential_id:credentialId,attached,skipped_existing:skipped,attached_count:attached.length,skipped_count:skipped.length};
+    });
+    res.status(201).json(result);
+  });
   app.post('/api/staff/lab/runs', requireStaff, async (req, res) => {
     access(req,true); const {completion,...result}=await startSupplierRun(pool,box,req.body||{},req.staff.subject,req.actor);
     void completion; res.status(202).json(result);
