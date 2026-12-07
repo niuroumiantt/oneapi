@@ -82,6 +82,15 @@ a.btn{display:inline-block;text-decoration:none}
 .toast{position:fixed;right:14px;bottom:14px;max-width:320px;padding:10px 12px;border-radius:5px;background:#0d1a12;border:1px solid var(--line);color:var(--ink);font:13px var(--mono);display:none;z-index:20}
 .row-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .hidden{display:none!important}
+.formgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.formgrid label{display:flex;flex-direction:column;gap:4px;font:12px var(--mono);color:var(--muted)}
+.formgrid label.wide,.formgrid .wide{grid-column:1/-1}
+.formgrid input,.formgrid select{border:1px solid var(--line);background:#14241a;color:var(--ink);border-radius:5px;padding:8px 10px;font:13px var(--sans)}
+.formgrid input:focus,.formgrid select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.form-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.models-mini{margin:4px 0 0;padding:0;list-style:none;font:11px/1.45 var(--mono);color:var(--dim)}
+.models-mini li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed #3a5a42;padding:2px 0}
+.models-mini li:last-child{border-bottom:0}
 
 @media(max-width:860px){
   .shell{grid-template-columns:1fr}

@@ -13,8 +13,12 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/observe \+ operate/);
  assert.match(html,/能力池 · 上海/);
  assert.match(html,/--lab-bg|--accent:#bbff7a|#14241a/);
+ assert.match(html,/formgrid/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
  assert.match(js,/data-confirm/);
+ assert.match(js,/upstreamKeyForm/);
+ assert.match(js,/data-upstream-refresh/);
+ assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
  assert.match(js,/live_note/);
@@ -22,6 +26,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/\/api\/staff\/gateway\/console/);
  assert.match(doc,/主入口|#console\/technical/);
  assert.match(doc,/GONE_AFTER|心跳/);
+ assert.match(doc,/登记|\/api\/usage\/token|upstream\/refresh/);
 });
 
 test('gatewayConsoleRoutes registers overview and console paths',()=>{
@@ -32,7 +37,8 @@ test('gatewayConsoleRoutes registers overview and console paths',()=>{
   '/api/staff/gateway/console',
   '/api/staff/gateway/console.js',
   '/api/staff/gateway/credentials/:id/confirm',
-  '/api/staff/gateway/overview'
+  '/api/staff/gateway/overview',
+  '/api/staff/gateway/upstream/refresh'
  ].sort());
 });
 
@@ -94,4 +100,51 @@ test('overview maps instance liveness with heartbeat timeout, not only stopped_a
  assert.match(body.pool.live_note,/多实例/);
  assert.ok(sqlLog.some(s=>s.includes(`interval '${GONE_AFTER}'`)),'instance query must use GONE_AFTER');
  assert.ok(sqlLog.some(s=>s.includes('latency_p95_7d')),'upstream query must compute per-key p95');
+ assert.ok(sqlLog.some(s=>s.includes('last_token_usage')),'upstream query must select token usage snapshot');
+ assert.ok(sqlLog.some(s=>s.includes('supplier_usage_records')&&s.includes('24 hours')),'overview aggregates 24h upstream usage');
+ assert.equal(body.upstream.aggregate_24h.calls,0);
+ assert.ok(Array.isArray(body.upstream.suppliers));
+ assert.match(body.meta.note,/不.*账密|sk-/);
+});
+
+test('overview maps per-key 24h usage, models and token snapshot',async()=>{
+ const keyId='11111111-1111-1111-1111-111111111111';
+ const pool={async query(sql){
+  if(sql.includes('supplier_lab_credentials')&&sql.includes('last_token_usage'))return {rows:[{
+   id:keyId,label:'ker-prod',base_url:'https://kerapi.cn',credential_fingerprint:'abcdef123456',
+   created_at:new Date().toISOString(),disabled_at:null,purpose:'default',priority:1,
+   last_token_usage:{unlimited_quota:true,total_used:100,source:'kerapi_usage_token'},last_token_usage_at:new Date().toISOString(),
+   supplier_name:'KerAPI',supplier_kind:'supplier',supplier_id:'22222222-2222-2222-2222-222222222222',
+   model_count:2,last_test_at:null,latency_avg_7d:null,latency_p95_7d:null,probes_7d:0,probes_ok_7d:0,probe_cost_7d:'0'
+  }]};
+  if(sql.includes('FROM supplier_usage_records')&&sql.includes('GROUP BY credential_id,model_id'))return {rows:[
+   {credential_id:keyId,model_id:'GLM-5.4',calls:3,amount:'0.01'}
+  ]};
+  if(sql.includes('FROM supplier_usage_records'))return {rows:[
+   {credential_id:keyId,calls_24h:3,tokens_24h:900,amount_24h:'0.01'}
+  ]};
+  if(sql.includes('FROM suppliers p'))return {rows:[{id:'22222222-2222-2222-2222-222222222222',name:'KerAPI',kind:'supplier',key_count:1}]};
+  if(sql.includes('FROM supplier_usage_syncs'))return {rows:[{credential_id:keyId,created_at:new Date().toISOString(),record_count:3}]};
+  if(sql.includes('FROM gateway_limits'))return {rows:[{max_concurrent:50,tpm:'15000000',org_max_concurrent:10,org_tpm:'2000000',updated_at:null}]};
+  if(sql.includes('FROM gateway_instances'))return {rows:[]};
+  if(sql.includes('FROM employee_api_keys k')||sql.includes('FROM customer_api_keys k'))return {rows:[]};
+  if(sql.includes('FROM employee_api_keys')||sql.includes('FROM customer_api_keys'))return {rows:[{active:0,total:0}]};
+  if(sql.includes('FROM employee_calls')||sql.includes('FROM customer_calls'))return {rows:[{tokens:0,calls:0,pending:0,charged:'0'}]};
+  if(sql.includes('FROM supplier_lab_transactions'))return {rows:[{avg:null,p95:null,n:0}]};
+  if(sql.includes('gateway_rejection_counts'))return {rows:[{n:0}]};
+  return {rows:[]};
+ }};
+ const handlers={};
+ const app={get(path,...fns){handlers['GET '+path]=fns.at(-1);},post(path,...fns){handlers['POST '+path]=fns.at(-1);}};
+ gatewayConsoleRoutes(app,pool,(req,_res,next)=>next(),{source:'deadbeef'},createGate());
+ let body=null;
+ await handlers['GET /api/staff/gateway/overview']({staff:{role:'platform_admin',status:'active'}},{json(v){body=v;},set(){return this;},type(){return this;},sendFile(){}});
+ const k=body.upstream.keys[0];
+ assert.equal(k.calls_24h,3);
+ assert.equal(k.amount_24h,'0.01');
+ assert.equal(k.token_usage.unlimited_quota,true);
+ assert.equal(k.models_24h[0].model_id,'GLM-5.4');
+ assert.equal(k.kerapi,true);
+ assert.equal(body.upstream.aggregate_24h.calls,3);
+ assert.equal(body.upstream.suppliers[0].name,'KerAPI');
 });

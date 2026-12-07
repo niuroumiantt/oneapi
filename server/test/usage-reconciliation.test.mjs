@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeKerapi,reconcile,redactEvidence,difference,recomputeKerapi} from '../src/usage-reconciliation.mjs';
+import {normalizeKerapi,normalizeKerapiTokenUsage,reconcile,redactEvidence,difference,recomputeKerapi} from '../src/usage-reconciliation.mjs';
 import {readAliyun,rpcBody} from '../src/aliyun-readonly.mjs';
 const expr='(tier("base", p * 0.142857142857 + c * 0.571428571429 + cr * 0.002857142857)) * (weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") < 6 && hour("Asia/Shanghai") >= 9 && hour("Asia/Shanghai") < 12 ? 2 : 1) * (weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") < 6 && hour("Asia/Shanghai") >= 14 && hour("Asia/Shanghai") < 18 ? 2 : 1)';
 const bill=(i=44,o=20,amount='0.000126')=>normalizeKerapi({request_id:'r1',model_name:'deepseek-v4.1-flash',created_at:1794284857,type:2,prompt_tokens:i,completion_tokens:o,quota:9,other:JSON.stringify({cache_tokens:0,billing_amount:amount,billing_currency:{code:'CNY',exchange_rate:7,quota_per_unit:500000},pricing_ratio:1,billing_mode:'tiered_expr',expr_b64:Buffer.from(expr).toString('base64'),duration_ms:1043})});
@@ -26,6 +26,14 @@ test('peak rules use Beijing time and boundary-crossing calls remain unverified'
 test('raw metadata keeps original field names but credentials are redacted',()=>{
  const d=redactEvidence({token_name:'team',token_id:12,authorization:'Bearer secret',other:'contains sk-live'},'sk-live');assert.equal(d.token_id,12);assert.equal(d.authorization,'[REDACTED]');assert.ok(!d.other.includes('sk-live'));
  assert.equal(bill().raw_other.cache_tokens,0);assert.equal(JSON.parse(bill().raw_log.other).cache_tokens,0);
+});
+test('normalizeKerapiTokenUsage accepts NewAPI envelopes and unlimited quota',()=>{
+ const u=normalizeKerapiTokenUsage({code:true,message:'ok',data:{object:'token_usage',name:'prod',total_granted:1000,total_used:200,total_available:800,unlimited_quota:false,expires_at:0}});
+ assert.equal(u.total_used,200);assert.equal(u.total_available,800);assert.equal(u.unlimited_quota,false);assert.equal(u.source,'kerapi_usage_token');
+ const open=normalizeKerapiTokenUsage({success:true,data:{unlimited_quota:true,total_used:9,total_available:-1,total_granted:1}});
+ assert.equal(open.unlimited_quota,true);assert.equal(open.total_available,null);
+ assert.equal(normalizeKerapiTokenUsage({success:false}),null);
+ assert.equal(normalizeKerapiTokenUsage(null),null);
 });
 test('Aliyun reader uses only fixed read operations and keeps denied billing unknown',async()=>{
  const calls=[];const d=await readAliyun({region:'cn-shanghai',product:'ecs'},async(a,s,op,p)=>{calls.push(op);if(s==='bss'){const e=Error();e.code='Forbidden';throw e}return {TotalCount:1,Instances:{Instance:[{InstanceId:'i-test',Status:'Running',InternetMaxBandwidthOut:5}]}}});

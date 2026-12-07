@@ -57,6 +57,25 @@ export function reconcile(local,candidates){
  latency_difference_ms:b.latency_ms==null?null:local.latency_ms-b.latency_ms,rule,contract_verified:false};
 }
 async function jsonLimited(response){if(!response.ok){await response.body?.cancel();throw new HttpError(502,'上游只读接口返回 HTTP '+response.status)}const reader=response.body.getReader();let size=0,chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2097152)throw new HttpError(502,'上游日志超过单次读取上限');chunks.push(value)}return JSON.parse(Buffer.concat(chunks).toString())}finally{await reader.cancel().catch(()=>{})}}
+/** Soft-parse NewAPI-style GET /api/usage/token; null when envelope unusable. */
+export function normalizeKerapiTokenUsage(payload){
+ const ok=payload&&(payload.code===true||payload.code===0||payload.success===true);
+ const d=ok&&payload.data&&typeof payload.data==='object'?payload.data:null;
+ if(!d)return null;
+ const unlimited=Boolean(d.unlimited_quota);
+ const used=integer(d.total_used),granted=integer(d.total_granted);
+ let available=integer(d.total_available);
+ if(unlimited)available=null;else if(available!=null&&available<0)available=0;
+ return {object:'token_usage',name:clean(d.name,100),unlimited_quota:unlimited,
+  total_granted:granted,total_used:used,total_available:available,
+  expires_at:integer(d.expires_at)||null,fetched_at:new Date().toISOString(),source:'kerapi_usage_token'};
+}
+async function fetchKerapiTokenUsage(key){
+ try{
+  const payload=await jsonLimited(await fetch('https://kerapi.cn/api/usage/token',{headers:{Authorization:`Bearer ${key}`},redirect:'error',signal:AbortSignal.timeout(10000)}));
+  return normalizeKerapiTokenUsage(payload);
+ }catch{return {object:'token_usage',unavailable:true,fetched_at:new Date().toISOString(),source:'kerapi_usage_token',note:'上游未返回额度或接口不可用'};}
+}
 export async function syncKerapi(pool,box,credentialId,actor){
  if(!box)throw new HttpError(503,'凭据服务未配置');
  const credential=(await pool.query(`SELECT c.* FROM supplier_lab_credentials c JOIN supplier_lab_suppliers s ON s.id=c.supplier_id JOIN suppliers p ON p.id=s.canonical_supplier_id WHERE c.id=$1 AND c.disabled_at IS NULL AND s.disabled_at IS NULL AND p.status<>'blocked'`,[credentialId])).rows[0];
@@ -67,14 +86,19 @@ export async function syncKerapi(pool,box,credentialId,actor){
   locked=(await db.query('SELECT pg_try_advisory_lock(148921,10) AS ok')).rows[0].ok;if(!locked)throw new HttpError(409,'已有上游同步正在进行');
   const recent=(await db.query("SELECT id FROM supplier_usage_syncs WHERE credential_id=$1 AND created_at>now()-interval '30 seconds' ORDER BY created_at DESC LIMIT 1",[credentialId])).rows[0];if(recent)return {cached:true,sync_id:recent.id};
   const key=box.open(credential.credential_ciphertext).key;
-  const payload=await jsonLimited(await fetch('https://kerapi.cn/api/log/token',{headers:{Authorization:`Bearer ${key}`},redirect:'error',signal:AbortSignal.timeout(15000)}));
+  const [logRes,tokenUsage]=await Promise.all([
+   fetch('https://kerapi.cn/api/log/token',{headers:{Authorization:`Bearer ${key}`},redirect:'error',signal:AbortSignal.timeout(15000)}),
+   fetchKerapiTokenUsage(key)
+  ]);
+  const payload=await jsonLimited(logRes);
   if(payload.success!==true||!Array.isArray(payload.data)||payload.data.length>2000)throw new HttpError(502,'上游用量返回格式异常');
   const rows=payload.data.map(r=>normalizeKerapi(redactEvidence(r,key)));
   if(new Set(rows.map(x=>x.request_id)).size!==rows.length)throw new HttpError(502,'上游返回重复请求号，无法自动核对');
   return await transaction(pool,async q=>{
    const sync=(await q.query(`INSERT INTO supplier_usage_syncs(credential_id,record_count,response_sha256,created_by) VALUES($1,$2,$3,$4) RETURNING id,created_at`,[credentialId,rows.length,hash(JSON.stringify(payload)),actor.id])).rows[0];
    for(const row of rows){await q.query(`INSERT INTO supplier_usage_versions(credential_id,request_id,source_sha256,evidence,sync_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[credentialId,row.request_id,row.source_sha256,row,sync.id]);await q.query(`INSERT INTO supplier_usage_records(credential_id,request_id,model_id,occurred_at,evidence,sync_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(credential_id,request_id) DO UPDATE SET model_id=EXCLUDED.model_id,occurred_at=EXCLUDED.occurred_at,evidence=EXCLUDED.evidence,sync_id=EXCLUDED.sync_id,updated_at=now()`,[credentialId,row.request_id,row.model_id,row.created_at,row,sync.id]);}
-   await audit(q,actor,'supplier_usage.synced',null,credentialId,{sync_id:sync.id,records:rows.length,scope:'key_recent_records'});return {...sync,record_count:rows.length,scope:'key_recent_records'};
+   if(tokenUsage)await q.query('UPDATE supplier_lab_credentials SET last_token_usage=$2,last_token_usage_at=now() WHERE id=$1',[credentialId,tokenUsage]);
+   await audit(q,actor,'supplier_usage.synced',null,credentialId,{sync_id:sync.id,records:rows.length,scope:'key_recent_records',token_usage:!tokenUsage?.unavailable});return {...sync,record_count:rows.length,scope:'key_recent_records',token_usage:tokenUsage};
   });
  }finally{if(locked)await db.query('SELECT pg_advisory_unlock(148921,10)');db.release()}
 }

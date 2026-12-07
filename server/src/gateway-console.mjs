@@ -2,14 +2,16 @@
 // Confirmations stay in-process until the layout is approved.
 import { readFile } from 'node:fs/promises';
 import { requireTechnical } from './workspaces.mjs';
-import { HttpError, id } from './core.mjs';
+import { HttpError, id, vault } from './core.mjs';
 import { GATEWAY_DEFAULTS, SEAT_CONCURRENT, SEAT_TPM } from './gateway-limits.mjs';
 import { GONE_AFTER } from './gateway-instance.mjs';
 import { projectMetrics } from './server-observation.mjs';
+import { syncKerapi } from './usage-reconciliation.mjs';
 
 /** credentialId → { tech_ok, business_ok, updated_at } — not durable. */
 const confirmations=new Map();
 const privateFile=(name)=>new URL('../private/'+name,import.meta.url).pathname;
+const labBox=()=>{const s=process.env.SUPPLIER_LAB_SECRET;return s?.length>=32?vault(s):null;};
 
 async function shanghaiObservation(cfg){
  const path=cfg.metricsFile||process.env.ONEAPI_METRICS_FILE||'/run/oneapi-observability/snapshot.json';
@@ -36,8 +38,9 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
 
  app.get('/api/staff/gateway/overview',requireStaff,async(req,res)=>{
   access(req);
-  const [creds,limits,instances,employeeKeys,customerKeys,empUsage,custUsage,empCost,custCost,topEmp,topCust,latency,rej,shanghai]=await Promise.all([
+  const [creds,limits,instances,employeeKeys,customerKeys,empUsage,custUsage,empCost,custCost,topEmp,topCust,latency,rej,shanghai,usage24h,models24h,suppliers,lastSync]=await Promise.all([
    pool.query(`SELECT c.id,c.label,c.base_url,c.credential_fingerprint,c.created_at,c.disabled_at,c.purpose,c.priority,
+     c.last_token_usage,c.last_token_usage_at,
      s.name AS supplier_name,s.kind AS supplier_kind,s.canonical_supplier_id AS supplier_id,
      count(DISTINCT e.id) FILTER(WHERE e.disabled_at IS NULL)::int AS model_count,
      max(t.created_at) AS last_test_at,
@@ -89,14 +92,47 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    pool.query(`SELECT round(avg(latency_ms),0) AS avg,round((percentile_cont(0.95) WITHIN GROUP(ORDER BY latency_ms))::numeric,0) AS p95,
      count(*)::int AS n FROM supplier_lab_transactions WHERE created_at>now()-interval '7 days'`),
    pool.query(`SELECT coalesce(sum(count),0)::int AS n FROM gateway_rejection_counts WHERE day=CURRENT_DATE`).catch(()=>({rows:[{n:0}]})),
-   shanghaiObservation(cfg)
+   shanghaiObservation(cfg),
+   pool.query(`SELECT credential_id,
+     count(*)::int AS calls_24h,
+     coalesce(sum(coalesce((evidence->>'input_tokens')::bigint,0)+coalesce((evidence->>'output_tokens')::bigint,0)),0)::bigint AS tokens_24h,
+     coalesce(sum(finance_amount_yuan),0)::text AS amount_24h
+     FROM supplier_usage_records WHERE occurred_at>now()-interval '24 hours'
+     GROUP BY credential_id`).catch(()=>({rows:[]})),
+   pool.query(`SELECT credential_id,model_id,count(*)::int AS calls,
+     coalesce(sum(finance_amount_yuan),0)::text AS amount
+     FROM supplier_usage_records WHERE occurred_at>now()-interval '24 hours'
+     GROUP BY credential_id,model_id
+     ORDER BY sum(finance_amount_yuan) DESC NULLS LAST,count(*) DESC LIMIT 200`).catch(()=>({rows:[]})),
+   pool.query(`SELECT p.id,p.display_name AS name,
+     CASE WHEN p.source_type='official' THEN 'reference' ELSE 'supplier' END AS kind,
+     count(DISTINCT c.id) FILTER(WHERE c.disabled_at IS NULL)::int AS key_count
+     FROM suppliers p
+     LEFT JOIN supplier_lab_suppliers s ON s.canonical_supplier_id=p.id
+     LEFT JOIN supplier_lab_credentials c ON c.supplier_id=s.id
+     WHERE p.status<>'blocked'
+     GROUP BY p.id ORDER BY p.display_name LIMIT 200`),
+   pool.query(`SELECT DISTINCT ON (credential_id) credential_id,created_at,record_count
+     FROM supplier_usage_syncs ORDER BY credential_id,created_at DESC`).catch(()=>({rows:[]}))
   ]);
 
   const live=typeof gate?.snapshot==='function'?gate.snapshot():{active:0,tpm:0,organizations:[]};
   const g=limits.rows[0]||GATEWAY_DEFAULTS;
+  const usageBy=new Map(usage24h.rows.map(r=>[r.credential_id,r]));
+  const modelsBy=new Map();
+  for(const r of models24h.rows){
+   const list=modelsBy.get(r.credential_id)||[];
+   list.push({model_id:r.model_id,calls:r.calls,amount:r.amount});
+   modelsBy.set(r.credential_id,list);
+  }
+  const syncBy=new Map(lastSync.rows.map(r=>[r.credential_id,r]));
   const upstream=creds.rows.map(c=>{
    const conf=confirmations.get(c.id)||{tech_ok:false,business_ok:false,updated_at:null};
    const probes=c.probes_7d||0;
+   const u=usageBy.get(c.id);
+   const sync=syncBy.get(c.id);
+   const models=modelsBy.get(c.id)||[];
+   const amountSum=models.reduce((s,m)=>s+Number(m.amount||0),0);
    return {
     id:c.id,label:c.label,base_url:c.base_url,fingerprint:c.credential_fingerprint,
     created_at:c.created_at,disabled_at:c.disabled_at,purpose:c.purpose,priority:c.priority,
@@ -107,6 +143,11 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     probes_7d:probes,probes_ok_7d:c.probes_ok_7d||0,
     success_rate_7d:probes?Number(((c.probes_ok_7d||0)/probes).toFixed(3)):null,
     probe_cost_7d:c.probe_cost_7d,
+    calls_24h:u?.calls_24h||0,tokens_24h:String(u?.tokens_24h??0),amount_24h:u?.amount_24h||'0',
+    models_24h:models.map(m=>({...m,share:amountSum>0?Number((Number(m.amount)/amountSum).toFixed(3)):null})),
+    token_usage:c.last_token_usage||null,token_usage_at:c.last_token_usage_at||null,
+    last_sync_at:sync?.created_at||null,last_sync_records:sync?.record_count??null,
+    kerapi: (()=>{try{return new URL(c.base_url).origin==='https://kerapi.cn';}catch{return false;}})(),
     tech_ok:Boolean(conf.tech_ok),business_ok:Boolean(conf.business_ok),
     confirm_updated_at:conf.updated_at,confirm_durable:false
    };
@@ -116,12 +157,15 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    meta:{
     source_sha:cfg.source||null,
     generated_at:new Date().toISOString(),
-    note:'工作台：观察 + 操作。确认仍为本进程内存；深度探测 / 压测 / 验收走旧 Lab。',
-    old_lab:'/api/staff/lab/view#overview'
+    note:'工作台：观察 + 操作。可在此登记上游 Key；用量来自已入库 sk- 同步，不用网站账密。确认仍为本进程内存；深度探测 / 压测 / 验收走旧 Lab。',
+    old_lab:'/api/staff/lab/view#overview',
+    credential_ready:Boolean(labBox())
    },
    upstream:{
-    focus:'目前主用上游通常一把 KerAPI；观察延迟/成功率/探测费用，并做确认与同步操作。各厂商专页后续单独做。',
+    focus:'登记 KerAPI sk-、观察延迟/成功率/探测费用与 24h 用量，并做确认与同步。账户总余额需他们站内 Access Token，本台按 Key 展示。',
     keys:upstream,
+    suppliers:suppliers.rows,
+    default_base_url:'https://kerapi.cn',
     active:upstream.filter(k=>!k.disabled_at).length,
     awaiting_tech:upstream.filter(k=>!k.disabled_at&&!k.tech_ok).length,
     awaiting_business:upstream.filter(k=>!k.disabled_at&&!k.business_ok).length,
@@ -130,9 +174,12 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      latency_p95:latency.rows[0]?.p95===null?null:Number(latency.rows[0].p95),
      probes:latency.rows[0]?.n||0
     },
+    aggregate_24h:{
+     calls:upstream.reduce((s,k)=>s+(k.calls_24h||0),0),
+     amount:String(upstream.reduce((s,k)=>s+Number(k.amount_24h||0),0))
+    },
     actions:[
-     {id:'probe',label:'探测连通（旧 Lab）',href:'/api/staff/lab/view#keys'},
-     {id:'sync',label:'同步 KerAPI 用量',href:'/api/staff/lab/view#billing'},
+     {id:'probe',label:'深度探测（旧 Lab）',href:'/api/staff/lab/view#keys'},
      {id:'watch',label:'上游监测',href:'/api/staff/lab/view#monitor'}
     ]
    },
@@ -201,5 +248,28 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
   };
   confirmations.set(keyId,next);
   res.json({...next,id:keyId,confirm_durable:false,note:'待持久化：仅本进程有效'});
+ });
+
+ /** Sync all active KerAPI keys (usage log + token quota), then client reloads overview. */
+ app.post('/api/staff/gateway/upstream/refresh',requireStaff,async(req,res)=>{
+  access(req);
+  const box=labBox();
+  if(!box)throw new HttpError(503,'凭据服务未配置');
+  const keys=(await pool.query(`SELECT c.id FROM supplier_lab_credentials c
+    JOIN supplier_lab_suppliers s ON s.id=c.supplier_id
+    JOIN suppliers p ON p.id=s.canonical_supplier_id
+    WHERE c.disabled_at IS NULL AND s.disabled_at IS NULL AND p.status<>'blocked'
+      AND c.base_url IN ('https://kerapi.cn','https://kerapi.cn/v1')
+    ORDER BY c.priority NULLS LAST,c.created_at DESC LIMIT 20`)).rows;
+  const results=[];
+  for(const k of keys){
+   try{
+    const r=await syncKerapi(pool,box,k.id,req.actor);
+    results.push({id:k.id,ok:true,cached:Boolean(r.cached),records:r.record_count??null,token_usage:!r.token_usage?.unavailable});
+   }catch(err){
+    results.push({id:k.id,ok:false,error:err.message||String(err)});
+   }
+  }
+  res.json({ok:true,synced:results.filter(r=>r.ok).length,failed:results.filter(r=>!r.ok).length,results,scope:'kerapi_keys_only'});
  });
 }
