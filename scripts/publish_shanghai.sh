@@ -62,9 +62,11 @@ done
 "$ssh_client" "${ssh_opts[@]}" "$host" "
   set -eu
   umask 077
-  cat '$stage'/part.* > '$stage/bundle.tgz'
+  # Only assembled chunk names (part.aa …); never include stalled *.tmp leftovers.
+  rm -f '$stage'/part.*.tmp
+  cat '$stage'/part.a[a-z] > '$stage/bundle.tgz'
   printf '%s  %s\n' '$bundle_sha' '$stage/bundle.tgz' | sha256sum -c
-  rm -f '$stage'/part.*
+  rm -f '$stage'/part.a[a-z]
   tar -xzf '$stage/bundle.tgz' -C '$stage'
   flock /run/oneapi-shanghai-release.lock bash '$stage/activate_release.sh' '$source_sha' '$expected_web' '$expected_api' '$reuse_node'
 "
