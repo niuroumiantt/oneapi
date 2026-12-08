@@ -25,10 +25,10 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
  assert.match(js,/renderSupplierDetail|vendorTabsHtml|ensureSupplierZone|pickDefaultSupplier/);
- assert.match(js,/本厂 Key|健康看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通探针/);
- assert.match(js,/同步目录|测延迟|data-probe|data-disable-stale|healthMatrixHtml|stale_models|last_check_models|data-count|非官网抓取/);
- assert.match(js,/groupKeysBySupplier|keysByVendorHtml|按厂商分组|轻探针|vendor-block/);
- assert.match(html,/key-cards\[data-count|--key-cols|vendor-block|vendor-block\.bare|muted-stats|panel\.bare/);
+ assert.match(js,/本厂 Key|健康看板|同步用量|attached_models|models_24h|key-models-fold|dash-bands|上游用量|连通检查/);
+ assert.match(js,/同步目录|测连通|data-probe|data-disable-stale|healthMatrixHtml|stale_models|last_check_models|data-count|非官网抓取/);
+ assert.match(js,/groupKeysBySupplier|keysByVendorHtml|按厂商分组|连通检查|vendor-block|keys-board|已通|不通|上游余额|深测次数/);
+ assert.match(html,/key-cards\[data-count|--key-cols|vendor-block|vendor-block\.bare|muted-stats|panel\.bare|keys-board|key-label/);
  assert.match(js,/panel bare|vendor-block bare|健康看板|全量 Key · 按厂商分组|售卖 Pool|poolHealthStrip|pool-strip/);
  assert.match(readFileSync(new URL('../src/key-watch.mjs',import.meta.url),'utf8'),/catalog_stale_at/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);

@@ -10,7 +10,7 @@
  /** @type {{credentialId:string,supplierId:string,label:string,modelIds:string[],selected:string[],error:string|null}|null} */
  let registerWizard=null;
  let showDisabledKeys=false;
- /** @type {Set<string>} keep model folds open across reload (e.g. after 测延迟) */
+ /** @type {Set<string>} keep model folds open across reload (e.g. after 测连通) */
  const openModelKeys=new Set();
  const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
  const ZONE_TOOLS={
@@ -203,8 +203,8 @@
 
  function tokenUsageHtml(k){
   const t=k.token_usage;
-  if(!t||t.unavailable)return `<span class="pill warn">额度 —</span><div class="note" style="margin:2px 0 0">未返回 / 未同步</div>`;
-  if(t.unlimited_quota)return `<span class="pill ok">无限额度</span><div class="note" style="margin:2px 0 0">同步 ${esc(when(k.token_usage_at))}</div>`;
+  if(!t||t.unavailable)return `<span class="pill warn">余额未同步</span><div class="note" style="margin:2px 0 0">点「同步用量」才有数</div>`;
+  if(t.unlimited_quota)return `<span class="pill ok">不限余额</span><div class="note" style="margin:2px 0 0">同步 ${esc(when(k.token_usage_at))}</div>`;
   return `<div class="num">已用 ${fmt(t.total_used)} · 剩余 ${fmt(t.total_available)}</div>
    <div class="note" style="margin:2px 0 0">授权 ${fmt(t.total_granted)} · ${esc(when(k.token_usage_at))}</div>`;
  }
@@ -240,22 +240,22 @@
     ?`${m.calls}次 · ${yuan(m.amount)}${m.share!=null?` · ${Math.round(m.share*100)}%`:''}`
     :'24h 无调用';
    const probeCol=p
-    ?`<span class="probe-dot ${p.ok?'ok':'bad'}" title="${p.ok?'通':'失败'}${p.error?': '+esc(p.error):''}"></span>${p.ok?`${p.ms}ms`:'败'}`
+    ?`<span class="probe-dot ${p.ok?'ok':'bad'}" title="${p.ok?'已通':'不通'}${p.error?': '+esc(p.error):''}"></span>${p.ok?`${p.ms}ms`:'不通'}`
     :'<span class="probe-dot idle"></span>未测';
    const staleTag=stale.has(id)?' <span class="pill warn" title="上游 /models 已不返回">过期</span>':'';
    return `<li class="${stale.has(id)?'is-stale':''}"><span class="model-id" title="${esc(id)}">${esc(id)}${staleTag}</span><span class="usage-col">${usageCol}</span><span class="probe-col">${probeCol}</span></li>`;
   }).join('');
   const probeBtn=ops&&!k.disabled_at
-   ?`<button type="button" class="btn primary" data-probe="${esc(k.id)}" title="对已挂型号逐个打极小请求，刷新本表探针列">测延迟</button>`
+   ?`<button type="button" class="btn primary" data-probe="${esc(k.id)}" title="对已挂型号各发一次极小请求，看通不通、慢不慢">测连通</button>`
    :'';
   const staleBtn=ops&&staleN
    ?`<button type="button" class="btn" data-disable-stale="${esc(k.id)}" title="只停用目录已不返回的挂载，不停 Key">清掉 ${staleN} 个过期型号</button>`
    :'';
   return `<details class="key-models-fold" data-key-fold="${esc(k.id)}"${open?' open':''}>
-   <summary>已挂 ${ids.length} · 24h 有调用 ${usedN}${staleN?` · 过期 ${staleN}`:''} · 展开看型号 / 测延迟</summary>
-   <div class="model-split-head"><span>型号（通·低延迟↑ · 失败↓）</span><span>用量（上游同步）</span><span>探针</span></div>
+   <summary>已挂 ${ids.length} · 24h 有调用 ${usedN}${staleN?` · 过期 ${staleN}`:''} · 展开看型号 / 测连通</summary>
+   <div class="model-split-head"><span>型号（已通↑快 · 不通↓）</span><span>用量（上游同步）</span><span>连通</span></div>
    <ul class="models-mini">${rows}</ul>
-   <p class="dense-note">用量=本 sk 同步的上游窗口；探针点「测延迟」才刷新。${k.last_check_at?`上次 ${esc(when(k.last_check_at))}`:''}</p>
+   <p class="dense-note">用量=本 sk 同步的上游窗口；连通点「测连通」才刷新。${k.last_check_at?`上次 ${esc(when(k.last_check_at))}`:''}</p>
    ${(probeBtn||staleBtn)?`<div class="row-actions" style="margin-top:4px">${probeBtn}${staleBtn}</div>`:''}
   </details>`;
  }
@@ -319,7 +319,7 @@
 
  function keyCard(k,{ops=true}={}){
   const actions=ops&&!k.disabled_at?`<div class="row-actions">
-   ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉上游用量/额度窗口（不是抓官网）">同步用量</button>`:''}
+   ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉上游用量/余额窗口（不是抓官网）">同步用量</button>`:''}
    <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载；标出目录漂移">同步目录</button>
   </div>`:'';
   const danger=ops&&!k.disabled_at?`<details class="key-danger" data-key-danger="${esc(k.id)}">
@@ -327,12 +327,12 @@
    <p class="dense-note">停用后：本 sk 下型号不能再探测，也不能再作为上游来源放进能力池/售卖池。与「清过期型号」不同，这是整把 Key。</p>
    <button type="button" class="btn danger" data-disable="${esc(k.id)}" data-label="${esc(k.label)}">停用 Key「${esc(k.label)}」…</button>
   </details>`:'';
-  const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '额度未同步';if(t.unlimited_quota)return '无限额度';return `剩 ${fmt(t.total_available)}`;})();
+  const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '余额未同步';if(t.unlimited_quota)return '不限余额';return `剩 ${fmt(t.total_available)}`;})();
   const mounted=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:Number(k.model_count||0);
   const staleN=(k.stale_models||[]).length;
-  const probeTxt=k.last_check_at?((k.last_check_ok?'通 ':'败 ')+(k.last_check_ms??'—')+'ms'):'未测';
+  const probeTxt=k.last_check_at?((k.last_check_ok?'已通 ':'不通 ')+(k.last_check_ms??'—')+'ms'):'未测';
   return `<article class="key-card">
-   <h3><span>${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':staleN?`<span class="pill warn">${staleN} 过期</span>`:'<span class="pill ok">有效</span>'}</h3>
+   <h3><span class="key-label">${esc(k.label)}</span>${k.disabled_at?'<span class="pill bad">停用</span>':staleN?`<span class="pill warn">${staleN} 过期</span>`:'<span class="pill ok">有效</span>'}</h3>
    <div class="meta-line" title="${esc(k.supplier_name||'')} · ${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))}">${esc(hostOf(k.base_url))} · 加入 ${esc(when(k.created_at))} · 同步 ${esc(when(k.last_sync_at))}</div>
    <div class="kv">
     <span>24h <b>${k.calls_24h}</b> · <b>${fmt(k.tokens_24h)}</b> tok · <b>${yuan(k.amount_24h)}</b></span>
@@ -348,38 +348,38 @@
 
  function keyRow(k,{showSupplier=true,showOpenSupplier=true,ops=true}={}){
   const labelHtml=showOpenSupplier
-   ?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--accent);font-weight:700;text-align:left" data-open-supplier="${esc(k.supplier_id)}" data-key-label="${esc(k.label)}">${esc(k.label)}</button>`
-   :`<strong>${esc(k.label)}</strong>`;
+   ?`<button type="button" class="btn key-label" style="padding:0;border:0;background:transparent;text-align:left" data-open-supplier="${esc(k.supplier_id)}" data-key-label="${esc(k.label)}">${esc(k.label)}</button>`
+   :`<strong class="key-label">${esc(k.label)}</strong>`;
   const actions=k.disabled_at?'—':ops?`<div class="row-actions">
-     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/额度">同步用量</button>`:''}
+     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/余额">同步用量</button>`:''}
      <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载">同步目录</button>
     </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
-  // Prefer light-probe (测延迟) for latency cell; Lab 7d samples are separate and often empty.
+  // 连通检查（极小请求）；深测次数是另一回事，常为 0。
   const lightMs=k.last_check_ms;
   const lightOk=k.last_check_ok;
   const lightAt=k.last_check_at;
   const lightModels=Array.isArray(k.last_check_models)?k.last_check_models:[];
-  const lightPass=lightModels.length?`${lightModels.filter(r=>r.ok).length}/${lightModels.length}`:(lightAt?(lightOk?'通':'败'):null);
+  const lightPass=lightModels.length?`${lightModels.filter(r=>r.ok).length}/${lightModels.length} 型号`:(lightAt?(lightOk?'已通':'不通'):null);
   const latencyCell=lightAt
-   ?`<td class="num"><span class="pill ${lightOk?'ok':'bad'}">${lightOk?'通':'败'}</span> ${lightMs??'—'} ms
-     <div class="note" style="margin:0">轻探针 ${esc(when(lightAt))}${lightPass?` · ${lightPass}`:''}</div></td>`
+   ?`<td class="c-probe"><span class="pill ${lightOk?'ok':'bad'}">${lightOk?'已通':'不通'}</span> ${lightMs??'—'} ms
+     <div class="note" style="margin:0">${esc(when(lightAt))}${lightPass?` · ${lightPass}`:''}</div></td>`
    :(k.latency_avg_7d!=null
-     ?`<td class="num">${k.latency_avg_7d} / ${k.latency_p95_7d??'—'} ms
-       <div class="note" style="margin:0">Lab 7日 ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</div></td>`
-     :`<td class="num">—<div class="note" style="margin:0">未测延迟 · 去供应商卡点「测延迟」或开「监测」</div></td>`);
+     ?`<td class="c-probe">${k.latency_avg_7d} / ${k.latency_p95_7d??'—'} ms
+       <div class="note" style="margin:0">来自深测 7日 ${k.success_rate_7d==null?'—':Math.round(k.success_rate_7d*100)+'%'}</div></td>`
+     :`<td class="c-probe">—<div class="note" style="margin:0">还没测过 · 去供应商点「测连通」</div></td>`);
   return `<tr>
-   <td>${labelHtml}
-    <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--muted)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:k.model_count}
-    <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 额度 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '无限';return '剩余 '+fmt(t.total_available);})()}
+   <td class="c-key">${labelHtml}
+    <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--c2)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:k.model_count}
+    <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 余额 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '不限';return '剩余 '+fmt(t.total_available);})()}
     <br>指纹 ${esc(k.fingerprint)}</div>
     ${k.disabled_at?'<span class="pill bad">已停用</span>':'<span class="pill ok">有效</span>'}
     ${modelsHtml(k)}
    </td>
-   <td class="num">${k.calls_24h} 次<br>${fmt(k.tokens_24h)} tok<br>${yuan(k.amount_24h)}</td>
-   <td>${tokenUsageHtml(k)}</td>
-   <td class="num">${k.probes_7d||0}<div class="note" style="margin:0">Lab 验收样本</div></td>
+   <td class="c-usage">${k.calls_24h} 次<br>${fmt(k.tokens_24h)} tok<br>${yuan(k.amount_24h)}</td>
+   <td class="c-quota">${tokenUsageHtml(k)}</td>
+   <td class="c-lab">${k.probes_7d||0}<div class="note" style="margin:0">${k.probes_7d?'近7日压测':'还没压测过'}</div></td>
    ${latencyCell}
-   <td>${actions}</td>
+   <td class="c-act">${actions}</td>
   </tr>`;
  }
 
@@ -405,19 +405,19 @@
     const chips=models.length?models.map(id=>{
      const p=probes.get(id);
      const cls=stale.has(id)?'warn':p?(p.ok?'ok':'bad'):'idle';
-     const text=p?(p.ok?`${p.ms}ms`:'败'):'未测';
+     const text=p?(p.ok?`${p.ms}ms`:'不通'):'未测';
      return `<span class="health-chip ${cls}" title="${esc(id)}">${esc(id.length>18?id.slice(0,16)+'…':id)} · ${text}</span>`;
     }).join(''):'<span class="dense-note">未挂型号</span>';
-    return `<div class="health-key"><div class="health-key-h"><strong>${esc(k.label)}</strong><small>${k.last_check_at?when(k.last_check_at):'未探针'} · ${k.calls_24h||0} 次/24h</small></div><div class="health-chips">${chips}</div></div>`;
+    return `<div class="health-key"><div class="health-key-h"><strong class="key-label">${esc(k.label)}</strong><small>${k.last_check_at?when(k.last_check_at):'未测连通'} · ${k.calls_24h||0} 次/24h</small></div><div class="health-chips">${chips}</div></div>`;
    }).join('');
    return `<div class="vendor-block bare">
     <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
-     <span class="dense-note">${g.keys.length} 把 Key · 点厂商名进操作台</span></div>
+     <span class="dense-note">${g.keys.length} 把 Key · 点蓝字厂商名进操作台</span></div>
     <div class="health-grid">${cards}</div>
    </div>`;
   }).join('');
-  return `<div class="dash-section"><h3>按厂商 · Key × 型号探针</h3>
-   <p class="dense-note">绿=通 · 红=败 · 灰=未测 · 橙=目录过期。延迟来自「测延迟」/「监测」巡检；与下方 Lab 验收样本不是同一列。</p>
+  return `<div class="dash-section"><h3>按厂商 · Key × 型号连通</h3>
+   <p class="dense-note">绿=已通 · 红=不通 · 灰=未测 · 橙=目录过期。数字来自「测连通」/「监测」；与「深测次数」无关。</p>
    ${blocks}</div>`;
  }
 
@@ -426,17 +426,17 @@
   const disabled=keys.filter(k=>k.disabled_at);
   const groups=groupKeysBySupplier(active);
   if(!groups.length&&!disabled.length)return '<div class="body"><div class="empty">暂无上游 Key。到「供应商管理」登记 sk-。</div></div>';
+  const colgroup=`<colgroup><col style="width:34%"><col style="width:12%"><col style="width:14%"><col style="width:10%"><col style="width:18%"><col style="width:12%"></colgroup>`;
+  const thead=`<thead><tr>
+    <th class="c-key">Key 名（橙）</th><th class="c-usage">24h 用量</th><th class="c-quota">上游余额</th><th class="c-lab">深测次数</th><th class="c-probe">连通检查</th><th class="c-act"></th>
+   </tr></thead>`;
   const blocks=groups.map(g=>`<div class="vendor-block bare">
    <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
-    <span class="dense-note">${g.keys.length} 把有效 · 24h ${g.keys.reduce((n,k)=>n+(k.calls_24h||0),0)} 次</span></div>
-   <div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
-    <th>Key</th><th>24h 用量</th><th>额度</th><th>Lab 样本</th><th>轻探针延迟</th><th></th>
-   </tr></thead><tbody>${g.keys.map(k=>keyRow(k,{showSupplier:false,ops:false})).join('')}</tbody></table></div>
+    <span class="dense-note">供应商 · ${g.keys.length} 把有效 · 24h ${g.keys.reduce((n,k)=>n+(k.calls_24h||0),0)} 次</span></div>
+   <div class="body" style="padding:0;overflow:auto"><table class="table keys-board">${colgroup}${thead}<tbody>${g.keys.map(k=>keyRow(k,{showSupplier:false,ops:false})).join('')}</tbody></table></div>
   </div>`).join('');
   const dead=disabled.length?`<details class="disabled-fold"><summary>已停用 ${disabled.length} 把</summary>
-   <div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>
-    <th>Key</th><th>24h 用量</th><th>额度</th><th>Lab 样本</th><th>轻探针延迟</th><th></th>
-   </tr></thead><tbody>${disabled.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div></details>`:'';
+   <div class="body" style="padding:0;overflow:auto"><table class="table keys-board">${colgroup}${thead}<tbody>${disabled.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div></details>`:'';
   return blocks+dead;
  }
 
@@ -460,14 +460,15 @@
      <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
      <div class="stat"><small>24h 调用合计</small><b>${a24.calls}</b></div>
      <div class="stat"><small>24h Token / 消耗</small><b style="font-size:14px">${fmt(tokens24)} · ${yuan(a24.amount)}</b></div>
-     <div class="stat"><small>已做轻探针</small><b>${lightChecked}/${u.active}</b></div>
-     <div class="stat"><small>Lab 7日样本</small><b style="font-size:14px">${agg.probes||0}${agg.probes?` · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms`:' · 无'}</b></div>
+     <div class="stat"><small>已做连通检查</small><b>${lightChecked}/${u.active}</b></div>
+     <div class="stat"><small>深测 7日</small><b style="font-size:14px">${agg.probes||0}${agg.probes?` · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms`:' · 还没压过'}</b></div>
     </div>
-    ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
+    ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点蓝字进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
     ${healthMatrixHtml(u.keys)}
    </div></section>
    <section class="panel bare"><header><div><h2>全量 Key · 按厂商分组</h2>
-    <p>延迟列优先显示轻探针（测延迟/监测）；Lab 样本列为验收压测，空=还没跑过验收，不是故障。</p></div></header>
+    <p><b style="color:var(--c2)">蓝字=供应商</b> · <b style="color:var(--accent)">橙字=Key 名</b>。
+    「连通检查」=发极小请求看通不通（已通/不通）；「深测次数」=验收压测跑了几次，0 不是坏了；「上游余额」=对方账户剩多少，要点同步才有数。</p></div></header>
    ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
  }
 
@@ -523,7 +524,7 @@
   const avgP95=p95s.length?Math.round(p95s.reduce((a,b)=>a+b,0)/p95s.length):null;
   const quotaBits=keys.map(k=>{
    const t=k.token_usage;if(!t||t.unavailable)return null;
-   if(t.unlimited_quota)return {label:k.label,text:'无限额度'};
+   if(t.unlimited_quota)return {label:k.label,text:'不限余额'};
    return {label:k.label,text:`已用 ${fmt(t.total_used)} / 剩余 ${fmt(t.total_available)}`};
   }).filter(Boolean);
   const lastSync=vendor?.last_sync_at||keys.map(k=>k.last_sync_at).filter(Boolean).sort().at(-1);
@@ -549,22 +550,22 @@
    ?`<button type="button" class="btn primary" data-upstream-refresh title="用已登记 sk 调上游用量 API，不是抓官网 HTML">立即同步</button>`
    :`<button type="button" class="btn" disabled title="基址非 kerapi.cn，暂无用量同步">仅探测</button>`;
   const quotaBlock=quotaBits.length
-   ?`<div class="dense-note">额度：${quotaBits.map(q=>`<b>${esc(q.label)}</b> ${esc(q.text)}`).join(' · ')}</div>`
+   ?`<div class="dense-note">上游余额：${quotaBits.map(q=>`<b>${esc(q.label)}</b> ${esc(q.text)}`).join(' · ')}</div>`
    :'';
-  // Per-key last light probe (测延迟 / 巡检)，不是再单独测「厂商一次」
+  // Per-key 连通检查（测连通 / 巡检），不是厂商级一次测完
   const probeRows=activeKeys.map(k=>{
    const checked=k.last_check_at?when(k.last_check_at):'未测';
    const modelsList=Array.isArray(k.last_check_models)?k.last_check_models:[];
    const okN=modelsList.filter(r=>r.ok).length;
    const chips=modelsList.length
-    ?modelsList.slice(0,8).map(r=>`<span class="health-chip ${r.ok?'ok':'bad'}">${esc((r.model||'').length>14?(r.model||'').slice(0,12)+'…':r.model)} ${r.ok?r.ms+'ms':'败'}</span>`).join('')
-    :`<span class="dense-note">${k.last_check_at?(k.last_check_ok?'通':'败')+' · '+(k.last_check_ms??'—')+'ms · 明细未存': '点 Key 卡「测延迟」按型号打极小请求'}</span>`;
-   return `<div class="band-probe-row"><strong>${esc(k.label)}</strong><span class="dense-note">${esc(checked)}${modelsList.length?` · ${okN}/${modelsList.length}`:''}</span><span class="health-chips">${chips}</span></div>`;
+    ?modelsList.slice(0,8).map(r=>`<span class="health-chip ${r.ok?'ok':'bad'}">${esc((r.model||'').length>14?(r.model||'').slice(0,12)+'…':r.model)} ${r.ok?r.ms+'ms':'不通'}</span>`).join('')
+    :`<span class="dense-note">${k.last_check_at?(k.last_check_ok?'已通':'不通')+' · '+(k.last_check_ms??'—')+'ms · 明细未存': '点 Key 卡「测连通」按型号打极小请求'}</span>`;
+   return `<div class="band-probe-row"><strong class="key-label">${esc(k.label)}</strong><span class="dense-note">${esc(checked)}${modelsList.length?` · ${okN}/${modelsList.length}`:''}</span><span class="health-chips">${chips}</span></div>`;
   }).join('');
   const healthBand=activeKeys.length
    ?`<div class="band-probe-keys">${probeRows}</div>
-     ${probes?`<p class="dense-note" style="margin-top:4px">另有 7 日 Lab 验收样本 ${probes} 次 · 成功 ${probeOk} · avg/p95 ${avgLat??'—'}/${avgP95??'—'} ms · ${yuan(probeCost)}（≠ 上面轻探针）</p>`:''}`
-   :`<p class="band-empty">无有效 Key，无法探针。</p>`;
+     ${probes?`<p class="dense-note" style="margin-top:4px">另有 7 日深测 ${probes} 次 · 成功 ${probeOk} · avg/p95 ${avgLat??'—'}/${avgP95??'—'} ms · ${yuan(probeCost)}（≠ 上面连通检查）</p>`:''}`
+   :`<p class="band-empty">无有效 Key，无法做连通检查。</p>`;
 
   return `${vendorTabsHtml(supplierId)}
    <section class="panel bare"><header><div><h2>${esc(name)}</h2>
@@ -585,13 +586,13 @@
       ${quotaBlock}
      </div>
      <div class="band band-health">
-      <div class="band-head"><strong>连通探针</strong><span>按 Key×型号 · 「测延迟」或巡检 · 不是厂商级一次测完</span></div>
+      <div class="band-head"><strong>连通检查</strong><span>按 Key×型号 · 「测连通」或巡检 · 不是厂商级一次测完</span></div>
       ${healthBand}
      </div>
     </div>
    </div></section>
    <section class="panel bare"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
-    <p>同步用量/目录 · 展开型号后测延迟 · 停用在卡片底部危险区</p></div></header>
+    <p>同步用量/目录 · 展开型号后测连通 · 停用在卡片底部危险区</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
    <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
    ${registerForm(supplierId)}`;
@@ -729,7 +730,7 @@
  const titles={
   upstream:['上游 Key','健康看板：延迟 / 成功率 / 目录漂移；监测 · 对账 · 工具（验真/对比/Agent）。'],
   suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
-  supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测延迟 / 停用过期残留。'],
+  supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测连通 / 停用过期残留。'],
   pool:['能力池 · 上海','服务器与路由总闸；业务铺在下游售卖。'],
   downstream:['下游售卖 Pool','员工 / 官网 / 促销铺：勾选型号白名单 + 聚合用量。']
  };
@@ -920,7 +921,7 @@
    sync.disabled=true;
    try{
     await api('/api/staff/lab/credentials/'+encodeURIComponent(sync.dataset.sync)+'/sync-usage',{method:'POST',body:'{}'});
-    toast('已拉取对方用量/额度');await load();
+    toast('已拉取对方用量/余额');await load();
    }catch(err){toast(err.message);sync.disabled=false;}
    return;
   }
@@ -948,9 +949,9 @@
    probe.disabled=true;probe.textContent='探测中…';
    try{
     const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(kid)+'/check',{method:'POST',body:'{}'});
-    toast(r.ok?`延迟探针通过 ${r.passed} · ${r.latency_ms} ms`:`探针失败 ${r.passed}${r.error?' · '+r.error:''}`);
+    toast(r.ok?`连通检查通过 ${r.passed} · ${r.latency_ms} ms`:`连通不通 ${r.passed}${r.error?' · '+r.error:''}`);
     await load();
-   }catch(err){toast(err.message);probe.disabled=false;probe.textContent='测延迟';}
+   }catch(err){toast(err.message);probe.disabled=false;probe.textContent='测连通';}
    return;
   }
   const disableStale=e.target.closest('[data-disable-stale]');

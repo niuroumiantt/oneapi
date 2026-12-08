@@ -114,6 +114,13 @@ a.btn{display:inline-block;text-decoration:none}
 .table th{color:var(--muted);font:11px var(--mono);font-weight:500;background:var(--chip)}
 .table td.num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px}
 .table tbody tr:hover{background:var(--accent-soft)}
+/* 全量 Key 表：固定列宽，各供应商分组对齐 */
+.table.keys-board{table-layout:fixed;min-width:720px}
+.table.keys-board th,.table.keys-board td{overflow:hidden}
+.table.keys-board .c-usage,.table.keys-board .c-quota,.table.keys-board .c-lab,.table.keys-board .c-probe{text-align:right}
+.table.keys-board td.c-usage,.table.keys-board td.c-lab,.table.keys-board td.c-probe{
+  font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px;white-space:nowrap}
+.key-label{color:var(--accent);font-weight:700}
 .pill{display:inline-block;padding:2px 7px;border-radius:999px;font:11px var(--mono);border:1px solid var(--line);background:var(--chip);color:var(--ink)}
 .pill.ok{background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 35%,var(--line));color:var(--ok)}
 .pill.warn{background:#fff8e8;border-color:color-mix(in srgb,var(--warn) 35%,var(--line));color:var(--warn)}
@@ -148,7 +155,9 @@ a.btn{display:inline-block;text-decoration:none}
 .muted-stats .stat{border-color:var(--line)!important;background:#fff}
 .vendor-block{margin:8px 0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
 .vendor-block-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
-.vendor-block-name{padding:2px 0!important;border:0!important;background:transparent!important;color:var(--accent)!important;font:700 13px var(--sans)!important;box-shadow:none!important}
+/* 供应商名用蓝，Key 名用橙，避免同色分不清 */
+.vendor-block-name{padding:2px 0!important;border:0!important;background:transparent!important;color:var(--c2)!important;font:700 14px var(--sans)!important;box-shadow:none!important}
+.vendor-block-h .dense-note{color:var(--muted)}
 .vendor-block .health-grid,.vendor-block .body{padding:8px 10px}
 /* 上游看板：去掉厂商大外框，只留 Key 行与型号 chip */
 .vendor-block.bare{margin:10px 0 14px;border:0;border-radius:0;background:transparent;overflow:visible;box-shadow:none}
@@ -282,7 +291,7 @@ html.framed .nav button small{display:none}
       <button type="button" data-zone="pool">能力池 · 上海<small>服务器 · 路由</small></button>
       <button type="button" data-zone="downstream">下游售卖 Pool<small>员工 · 官网 · 促销</small></button>
     </nav>
-    <div class="foot">仅平台管理员<br>测试与探测会消耗上游额度</div>
+    <div class="foot">仅平台管理员<br>连通检查/深测会消耗上游余额</div>
   </aside>
   <main class="main">
     <div class="banner" id="banner">加载中…</div>
