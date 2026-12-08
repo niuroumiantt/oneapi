@@ -38,7 +38,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/renderPool|服务器.*路由|POOL_LEGACY/);
  assert.doesNotMatch(js,/poolToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'采样/);
  assert.doesNotMatch(js,/活跃下游 Key/);
- assert.match(js,/groupRoutableBySupplier|一键全选|一键清空|保存本池型号|pool-model-grid/);
+ assert.match(js,/groupRoutableByFamily|一键全选|一键清空|更新本池型号|pool-model-grid|pool-model-n|隐藏本池|poolProtected/);
+ assert.match(readFileSync(new URL('../src/sell-pools.mjs',import.meta.url),'utf8'),/family_label|促销示例.*不可隐藏/);
  assert.match(readFileSync(new URL('../src/gateway-console.mjs',import.meta.url),'utf8'),/live_note|live_scope/);
  assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码|routable_models|跟随本池/);
  assert.match(html,/下游售卖 Pool|health-chip|probe-dot|model-split-head|pool-model-grid|服务器 · 路由/);

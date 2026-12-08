@@ -610,19 +610,33 @@
  }
 
  const kindLabel=k=>k==='employee'?'员工':k==='customer_default'?'官网默认':'促销';
+ /** 系统预置池不可隐藏：员工、官网默认、促销示例 */
+ const poolProtected=p=>p.kind==='employee'||p.kind==='customer_default'||(p.kind==='campaign'&&p.name==='促销示例');
+ const poolCanHide=p=>p.kind==='campaign'&&!poolProtected(p);
  function sellPoolTabsHtml(pools,activeId){
   if(!pools?.length)return '<div class="empty">暂无售卖池（请先跑迁移 102）。</div>';
-  return `<div class="vendor-tabs" role="tablist">${pools.map(p=>`<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="${p.id===activeId?'active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${p.status==='active'?'生效':'停用'} · 模型 ${(p.model_ids||[]).length}</small></button>`).join('')}<button type="button" data-sell-pool-new class="btn">+ 新建促销池</button></div>`;
+  const visible=pools.filter(p=>p.status==='active'||poolProtected(p));
+  const hidden=pools.filter(p=>p.status==='disabled'&&poolCanHide(p));
+  const tabs=visible.map(p=>{
+   const n=(p.model_ids||[]).length;
+   const st=p.status==='active'?'生效':'停用';
+   return `<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="${p.id===activeId?'active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${st} · 型号 <b class="pool-model-n">${n}</b></small></button>`;
+  }).join('');
+  const hiddenBlock=hidden.length?`<details class="pool-hidden-fold"><summary>已隐藏促销池 ${hidden.length}</summary>
+   <div class="pool-hidden-list">${hidden.map(p=>`<button type="button" class="btn" data-sell-pool="${esc(p.id)}">${esc(p.name)} · 型号 <b class="pool-model-n">${(p.model_ids||[]).length}</b></button>
+    <button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="active">取消隐藏</button>`).join('')}</div></details>`:'';
+  return `<div class="vendor-tabs" role="tablist">${tabs}<button type="button" data-sell-pool-new class="btn">+ 新建促销池</button></div>${hiddenBlock}`;
  }
 
- /** Group routable models by primary supplier (alpha-first source); sort models by id within group. */
- function groupRoutableBySupplier(routable){
+ /** Group by 原厂家族 (DeepSeek / 智谱)；组内字母序。线路供应商写在型号副行。 */
+ function groupRoutableByFamily(routable){
   const groups=new Map();
   for(const m of routable){
-   const names=[...new Set((m.sources||[]).map(s=>s.supplier_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh'));
-   const primary=names[0]||'未归属上游';
-   if(!groups.has(primary))groups.set(primary,[]);
-   groups.get(primary).push({...m,_allSuppliers:names});
+   const label=m.family_label
+    ||(String(m.id).startsWith('deepseek')||String(m.family)==='deepseek'?'DeepSeek'
+     :(String(m.id).startsWith('glm')||String(m.family)==='glm'?'智谱 GLM':'其他'));
+   if(!groups.has(label))groups.set(label,[]);
+   groups.get(label).push(m);
   }
   return [...groups.entries()]
    .sort((a,b)=>a[0].localeCompare(b[0],'zh'))
@@ -638,37 +652,42 @@
   const routable=d.routable_models||[];
   const selected=new Set(p?.model_ids||[]);
   const h=p?.last_24h||{tokens:0,calls:0,pending:0,charged_yuan:0};
-  const groups=groupRoutableBySupplier(routable);
+  const groups=groupRoutableByFamily(routable);
   const groupHtml=groups.length?groups.map(g=>{
    const rows=g.models.map(m=>{
     const n=(m.sources||[]).length;
     const src=(m.sources||[]).map(s=>`${s.supplier_name} · ${s.credential_label}`).join('；')||'—';
-    const multi=m._allSuppliers?.length>1?` · 多源 ${m._allSuppliers.length}`:'';
+    const via=n?`经 ${(m.sources||[]).map(s=>s.supplier_name).filter((v,i,a)=>a.indexOf(v)===i).join(' / ')} · ${n} 路`:'无线路';
     return `<label class="pool-model-row" title="${esc(src)}">
      <input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}>
      <span><strong>${esc(m.id)}</strong>${m.name&&m.name!==m.id?` <small>${esc(m.name)}</small>`:''}
-     <small class="note">${n} 路${multi}</small></span></label>`;
+     <small class="note">${esc(via)}</small></span></label>`;
    }).join('');
    return `<div class="pool-vendor-group"><div class="pool-vendor-h"><strong>${esc(g.name)}</strong><span class="dense-note">${g.models.length} 个型号</span></div>
     <div class="pool-model-grid">${rows}</div></div>`;
   }).join(''):'<p class="dense-note">还没有可勾选型号。请先到「供应商管理」登记 sk- 并挂载。</p>';
   const orphan=p?(p.model_ids||[]).filter(id=>!routable.some(m=>m.id===id)):[];
-  const orphanNote=orphan.length?`<p class="dense-note">池内仍在白名单但上游已无挂载：${esc(orphan.join('、'))}（保存前可取消勾选）</p>`:'';
+  const orphanNote=orphan.length?`<p class="dense-note">池内仍在白名单但上游已无挂载：${esc(orphan.join('、'))}（更新前可取消勾选）</p>`:'';
   const orphanRows=orphan.map(id=>`<label class="pool-model-row"><input type="checkbox" value="${esc(id)}" checked>
    <span><strong>${esc(id)}</strong><small class="note">上游暂无挂载</small></span></label>`).join('');
+  const hideBtn=poolCanHide(p)
+   ?(p.status==='active'
+     ?`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="disabled">隐藏本池</button>`
+     :`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="active">取消隐藏</button>`)
+   :'';
   const modelPick=p?`<div class="form-actions" style="margin:6px 0">
     <button type="button" class="btn" data-pool-pick="all">一键全选</button>
     <button type="button" class="btn" data-pool-pick="none">一键清空</button>
-    <span class="dense-note">保存=整表覆盖白名单；勾选即本池现状</span>
+    <span class="dense-note">更新=整表覆盖白名单；需三次确认</span>
    </div>
    <div class="model-pick pool-pick" id="sellPoolModels">${groupHtml}
     ${orphanRows?`<div class="pool-vendor-group"><div class="pool-vendor-h"><strong>孤儿型号</strong></div><div class="pool-model-grid">${orphanRows}</div></div>`:''}
    </div>
-   <p class="dense-note">按供应商分组 · 组内字母序。勾选单位是官方型号（多家上游同型号会合并一行）。客户/员工 Key 跟随本池，改完不必换 Key。</p>
+   <p class="dense-note">按原厂家族分组（DeepSeek / 智谱…）；副行写经哪家供应商 Key。若只有 KerAPI 一把上游，家族仍分开，线路都写「经 KerAPI」。勾选单位是官方型号 id。</p>
    ${orphanNote}
-   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存本池型号</button>
+   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}" data-pool-name="${esc(p.name)}">更新本池型号</button>
    <button type="button" class="btn" data-zone="suppliers">去供应商挂型号</button>
-   ${p.kind==='campaign'?`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="${p.status==='active'?'disabled':'active'}">${p.status==='active'?'停用本池':'启用本池'}</button>`:''}</div>`:'';
+   ${hideBtn}</div>`:'';
   const promos=p?.kind==='campaign'?`<h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">推广码</h3>
    <div class="ops" style="margin-bottom:8px"><button type="button" class="btn primary" data-sell-promo-new="${esc(p.id)}">生成推广码</button></div>
    ${(p.promos||[]).length?`<table class="table"><thead><tr><th>推广码</th><th>有效期</th><th>最低实付</th><th>状态</th><th></th></tr></thead><tbody>
@@ -812,20 +831,27 @@
   if(savePool){
    const box=$('#sellPoolModels');
    const model_ids=[...new Set([...box.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value))];
+   const poolName=savePool.dataset.poolName||'本池';
+   if(!confirm(`① 即将整表覆盖「${poolName}」型号白名单（勾选 ${model_ids.length} 个）。\n客户/员工 Key 会立刻跟随新目录。继续？`))return;
+   const typed=prompt(`② 高风险操作：请输入「更新本池型号」四个字确认（勿随意改官网/员工池）：`);
+   if(typed!=='更新本池型号'){toast(typed==null?'已取消':'确认文案不正确，未更新');return;}
+   if(!confirm(`③ 最后确认：立即更新「${poolName}」为 ${model_ids.length} 个型号？`))return;
    savePool.disabled=true;
    try{
     await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(savePool.dataset.sellPoolSave),{method:'PATCH',body:JSON.stringify({model_ids})});
-    await load();toast('已保存模型白名单');
+    await load();toast('已更新本池型号');
    }catch(err){toast(err.message);}
    finally{savePool.disabled=false;}
    return;
   }
   const togglePool=e.target.closest('[data-sell-pool-toggle]');
   if(togglePool){
+   const hide=togglePool.dataset.status==='disabled';
+   if(hide&&!confirm('隐藏后主标签不再显示本促销池（可从「已隐藏」恢复）。确定隐藏？'))return;
    togglePool.disabled=true;
    try{
     await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(togglePool.dataset.sellPoolToggle),{method:'PATCH',body:JSON.stringify({status:togglePool.dataset.status})});
-    await load();toast(togglePool.dataset.status==='active'?'已启用':'已停用');
+    await load();toast(hide?'已隐藏':'已取消隐藏');
    }catch(err){toast(err.message);}
    finally{togglePool.disabled=false;}
    return;

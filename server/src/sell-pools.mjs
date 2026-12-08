@@ -49,7 +49,8 @@ export async function routablePoolCatalog(db){
  for(const r of rows){
   const official=findOfficialModel(r.upstream_model)||OFFICIAL_MODELS.find(m=>m.upstreamModel===r.upstream_model);
   if(!official)continue;
-  const cur=byId.get(official.id)||{id:official.id,name:official.name,upstream_model:official.upstreamModel,sources:[]};
+  const familyLabel=official.family==='deepseek'?'DeepSeek':official.family==='glm'?'智谱 GLM':(official.family||'其他');
+  const cur=byId.get(official.id)||{id:official.id,name:official.name,family:official.family||null,family_label:familyLabel,upstream_model:official.upstreamModel,sources:[]};
   if(!cur.sources.some(s=>s.credential_id===r.credential_id)){
    cur.sources.push({
     supplier_id:r.supplier_id,supplier_name:r.supplier_name,
@@ -59,7 +60,7 @@ export async function routablePoolCatalog(db){
   }
   byId.set(official.id,cur);
  }
- return [...byId.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh'));
+ return [...byId.values()].sort((a,b)=>(a.family_label||'').localeCompare(b.family_label||'','zh')||a.id.localeCompare(b.id,'en'));
 }
 
 /** Active campaign entitlement for a billing account, if any (most recent first). */
@@ -226,7 +227,9 @@ export function sellPoolStaffRoutes(app,pool,requireStaff,access){
   const status=b.status===undefined?before.status:String(b.status);
   if(status!=='active'&&status!=='disabled')throw new HttpError(400,'状态无效');
   if((before.kind==='employee'||before.kind==='customer_default')&&status==='disabled')
-   throw new HttpError(400,'员工池与官网默认池不可停用，可清空模型白名单');
+   throw new HttpError(400,'员工池与官网默认池不可隐藏/停用，可改模型白名单');
+  if(before.kind==='campaign'&&before.name==='促销示例'&&status==='disabled')
+   throw new HttpError(400,'系统预置「促销示例」不可隐藏');
   const copy=b.benefit_copy===undefined?before.benefit_copy
    :(b.benefit_copy===null||b.benefit_copy===''?null:text(b.benefit_copy,'权益说明',500));
   const row=(await pool.query(`UPDATE sell_pools SET name=$2,model_ids=$3,key_ttl_days=$4,status=$5,benefit_copy=$6,updated_at=now()
