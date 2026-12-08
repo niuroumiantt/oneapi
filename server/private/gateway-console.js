@@ -22,10 +22,10 @@
   downstream:new Set(['deep','billing'])
  };
  const TOOL_LAB={identity:'identity',compare:'compare',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
- const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'servers',downstream:'billing'};
+ const DEEP_DEFAULT={suppliers:'tests',upstream:'official',pool:'servers',downstream:'billing'};
  const POOL_LEGACY=new Set(['board','capacity','prices','deep','tools']);
  /** 工具主入口只留三件；其余 labTab 仍可深链，不进默认导航 */
- const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['stress','压测']];
+ const UPSTREAM_TOOL_TABS=[['official','和官方比'],['stress','压测']];
  const applyHashState=state=>{
   zone=state.zone;tool=state.tool;labTab=state.labTab;
   if(state.supplierId!==undefined)supplierId=state.supplierId;
@@ -39,8 +39,8 @@
   // Legacy: 验真/对比/深测曾挂在供应商区 → 迁到上游 Key · 工具
   if(z==='suppliers'&&parts[1]&&['identity','compare','deep','tools'].includes(parts[1])){
    z='upstream';
-   if(parts[1]==='deep'||parts[1]==='tools')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]||DEEP_DEFAULT.upstream};
-   return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[1]};
+   if(parts[1]==='deep'||parts[1]==='tools'){let lt=parts[2]||DEEP_DEFAULT.upstream;if(lt==='identity'||lt==='compare')lt='official';return {zone:'upstream',supplierId:null,tool:'tools',labTab:lt};}
+   {let lt=parts[1]==='identity'||parts[1]==='compare'?'official':parts[1];return {zone:'upstream',supplierId:null,tool:'tools',labTab:lt};}
   }
   if(!ZONE_OK.has(z))return {zone:'suppliers',supplierId:null,tool:null,labTab:null};
   let t=null,lt=null;
@@ -53,10 +53,14 @@
   }
   // 旧监测 Tab → 看板；坏链 #upstream/verify/* → 工具·验真
   if(z==='upstream'&&parts[1]==='monitor')return {zone:'upstream',supplierId:null,tool:null,labTab:null};
-  if(z==='upstream'&&parts[1]==='verify')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]||'identity'};
-  if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;}
+  if(z==='upstream'&&parts[1]==='verify')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]==='compare'||parts[2]==='identity'||!parts[2]?'official':parts[2]};
+  if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){
+   t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;
+   if(lt==='identity'||lt==='compare')lt='official';
+  }
   else if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
-  else if(parts[1]==='identity'||parts[1]==='compare'||parts[1]==='stress'){t='tools';lt=parts[1];}
+  else if(parts[1]==='official'||parts[1]==='identity'||parts[1]==='compare'){t='tools';lt='official';}
+  else if(parts[1]==='stress'){t='tools';lt='stress';}
   else if(parts[1]&&(ZONE_TOOLS[z]||new Set()).has(parts[1])){t=parts[1];}
   return {zone:z,supplierId:z==='suppliers'?supplierId:null,tool:t,labTab:lt};
  };
@@ -123,12 +127,16 @@
   return `<p class="pool-strip dense-note">机房 ${esc(p.site?.name||'上海')} · CPU ${esc(cpu)} · 内存 ${esc(mem)} · 存活实例 ${alive} · 在途 ${live?.active??0} · 窗口 TPM ${fmt(live?.tpm)} · 总闸 ${set?.max_concurrent??'—'}/${fmt(set?.tpm)} · 今日自有 429 ${p.rejections_today??0}</p>`;
  };
  const poolToolTabs=()=>poolHealthStrip()+toolTabsHtml([['servers','服务器'],['routing','路由']],tool||'servers');
- const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
+ const upstreamToolTabs=()=>{const on=tool==='billing'?'billing':((tool==='deep'||tool==='tools')?'official':(tool||'board'));const tabs=[['board','看板'],['official','和官方比']];if(tool==='billing')tabs.push(['billing','供应扣费核对']);return toolTabsHtml(tabs,on);};
  const labEmbedTab=()=>{
-  if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'identity';
-  return TOOL_LAB[tool]||'identity';
+  if(tool==='tools'||tool==='deep'){
+   let t=labTab||DEEP_DEFAULT[parentSection()]||'official';
+   if(t==='identity'||t==='compare')t='official';
+   return t;
+  }
+  return TOOL_LAB[tool]||'official';
  };
- const LAB_TITLES={identity:['验真 · 身份检测','和「评测 Key」里的官方同型号比：是不是满血同款。'],compare:['型号对比','供应商线路 vs 官方对照；可选第三方盲评打分。'],billing:['成本核对','本网关调用 vs 上游扣费（供应成本，不是客户财务）。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['工具','验真 / 对比 / 压测。'],deep:['工具','验真 / 对比 / 压测。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','上架前加压：找从哪一档并发开始垮。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','登记官方对照 sk（尺子）；不进员工流量。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
+ const LAB_TITLES={official:['和官方比','尺子=评测 Key（官方 sk）。①是不是同款 ②谁答得好。'],identity:['和官方比','同「和官方比」· 是不是同款。'],compare:['和官方比','同「和官方比」· 谁答得好。'],billing:['供应扣费核对','逐笔：本网关探测调用 ↔ KerAPI 账单（不是测试总账，不是客户财务）。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['和官方比','评测 Key 当尺子：同款检测 + 答得好不好。'],deep:['和官方比','评测 Key 当尺子：同款检测 + 答得好不好。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','上架前加压：找从哪一档并发开始垮。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','登记官方对照 sk（尺子）；不进员工流量。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
  let labWarmed=false,labReady=false,labWarmTimer=0,labDesiredTab=null;
  const labDock=()=>document.getElementById('labDock');
  const labFrame=()=>document.getElementById('labFrame');
@@ -140,11 +148,13 @@
   setLabStatus('工具已就绪');
  };
  const navigateLabTab=tab=>{
+  if(tab==='identity'||tab==='compare')tab='official';
   labDesiredTab=tab;
   const frame=labFrame();if(!frame)return;
   try{
    const win=frame.contentWindow;
    if(labReady&&win&&win.location&&win.location.pathname.includes('/lab/')){
+    // Prefer hash-only switch (no iframe reload) so 压测/和官方比切换不整页重载
     if(win.location.hash.slice(1)!==tab)win.location.hash=tab;
     else win.dispatchEvent(new Event('hashchange'));
     return;
@@ -163,7 +173,7 @@
    if(labDesiredTab)navigateLabTab(labDesiredTab);
   };
   if(!frame.getAttribute('src')||frame.getAttribute('src')==='about:blank'){
-   frame.setAttribute('src','/api/staff/lab/view?embed=1#'+(labDesiredTab||'identity'));
+   frame.setAttribute('src','/api/staff/lab/view?embed=1#'+(labDesiredTab||'official'));
   }
  };
  const scheduleLabWarm=()=>{
@@ -182,20 +192,22 @@
  };
  const renderLabChrome=()=>{
   const tab=labEmbedTab();
-  const tip=LAB_TITLES[tab]||LAB_TITLES.tools;
-  const isUpstreamTools=parentSection()==='upstream'&&(tool==='tools'||tool==='deep');
+  const tip=LAB_TITLES[tab]||LAB_TITLES.official;
+  const isUpstreamTools=parentSection()==='upstream'&&(tool==='tools'||tool==='deep'||tool==='billing');
   const mainIds=new Set(UPSTREAM_TOOL_TABS.map(([id])=>id));
-  const sub=isUpstreamTools
-   ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${tab===id?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${tab===id?'true':'false'}">${esc(label)}</button>`).join('')}
+  const showOfficial=tab==='official'||tab==='identity'||tab==='compare';
+  const sub=isUpstreamTools&&tool!=='billing'
+   ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${(id==='official'?showOfficial:tab===id)?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${(id==='official'?showOfficial:tab===id)?'true':'false'}">${esc(label)}</button>`).join('')}
      ${tab==='evalkeys'?`<button type="button" role="tab" class="tab active" data-lab-tool="evalkeys" aria-selected="true">评测 Key</button>`:''}
+     <button type="button" class="link" data-tool="billing" style="margin-left:auto">供应扣费核对</button>
     </div>
-    ${tab==='evalkeys'?`<p class="dense-note lab-config-bar">官方对照 sk，只给验真/对比当尺子，<b>不进员工流量</b>。
-     <button type="button" class="btn" data-lab-tool="compare">返回对比</button>
-     <button type="button" class="btn" data-lab-tool="identity">返回验真</button></p>`:''}
-    ${!mainIds.has(tab)&&tab!=='evalkeys'?`<p class="dense-note">当前是配置页「${esc(tip[0])}」。
-     <button type="button" class="btn" data-lab-tool="compare">回对比</button>
-     <button type="button" class="btn" data-lab-tool="identity">回验真</button></p>`:''}`
-   :'';
+    ${tab==='evalkeys'?`<p class="dense-note lab-config-bar">官方对照 sk（尺子），<b>不进员工流量</b>。
+     <button type="button" class="btn" data-lab-tool="official">返回和官方比</button></p>`:''}
+    ${!mainIds.has(tab)&&tab!=='evalkeys'&&!showOfficial?`<p class="dense-note">当前是「${esc(tip[0])}」。
+     <button type="button" class="btn" data-lab-tool="official">回和官方比</button></p>`:''}`
+   :tool==='billing'?`<p class="dense-note lab-config-bar">逐笔核验本网关探测记录 ↔ KerAPI 账单；<b>不是</b>测试总花费，也不是客户财务。
+     <button type="button" class="btn" data-tool="official">回和官方比</button>
+     <button type="button" class="btn" data-tool="board">回看板</button></p>`:'';
    const back=parentSection()==='pool'
     ?`<button type="button" class="btn" data-zone="downstream">去下游售卖铺</button>`
     :`<button type="button" class="btn" data-tool="board">返回看板</button>`;
@@ -205,11 +217,11 @@
  };
  const applyToolNav=id=>{
   if(id==='board'||id==='monitor'||!id){
-   // monitor 已并进看板
    if(parentSection()==='pool'||zone==='pool'){tool='servers';labTab=null;}
    else{tool=null;labTab=null;}
   }
-  else if(id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='tools';labTab=labTab||DEEP_DEFAULT.upstream;}
+  else if(id==='official'||id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='tools';labTab=id==='official'?'official':(labTab==='identity'||labTab==='compare'||!labTab?'official':labTab);}
+  else if(id==='stress'){tool='tools';labTab='stress';}
   else if(id==='deep'&&zone==='pool'){tool='servers';labTab=null;}
   else if(id==='deep'){tool='deep';labTab=labTab||DEEP_DEFAULT[parentSection()]||null;}
   else if(zone==='pool'&&!ZONE_TOOLS.pool.has(id)){tool='servers';labTab=null;}
@@ -443,7 +455,7 @@
    <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次</p></div>
    <div class="row-actions"><button type="button" class="btn primary" data-refresh>刷新</button></div></header>
    <div class="body">
-    <p class="dense-note">一页看完：厂商 → Key → 型号。成本核对在「对账」；验真/对比/压测在「工具」；同步与测连通点蓝字进操作台。</p>
+    <p class="dense-note">一页看完：厂商 → Key → 型号。真伪/答得好坏在「和官方比」；供应扣费核对是次要入口；同步与测连通点蓝字进操作台。</p>
     <div class="grid muted-stats">
      <div class="stat"><small>有效 Key（跨厂合计）</small><b>${u.active}</b></div>
      <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
@@ -579,7 +591,8 @@
    <section class="panel bare"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
     <p>同步用量/目录 · 展开型号后测连通 · 停用在卡片底部危险区</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
-   <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
+   <p class="supplier-foot">和官方比 → <button type="button" data-hash="upstream/tools/official">上游 · 和官方比</button>
+    · 供应扣费核对（逐笔，非测试总账）→ <button type="button" data-hash="upstream/billing">打开</button></p>
    ${registerForm(supplierId)}`;
  }
 
@@ -713,7 +726,7 @@
  }
 
  const titles={
-  upstream:['上游 Key','看板看通不通；对账核供应成本；工具做验真 / 对比 / 压测。'],
+  upstream:['上游 Key','看板看通不通；和官方比看真伪/质量；供应扣费核对比对账单。'],
   suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
   supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测连通 / 停用过期残留。'],
   pool:['能力池 · 上海','服务器与路由总闸；业务铺在下游售卖。'],
@@ -1059,7 +1072,10 @@
   }
   // Lab iframe 内点「评测 Key」等深链：同步外壳标题与返回条
   if(e.data?.type==='lab-tab'&&e.source===labFrame()?.contentWindow&&typeof e.data.tab==='string'){
-   if(parentSection()==='upstream'){tool='tools';labTab=e.data.tab;labDesiredTab=e.data.tab;draw();}
+   if(parentSection()==='upstream'){
+    let t=e.data.tab;if(t==='identity'||t==='compare')t='official';
+    tool=t==='billing'?'billing':'tools';labTab=t==='billing'?null:t;labDesiredTab=t==='billing'?'billing':t;draw();
+   }
    return;
   }
   if(e.source!==parent||e.data?.type!=='workspace-navigate')return;
