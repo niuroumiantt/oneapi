@@ -619,7 +619,8 @@
   const tabs=visible.map(p=>{
    const n=(p.model_ids||[]).length;
    const st=p.status==='active'?'生效':'停用';
-   return `<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="${p.id===activeId?'active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${st} · 型号 <b class="pool-model-n">${n}</b></small></button>`;
+   const kindClass=p.kind==='employee'||p.kind==='customer_default'||p.kind==='campaign'?` pool-${p.kind}`:'';
+   return `<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="tab${kindClass}${p.id===activeId?' active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${st} · 型号 <b class="pool-model-n">${n}</b></small></button>`;
   }).join('');
   const hiddenBlock=hidden.length?`<details class="pool-hidden-fold"><summary>已隐藏促销池 ${hidden.length}</summary>
    <div class="pool-hidden-list">${hidden.map(p=>`<button type="button" class="btn" data-sell-pool="${esc(p.id)}">${esc(p.name)} · 型号 <b class="pool-model-n">${(p.model_ids||[]).length}</b></button>

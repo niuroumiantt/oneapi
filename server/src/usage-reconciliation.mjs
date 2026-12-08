@@ -102,6 +102,15 @@ export async function syncKerapi(pool,box,credentialId,actor){
   });
  }finally{if(locked)await db.query('SELECT pg_advisory_unlock(148921,10)');db.release()}
 }
+function shanghaiDay(iso){
+ const d=new Date(iso);if(Number.isNaN(d.getTime()))return null;
+ return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+}
+function emptyDayBucket(day){
+ return {day,matched:0,different:0,pending:0,incomplete:0,missing_request_id:0,ambiguous:0,calls:0,
+  by_pool:{employee:0,customer_default:0,campaign:0,unknown:0},
+  down_in:0,down_out:0,up_in:0,up_out:0};
+}
 export async function usageView(pool,supplierId){
  const creds=(await pool.query(`SELECT c.id,c.label,c.base_url,c.disabled_at FROM supplier_lab_credentials c JOIN supplier_lab_suppliers s ON s.id=c.supplier_id WHERE s.canonical_supplier_id=$1`,[supplierId])).rows;
  const ids=creds.map(c=>c.id);
@@ -109,9 +118,104 @@ export async function usageView(pool,supplierId){
  const local=(await pool.query(`SELECT t.*,e.model_id,e.credential_id FROM supplier_lab_transactions t JOIN supplier_lab_endpoints e ON e.id=t.endpoint_id WHERE e.credential_id=ANY($1::uuid[]) ORDER BY t.created_at DESC LIMIT 200`,[ids])).rows;
  const syncs=(await pool.query(`SELECT DISTINCT ON(credential_id) credential_id,record_count,created_at FROM supplier_usage_syncs WHERE credential_id=ANY($1::uuid[]) ORDER BY credential_id,created_at DESC`,[ids])).rows;
  const models=new Map();for(const r of records){const b=r.evidence,key=r.credential_id+'|'+b.model_id;let m=models.get(key);if(!m){m={credential_id:r.credential_id,model_id:b.model_id,calls:0,month_calls:0,input:0,output:0,cache:0,cache_unknown:0,amount:null,unpriced:0,latest:b,first_at:b.created_at};models.set(key,m)}m.calls++;if(new Date(Date.parse(b.created_at)+28800000).toISOString().slice(0,7)===new Date(Date.now()+28800000).toISOString().slice(0,7))m.month_calls++;m.input+=b.input_tokens??0;m.output+=b.output_tokens??0;m.cache+=b.cached_input_tokens??0;if(b.cached_input_tokens===null)m.cache_unknown++;if(b.currency==='CNY'&&b.amount!==null)m.amount=format(units(m.amount||'0')+units(b.amount));else m.unpriced++;m.first_at=b.created_at}
- return {credentials:creds,syncs,upstream_records:records,scope:'synced_key_records_not_complete_account_bill',models:[...models.values()],rows:local.map(t=>({id:t.id,run_id:t.run_id,case_id:t.case_id,created_at:t.created_at,model_id:t.model_id,credential_id:t.credential_id,upstream_request_id:t.upstream_request_id,input_tokens:t.input_tokens,cached_input_tokens:t.cached_input_tokens,output_tokens:t.output_tokens,latency_ms:t.latency_ms,estimated_cost_yuan:t.estimated_cost_yuan,...reconcile(t,records.filter(r=>r.credential_id===t.credential_id&&r.evidence.request_id===t.upstream_request_id).map(r=>r.evidence))}))};
+ return {traffic:'lab',credentials:creds,syncs,upstream_records:records,scope:'synced_key_records_not_complete_account_bill',models:[...models.values()],rows:local.map(t=>({id:t.id,run_id:t.run_id,case_id:t.case_id,created_at:t.created_at,model_id:t.model_id,credential_id:t.credential_id,upstream_request_id:t.upstream_request_id,input_tokens:t.input_tokens,cached_input_tokens:t.cached_input_tokens,output_tokens:t.output_tokens,latency_ms:t.latency_ms,estimated_cost_yuan:t.estimated_cost_yuan,...reconcile(t,records.filter(r=>r.credential_id===t.credential_id&&r.evidence.request_id===t.upstream_request_id).map(r=>r.evidence))}))};
+}
+/** Pool downstream calls ↔ KerAPI logs for one canonical supplier. */
+export async function poolUsageView(pool,supplierId,{days=30,pool_kind=null,day=null}={}){
+ const daysN=Math.min(Math.max(Number(days)||30,1),93);
+ const creds=(await pool.query(`SELECT c.id,c.label,c.base_url,c.disabled_at FROM supplier_lab_credentials c JOIN supplier_lab_suppliers s ON s.id=c.supplier_id WHERE s.canonical_supplier_id=$1`,[supplierId])).rows;
+ const ids=creds.map(c=>c.id);
+ if(!ids.length)return {traffic:'pool',credentials:[],syncs:[],upstream_records:[],rows:[],calendar:[],days:daysN,pool_kind:pool_kind||null,selected_day:day||null,scope:'pool_vs_kerapi'};
+ const records=(await pool.query(`SELECT credential_id,request_id,model_id,occurred_at,evidence FROM supplier_usage_records WHERE credential_id=ANY($1::uuid[]) AND occurred_at>now()-($2::int * interval '1 day') ORDER BY occurred_at DESC LIMIT 5000`,[ids,daysN])).rows;
+ const syncs=(await pool.query(`SELECT DISTINCT ON(credential_id) credential_id,record_count,created_at FROM supplier_usage_syncs WHERE credential_id=ANY($1::uuid[]) ORDER BY credential_id,created_at DESC`,[ids])).rows;
+ const emp=(await pool.query(`SELECT c.id,c.created_at,c.model_id,c.credential_id,c.upstream_request_id,c.input_tokens,c.cached_input_tokens,c.output_tokens,c.latency_ms,c.charged_yuan::text AS charged_yuan,c.status,
+   k.sell_pool_id,p.kind AS pool_kind,p.name AS pool_name,'employee'::text AS traffic
+  FROM employee_calls c
+  JOIN employee_api_keys k ON k.id=c.key_id
+  LEFT JOIN sell_pools p ON p.id=k.sell_pool_id
+  WHERE c.credential_id=ANY($1::uuid[]) AND c.created_at>now()-($2::int * interval '1 day')
+  ORDER BY c.created_at DESC LIMIT 4000`,[ids,daysN])).rows;
+ const cust=(await pool.query(`SELECT c.id,c.created_at,c.model_id,c.credential_id,c.upstream_request_id,c.input_tokens,c.cached_input_tokens,c.output_tokens,c.latency_ms,c.charged_yuan::text AS charged_yuan,c.status,
+   k.sell_pool_id,p.kind AS pool_kind,p.name AS pool_name,'customer'::text AS traffic
+  FROM customer_calls c
+  JOIN customer_api_keys k ON k.id=c.key_id
+  LEFT JOIN sell_pools p ON p.id=k.sell_pool_id
+  WHERE c.credential_id=ANY($1::uuid[]) AND c.created_at>now()-($2::int * interval '1 day')
+  ORDER BY c.created_at DESC LIMIT 4000`,[ids,daysN])).rows;
+ let locals=[...emp,...cust].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+ if(pool_kind&&['employee','customer_default','campaign'].includes(pool_kind))locals=locals.filter(r=>(r.pool_kind||'unknown')===pool_kind);
+ const billIndex=new Map();
+ for(const r of records){
+  const k=r.credential_id+'|'+r.request_id;
+  if(!billIndex.has(k))billIndex.set(k,[]);
+  billIndex.get(k).push(r.evidence);
+ }
+ const rows=locals.map(t=>{
+  const cand=t.credential_id&&t.upstream_request_id?(billIndex.get(t.credential_id+'|'+t.upstream_request_id)||[]):[];
+  const rec=reconcile({
+   upstream_request_id:t.upstream_request_id,model_id:t.model_id,
+   input_tokens:t.input_tokens==null?null:Number(t.input_tokens),
+   cached_input_tokens:t.cached_input_tokens==null?null:Number(t.cached_input_tokens),
+   output_tokens:t.output_tokens==null?null:Number(t.output_tokens),
+   estimated_cost_yuan:null,latency_ms:t.latency_ms
+  },cand);
+  const d=shanghaiDay(t.created_at);
+  return {
+   id:t.id,created_at:t.created_at,day:d,model_id:t.model_id,credential_id:t.credential_id,
+   upstream_request_id:t.upstream_request_id,input_tokens:t.input_tokens,cached_input_tokens:t.cached_input_tokens,
+   output_tokens:t.output_tokens,latency_ms:t.latency_ms,charged_yuan:t.charged_yuan,call_status:t.status,
+   traffic:t.traffic,pool_kind:t.pool_kind||'unknown',pool_name:t.pool_name||null,sell_pool_id:t.sell_pool_id||null,
+   ...rec
+  };
+ });
+ const cal=new Map();
+ const todayKey=shanghaiDay(new Date().toISOString())||new Date().toISOString().slice(0,10);
+ const today=new Date(todayKey+'T12:00:00+08:00');
+ for(let i=daysN-1;i>=0;i--){
+  const x=new Date(today.getTime()-i*86400000);
+  const key=shanghaiDay(x.toISOString())||x.toISOString().slice(0,10);
+  cal.set(key,emptyDayBucket(key));
+ }
+ for(const r of rows){
+  if(!r.day||!cal.has(r.day))continue;
+  const b=cal.get(r.day);b.calls++;
+  const pk=b.by_pool[r.pool_kind]!=null?r.pool_kind:'unknown';b.by_pool[pk]=(b.by_pool[pk]||0)+1;
+  if(r.status==='matched')b.matched++;
+  else if(r.status==='different')b.different++;
+  else if(r.status==='incomplete')b.incomplete++;
+  else if(r.status==='missing_request_id')b.missing_request_id++;
+  else if(r.status==='ambiguous')b.ambiguous++;
+  else b.pending++;
+  b.down_in+=Number(r.input_tokens)||0;b.down_out+=Number(r.output_tokens)||0;
+  b.up_in+=Number(r.bill?.input_tokens)||0;b.up_out+=Number(r.bill?.output_tokens)||0;
+ }
+ const selected=day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:null;
+ const scoped=selected?rows.filter(r=>r.day===selected):rows;
+ const detail=scoped.slice(0,500);
+ return {
+  traffic:'pool',credentials:creds,syncs,upstream_records:records.slice(0,500),
+  scope:'pool_vs_kerapi',days:daysN,pool_kind:pool_kind||null,selected_day:selected,
+  calendar:[...cal.values()],rows:detail,totals:{
+   calls:scoped.length,
+   matched:scoped.filter(r=>r.status==='matched').length,
+   different:scoped.filter(r=>r.status==='different').length,
+   pending:scoped.filter(r=>r.status==='pending').length,
+   incomplete:scoped.filter(r=>r.status==='incomplete').length,
+   missing_request_id:scoped.filter(r=>r.status==='missing_request_id').length
+  }
+ };
 }
 export function usageRoutes(app,pool,requireStaff,box){
  app.post('/api/staff/lab/credentials/:id/sync-usage',requireStaff,async(req,res)=>{requireTechnical(req);res.json(await syncKerapi(pool,box,id(req.params.id),req.actor))});
- app.get('/api/staff/lab/usage-reconciliation',requireStaff,async(req,res)=>{requireTechnical(req);res.json(await usageView(pool,id(req.query.supplier_id)))});
+ app.get('/api/staff/lab/usage-reconciliation',requireStaff,async(req,res)=>{
+  requireTechnical(req);
+  const supplierId=id(req.query.supplier_id);
+  if(req.query.traffic==='pool'){
+   res.json(await poolUsageView(pool,supplierId,{
+    days:req.query.days,pool_kind:req.query.pool_kind||null,day:req.query.day||null
+   }));
+   return;
+  }
+  res.json(await usageView(pool,supplierId));
+ });
 }

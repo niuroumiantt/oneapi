@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeKerapi,normalizeKerapiTokenUsage,reconcile,redactEvidence,difference,recomputeKerapi} from '../src/usage-reconciliation.mjs';
+import {normalizeKerapi,normalizeKerapiTokenUsage,reconcile,redactEvidence,difference,recomputeKerapi,poolUsageView} from '../src/usage-reconciliation.mjs';
 import {readAliyun,rpcBody} from '../src/aliyun-readonly.mjs';
 const expr='(tier("base", p * 0.142857142857 + c * 0.571428571429 + cr * 0.002857142857)) * (weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") < 6 && hour("Asia/Shanghai") >= 9 && hour("Asia/Shanghai") < 12 ? 2 : 1) * (weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") < 6 && hour("Asia/Shanghai") >= 14 && hour("Asia/Shanghai") < 18 ? 2 : 1)';
 const bill=(i=44,o=20,amount='0.000126')=>normalizeKerapi({request_id:'r1',model_name:'deepseek-v4.1-flash',created_at:1794284857,type:2,prompt_tokens:i,completion_tokens:o,quota:9,other:JSON.stringify({cache_tokens:0,billing_amount:amount,billing_currency:{code:'CNY',exchange_rate:7,quota_per_unit:500000},pricing_ratio:1,billing_mode:'tiered_expr',expr_b64:Buffer.from(expr).toString('base64'),duration_ms:1043})});
@@ -34,6 +34,24 @@ test('normalizeKerapiTokenUsage accepts NewAPI envelopes and unlimited quota',()
  assert.equal(open.unlimited_quota,true);assert.equal(open.total_available,null);
  assert.equal(normalizeKerapiTokenUsage({success:false}),null);
  assert.equal(normalizeKerapiTokenUsage(null),null);
+});
+test('poolUsageView joins downstream calls to KerAPI evidence and builds Shanghai day calendar',async()=>{
+ const sid='11111111-1111-4111-8111-111111111111',cid='22222222-2222-4222-8222-222222222222';
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const created=new Date().toISOString();
+ const evidence=bill(10,2,'0.000014');
+ const pool={query:async(sql,params)=>{
+  if(sql.includes('FROM supplier_lab_credentials'))return {rows:[{id:cid,label:'k',base_url:'https://kerapi.cn',disabled_at:null}]};
+  if(sql.includes('FROM supplier_usage_records'))return {rows:[{credential_id:cid,request_id:'r1',model_id:evidence.model_id,occurred_at:created,evidence}]};
+  if(sql.includes('FROM supplier_usage_syncs'))return {rows:[{credential_id:cid,record_count:1,created_at:created}]};
+  if(sql.includes('FROM employee_calls'))return {rows:[{id:'33333333-3333-4333-8333-333333333333',created_at:created,model_id:evidence.model_id,credential_id:cid,upstream_request_id:'r1',input_tokens:10,cached_input_tokens:0,output_tokens:2,latency_ms:100,charged_yuan:'0.01',status:'settled',sell_pool_id:null,pool_kind:'employee',pool_name:'内部员工',traffic:'employee'}]};
+  if(sql.includes('FROM customer_calls'))return {rows:[]};
+  throw new Error('unexpected sql '+sql.slice(0,80));
+ }};
+ const view=await poolUsageView(pool,sid,{days:7});
+ assert.equal(view.traffic,'pool');assert.equal(view.rows.length,1);assert.equal(view.rows[0].status,'matched');assert.equal(view.rows[0].pool_kind,'employee');
+ assert.ok(view.calendar.some(d=>d.day===day&&d.matched===1&&d.by_pool.employee===1));
+ assert.equal(view.totals.matched,1);
 });
 test('Aliyun reader uses only fixed read operations and keeps denied billing unknown',async()=>{
  const calls=[];const d=await readAliyun({region:'cn-shanghai',product:'ecs'},async(a,s,op,p)=>{calls.push(op);if(s==='bss'){const e=Error();e.code='Forbidden';throw e}return {TotalCount:1,Instances:{Instance:[{InstanceId:'i-test',Status:'Running',InternetMaxBandwidthOut:5}]}}});

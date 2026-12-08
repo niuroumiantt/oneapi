@@ -69,7 +69,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/同步用量|同步目录|测连通|停用 Key|清过期型号/);
  assert.match(js,/测连通|key-models-fold[\s\S]*data-probe/);
  const labJs=readFileSync(new URL('../private/supplier-lab.js',import.meta.url),'utf8');
- assert.match(labJs,/本网关调用 ↔ 上游扣费|供应扣费核对|不是系统坏了|还没有可对的本网关探测记录/);
+ assert.match(labJs,/下游调用 ↔ 上游扣费|供应扣费核对|traffic=pool|bill-cal|pool-chip|还没有可对的下游调用/);
+ assert.match(html,/pool-employee|pool-customer_default|pool-campaign/);
  assert.match(labJs,/function officialView|是不是同款|谁答得好|返回和官方比|并发档位/);
  assert.match(readFileSync(new URL('../private/supplier-lab.html',import.meta.url),'utf8'),/lab-embed.*overflow:auto|height:100dvh/);
 });
