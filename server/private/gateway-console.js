@@ -404,7 +404,7 @@
    <div class="note" style="margin:4px 0 0">${s.key_count} Key · ${fmt(s.tokens_24h)} tok</div>
   </div>`).join('');
 
-  return `<section class="panel"><header><div><h2>上游 Key · 健康看板</h2>
+  return `<section class="panel bare"><header><div><h2>上游 Key · 健康看板</h2>
    <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div></header>
    <div class="body">
     <p class="dense-note">顶栏是跨厂合计；「按厂商」才是谁贡献了调用。点厂商卡片 / 分组标题 → 供应商操作台。验真对比在「工具」；定时巡检在「监测」。</p>
@@ -419,7 +419,7 @@
     ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
     ${healthMatrixHtml(u.keys)}
    </div></section>
-   <section class="panel"><header><div><h2>全量 Key · 按厂商分组</h2>
+   <section class="panel bare"><header><div><h2>全量 Key · 按厂商分组</h2>
     <p>延迟列优先显示轻探针（测延迟/监测）；Lab 样本列为验收压测，空=还没跑过验收，不是故障。</p></div></header>
    ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
  }
