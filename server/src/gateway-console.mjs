@@ -241,17 +241,16 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      amount:String(upstream.reduce((s,k)=>s+Number(k.amount_24h||0),0))
     },
     actions:[
-     {id:'tools',label:'工具 · 验真/对比',href:'#upstream/tools/identity'},
-     {id:'watch',label:'上游监测',href:'#upstream/monitor'},
+     {id:'verify',label:'验真 · 身份/对比',href:'#upstream/verify/identity'},
      {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
     ]
    },
    vendors:{
-    focus:'厂商 Tab 直达 Dashboard。登记 sk-、同步目录与用量；验真/对比请进「上游 Key → 工具」。同步窗口≠完整账户账单。',
+    focus:'厂商 Tab 直达 Dashboard。登记 sk-、同步目录与用量；验真/对比请进「上游 Key → 验真」。同步窗口≠完整账户账单。',
     items:vendors,
     actions:[
      {id:'billing',label:'逐笔对账',href:'#upstream/billing'},
-     {id:'tools',label:'验真 / 对比工具',href:'#upstream/tools/identity'}
+     {id:'verify',label:'验真 / 对比',href:'#upstream/verify/identity'}
     ]
    },
    pool:{
@@ -286,7 +285,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     actions:[
      {id:'suppliers',label:'去供应商管理挂型号',href:'#suppliers'},
      {id:'reconcile',label:'逐笔对账',href:'#upstream/billing'},
-     {id:'upstream_logs',label:'上游原始日志',href:'#upstream/deep/upstream'}
+     {id:'upstream_logs',label:'上游原始日志',href:'#upstream/billing'}
     ]
    }
   });

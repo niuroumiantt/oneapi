@@ -31,7 +31,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/panel bare|上游 Key · 健康看板/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
- assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*监测.*对账.*工具|tools/);
+ assert.match(js,/upstream\/verify|UPSTREAM_TOOL_TABS|看板.*对账.*验真|VERIFY_LABS|跑一轮巡检|data-key-watch-run/);
+ assert.doesNotMatch(js,/\['board','看板'\],\['monitor','监测'\],\['billing','对账'\],\['tools','工具'\]/);
  assert.doesNotMatch(js,/supplierToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'identity\'/);
  assert.match(js,/renderPool|上海/);
  assert.match(js,/心跳超时/);
@@ -43,7 +44,7 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/唯一技术后台|#console\/technical|主入口/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|供应商/);
- assert.match(doc,/厂商|四区|验真|三档探针|catalog_stale|工具/);
+ assert.match(doc,/厂商|四区|验真|三档探针|catalog_stale|不留清单|跑一轮巡检|#upstream\/verify/);
  assert.match(doc,/售卖 Pool|customer_default|推广码/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/103_endpoint_catalog_stale\.sql/);
  assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models|disable-stale|catalog_stale_at/);

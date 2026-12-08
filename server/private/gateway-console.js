@@ -10,16 +10,18 @@
  /** @type {{credentialId:string,supplierId:string,label:string,modelIds:string[],selected:string[],error:string|null}|null} */
  let registerWizard=null;
  let showDisabledKeys=false;
+ let watchInfo=null,watchLoading=false;
  const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
  const ZONE_TOOLS={
   suppliers:new Set([]),
-  upstream:new Set(['monitor','billing','tools','identity','compare','deep']),
+  upstream:new Set(['billing','verify','identity','compare','agentcmp','deep','tools','monitor']),
   pool:new Set(['servers','capacity','routing','prices','deep']),
   downstream:new Set(['deep','billing'])
  };
- const TOOL_LAB={identity:'identity',compare:'compare',monitor:'monitor',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
+ const TOOL_LAB={identity:'identity',compare:'compare',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
  const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'routing',downstream:'billing'};
- const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['agentcmp','Agent 对比'],['features','功能'],['matrix','矩阵'],['evalkeys','评测 Key'],['keys','采购 Key'],['tests','验收'],['stress','压测']];
+ const VERIFY_LABS=new Set(['identity','compare','agentcmp']);
+ const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['agentcmp','Agent 对比']];
  const applyHashState=state=>{
   zone=state.zone;tool=state.tool;labTab=state.labTab;
   if(state.supplierId!==undefined)supplierId=state.supplierId;
@@ -30,17 +32,21 @@
   if(m)return {zone:'supplier',supplierId:m[1],tool:null,labTab:null};
   const parts=h.split('/').filter(Boolean);
   let z=parts[0]==='overview'?'suppliers':parts[0];
-  // Legacy: 验真/对比/深测曾挂在供应商区 → 迁到上游 Key · 工具
-  if(z==='suppliers'&&parts[1]&&['identity','compare','deep','tools'].includes(parts[1])){
-   z='upstream';
-   if(parts[1]==='deep'||parts[1]==='tools')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]||DEEP_DEFAULT.upstream};
-   return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[1]};
+  // Legacy: 验真/对比曾挂供应商区；tools/deep/monitor → 验真或看板
+  if(z==='suppliers'&&parts[1]&&['identity','compare','agentcmp','deep','tools','verify'].includes(parts[1])){
+   if(parts[1]==='deep'||parts[1]==='tools'||parts[1]==='verify'){
+    const lab=parts[2]||DEEP_DEFAULT.upstream;
+    return {zone:'upstream',supplierId:null,tool:'verify',labTab:lab};
+   }
+   return {zone:'upstream',supplierId:null,tool:'verify',labTab:parts[1]};
   }
   if(!ZONE_OK.has(z))return {zone:'suppliers',supplierId:null,tool:null,labTab:null};
+  // Old monitor tab → board (patrol lives on the board)
+  if(z==='upstream'&&parts[1]==='monitor')return {zone:'upstream',supplierId:null,tool:null,labTab:null};
   let t=null,lt=null;
-  if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;}
+  if(z==='upstream'&&(parts[1]==='tools'||parts[1]==='deep'||parts[1]==='verify')){t='verify';lt=parts[2]||DEEP_DEFAULT.upstream;}
   else if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
-  else if(parts[1]==='identity'||parts[1]==='compare'){t='tools';lt=parts[1];}
+  else if(parts[1]==='identity'||parts[1]==='compare'||parts[1]==='agentcmp'){t='verify';lt=parts[1];}
   else if(parts[1]&&(ZONE_TOOLS[z]||new Set()).has(parts[1])){t=parts[1];}
   return {zone:z,supplierId:z==='suppliers'?supplierId:null,tool:t,labTab:lt};
  };
@@ -52,7 +58,7 @@
  const parentSection=()=>zone==='supplier'||zone==='suppliers'?'suppliers':zone;
  const reportSection=()=>{
   const z=parentSection();
-  if(tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/tools'+(labTab?'/'+labTab:'');
+  if(tool==='verify'||tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/verify'+(labTab?'/'+labTab:'');
   if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
   if(tool)return z+'/'+tool;
   return z;
@@ -60,7 +66,7 @@
  const hashForState=()=>{
   if(zone==='supplier'&&supplierId&&!tool)return 'supplier/'+supplierId;
   const z=parentSection();
-  if(tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/tools'+(labTab?'/'+labTab:'');
+  if(tool==='verify'||tool==='tools'||(tool==='deep'&&z==='upstream'))return z+'/verify'+(labTab?'/'+labTab:'');
   if(tool==='deep')return z+'/deep'+(labTab?'/'+labTab:'');
   if(tool)return z+'/'+tool;
   return z;
@@ -98,12 +104,12 @@
  };
  const supplierToolTabs=()=>'';
  const poolToolTabs=()=>toolTabsHtml([['board','采样 · 总闸'],['servers','服务器'],['capacity','容量'],['routing','路由'],['prices','定价'],['deep','深测']],tool==='tools'?'deep':(tool||'board'));
- const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
+ const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['billing','对账'],['verify','验真']],(tool==='verify'||tool==='tools'||tool==='deep')?'verify':(tool||'board'));
  const labEmbedTab=()=>{
-  if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
+  if(tool==='verify'||tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
   return TOOL_LAB[tool]||'tests';
  };
- const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],monitor:['上游监测','持续探测成功率与延迟。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],deep:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','负载与限流验证。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','官方对照 sk。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
+ const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],verify:['验真','身份检测 · 型号对比 · Agent 对比。'],tools:['验真','身份检测 · 型号对比 · Agent 对比。'],deep:['验真','身份检测 · 型号对比 · Agent 对比。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','负载与限流验证。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['官方对照 Key','评测用官方 sk，不进员工路由。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
  let labWarmed=false,labReady=false,labWarmTimer=0,labDesiredTab=null;
  const labDock=()=>document.getElementById('labDock');
  const labFrame=()=>document.getElementById('labFrame');
@@ -157,9 +163,11 @@
  };
  const renderLabChrome=()=>{
   const tab=labEmbedTab();
-  const tip=LAB_TITLES[tab]||LAB_TITLES.tools;
-  const sub=parentSection()==='upstream'&&(tool==='tools'||tool==='deep')
-   ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${tab===id?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${tab===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`
+  const tip=LAB_TITLES[tab]||LAB_TITLES.verify;
+  const onVerify=parentSection()==='upstream'&&(tool==='verify'||tool==='tools'||tool==='deep');
+  const sub=onVerify
+   ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${tab===id?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${tab===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>
+   <p class="dense-note" style="margin:0 0 8px">官方对照 sk 是验真前置配置，不是独立产品。 <button type="button" class="btn" data-lab-tool="evalkeys">官方对照 Key</button></p>`
    :'';
   return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2>
    <p>${esc(tip[1])} · ${labReady?'已预热，即时切换':'首次加载会稍慢，之后切换秒开'}</p></div>
@@ -167,7 +175,7 @@
  };
  const applyToolNav=id=>{
   if(id==='board'||!id){tool=null;labTab=null;}
-  else if(id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='tools';labTab=labTab||DEEP_DEFAULT.upstream;}
+  else if(id==='verify'||id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='verify';labTab=labTab&&(VERIFY_LABS.has(labTab)||labTab==='evalkeys')?labTab:DEEP_DEFAULT.upstream;}
   else if(id==='deep'){tool='deep';labTab=labTab||DEEP_DEFAULT[parentSection()]||null;}
   else{tool=id;labTab=null;}
   if((zone==='supplier'||zone==='suppliers')&&tool)zone='upstream';
@@ -393,6 +401,33 @@
   return blocks+dead;
  }
 
+
+ async function refreshWatchInfo(){
+  if(watchLoading)return;
+  watchLoading=true;
+  try{
+   watchInfo=await api('/api/staff/lab/key-watch');
+  }catch(err){
+   watchInfo={error:err.message};
+  }finally{
+   watchLoading=false;
+  }
+ }
+ function watchBannerHtml(){
+  if(watchLoading&&!watchInfo)return `<div class="watch-banner"><span class="dense-note">巡检摘要加载中…</span></div>`;
+  if(watchInfo?.error)return `<div class="watch-banner"><span class="dense-note">巡检摘要暂不可用：${esc(watchInfo.error)}</span>
+   <button type="button" class="btn primary" data-key-watch-run>跑一轮巡检</button></div>`;
+  const run=watchInfo?.last_run;
+  const open=(watchInfo?.events||[]).filter(e=>e.level!=='info');
+  const whenRun=run?(run.finished_at||run.started_at):null;
+  const interval=watchInfo?.interval_minutes??'—';
+  return `<div class="watch-banner">
+   <div><strong>定时巡检</strong>
+    <span class="dense-note">每 ${esc(interval)} 分钟 · ${whenRun?'上次 '+esc(when(whenRun)):'尚未跑过'}${open.length?` · ${open.length} 项告警`:' · 无告警'}${watchInfo?.running?' · 进行中…':''}</span>
+   </div>
+   <button type="button" class="btn primary" data-key-watch-run ${watchInfo?.running?'disabled':''}>${watchInfo?.running?'巡检中…':'跑一轮巡检'}</button>
+  </div>`;
+ }
  function renderUpstream(){
   const u=data.upstream,agg=u.aggregate_7d,a24=u.aggregate_24h||{calls:0,amount:'0'};
   const tokens24=u.keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0);
@@ -403,11 +438,13 @@
    <small>${esc(s.name)}</small><b style="font-size:15px">${s.calls_24h} · ${yuan(s.amount_24h)}</b>
    <div class="note" style="margin:4px 0 0">${s.key_count} Key · ${fmt(s.tokens_24h)} tok</div>
   </div>`).join('');
+  if(zone==='upstream'&&!tool&&!watchInfo&&!watchLoading)void refreshWatchInfo().then(()=>{if(zone==='upstream'&&!tool)draw();});
 
   return `<section class="panel bare"><header><div><h2>上游 Key · 健康看板</h2>
    <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div></header>
    <div class="body">
-    <p class="dense-note">顶栏是跨厂合计；「按厂商」才是谁贡献了调用。点厂商卡片 / 分组标题 → 供应商操作台。验真对比在「工具」；定时巡检在「监测」。</p>
+    ${watchBannerHtml()}
+    <p class="dense-note">顶栏是跨厂合计；「按厂商」才是谁贡献了调用。点厂商卡片 / 分组标题 → 供应商操作台。巡检写回各 Key 的 last_check_*；验真对比在「验真」Tab。</p>
     <div class="grid muted-stats">
      <div class="stat"><small>有效 Key（跨厂合计）</small><b>${u.active}</b></div>
      <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
@@ -420,7 +457,7 @@
     ${healthMatrixHtml(u.keys)}
    </div></section>
    <section class="panel bare"><header><div><h2>全量 Key · 按厂商分组</h2>
-    <p>延迟列优先显示轻探针（测延迟/监测）；Lab 样本列为验收压测，空=还没跑过验收，不是故障。</p></div></header>
+    <p>延迟列优先显示轻探针（测延迟/巡检）；Lab 样本列为验收压测，空=还没跑过验收，不是故障。</p></div></header>
    ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
  }
 
@@ -546,7 +583,7 @@
    <section class="panel compact"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
     <p>1 把满宽 · 2–4 把均分占满 · 型号默认折叠（展开区内滚动）</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
-   <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
+   <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/verify/identity">上游 Key · 验真</button>（不在本页叠入口）</p>
    ${registerForm(supplierId)}`;
  }
 
@@ -657,8 +694,8 @@
  }
 
  const titles={
-  upstream:['上游 Key','健康看板：延迟 / 成功率 / 目录漂移；监测 · 对账 · 工具（验真/对比/Agent）。'],
-  suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
+  upstream:['上游 Key','健康看板（含巡检）· 对账 · 验真（身份/对比/Agent）。'],
+  suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 验真」。'],
   supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测延迟 / 停用过期残留。'],
   pool:['能力池 · 上海阿里云','采样、总闸；服务器 / 容量 / 路由挂本区。'],
   downstream:['官网默认池','跨供应商型号目录：勾选进池、观察用量；客户 Key 跟随本池。']
@@ -716,7 +753,7 @@
   const labTool=e.target.closest('[data-lab-tool]');
   if(labTool){
    e.preventDefault();
-   tool='tools';labTab=labTool.dataset.labTool;zone='upstream';
+   tool='verify';labTab=labTool.dataset.labTool;zone='upstream';
    draw();return;
   }
   const toolBtn=e.target.closest('[data-tool]');
@@ -801,6 +838,17 @@
     await load();toast('推广码已停用');
    }catch(err){toast(err.message);}
    finally{promoOff.disabled=false;}
+   return;
+  }
+  const watchRun=e.target.closest('[data-key-watch-run]');
+  if(watchRun){
+   watchRun.disabled=true;watchRun.textContent='巡检中…';
+   try{
+    const r=await api('/api/staff/lab/key-watch/run',{method:'POST',body:JSON.stringify({background:true,notify:false})});
+    toast(r.running?'巡检已开始，完成后自动刷新看板':'巡检完成');
+    await refreshWatchInfo();
+    await load();
+   }catch(err){toast(err.message);watchRun.disabled=false;watchRun.textContent='跑一轮巡检';}
    return;
   }
   const refreshUp=e.target.closest('[data-upstream-refresh]');

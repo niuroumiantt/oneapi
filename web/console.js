@@ -8,7 +8,7 @@
   business: ['apioverview','apimodels','apikeys','apiusage','apicompare','vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions','pending'],
   commerce: commercePages,
   finance: financePages,
-  technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market'],
+  technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'verify', 'tools', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market'],
   owner: [...new Set([...commercePages, ...financePages])] // legacy hash remap
  };
  const titles = { owner:'商务工作台', commerce:'商务工作台', finance:'财务工作台', business: '员工工作台', technical: '技术后台' };
@@ -18,25 +18,30 @@
   upstream:{zone:'upstream'}, keys:{zone:'upstream'}, credentials:{zone:'upstream'},
   models:{zone:'suppliers'}, catalog:{zone:'suppliers'}, market:{zone:'suppliers'},
   pool:{zone:'pool'}, downstream:{zone:'downstream'},
-  identity:{zone:'upstream',tool:'tools',lab:'identity'}, compare:{zone:'upstream',tool:'tools',lab:'compare'},
-  agentcmp:{zone:'upstream',tool:'tools',lab:'agentcmp'},
-  features:{zone:'upstream',tool:'tools',lab:'features'}, agents:{zone:'upstream',tool:'tools',lab:'agents'},
-  matrix:{zone:'upstream',tool:'tools',lab:'matrix'}, tests:{zone:'upstream',tool:'tools',lab:'tests'},
-  transactions:{zone:'upstream',tool:'tools',lab:'transactions'}, evalkeys:{zone:'upstream',tool:'tools',lab:'evalkeys'},
-  stress:{zone:'upstream',tool:'tools',lab:'stress'}, monitor:{zone:'upstream',tool:'monitor'},
+  identity:{zone:'upstream',tool:'verify',lab:'identity'}, compare:{zone:'upstream',tool:'verify',lab:'compare'},
+  agentcmp:{zone:'upstream',tool:'verify',lab:'agentcmp'},
+  evalkeys:{zone:'upstream',tool:'verify',lab:'evalkeys'},
+  verify:{zone:'upstream',tool:'verify',lab:'identity'},
+  // Legacy Lab sections remapped: accept/stress → pool deep; monitor → board
+  features:{zone:'pool',tool:'deep',lab:'features'}, agents:{zone:'pool',tool:'deep',lab:'agents'},
+  matrix:{zone:'pool',tool:'deep',lab:'matrix'}, tests:{zone:'pool',tool:'deep',lab:'tests'},
+  transactions:{zone:'pool',tool:'deep',lab:'transactions'},
+  stress:{zone:'pool',tool:'deep',lab:'stress'}, monitor:{zone:'upstream'},
   routing:{zone:'pool',tool:'routing'}, handoff:{zone:'pool',tool:'deep',lab:'handoff'},
   releases:{zone:'pool',tool:'deep',lab:'releases'},
   billing:{zone:'upstream',tool:'billing'}, servers:{zone:'pool',tool:'servers'},
   capacity:{zone:'pool',tool:'capacity'}, prices:{zone:'pool',tool:'prices'},
-  lab:{zone:'upstream',tool:'tools',lab:'identity'}
+  lab:{zone:'upstream',tool:'verify',lab:'identity'}, tools:{zone:'upstream',tool:'verify',lab:'identity'}
  };
  const positions = { owner:'home', commerce:'home', finance:'home', business: 'home', technical: 'suppliers' }, frames = {};
  let host = null, access = null, accessPromise = null, current = null, supplier = '', routeTicket = 0;
  const resolveTechnical = section => technicalRoute[section] || {zone:'suppliers'};
  const technicalHash = (section) => {
   const r = resolveTechnical(section);
-  if ((r.tool === 'deep' || r.tool === 'tools') && r.lab) return r.zone + '/tools/' + r.lab;
-  if (r.tool === 'deep' || r.tool === 'tools') return r.zone + '/tools';
+  if ((r.tool === 'verify' || r.tool === 'tools') && r.lab) return r.zone + '/verify/' + r.lab;
+  if (r.tool === 'verify' || r.tool === 'tools') return r.zone + '/verify';
+  if (r.tool === 'deep' && r.lab) return r.zone + '/deep/' + r.lab;
+  if (r.tool === 'deep') return r.zone + '/deep';
   if (r.tool) return r.zone + '/' + r.tool;
   return r.zone;
  };
@@ -220,7 +225,7 @@
    else if (m.surface === 'gateway') {
     // upstream/tools/identity → identity for bookmarkable console URL when tool is set
     const parts = String(section || 'suppliers').split('/');
-    section = (parts[1] === 'deep' || parts[1] === 'tools') ? (parts[2] || 'lab') : (parts[1] || parts[0] || 'suppliers');
+    section = (parts[1] === 'deep' || parts[1] === 'tools' || parts[1] === 'verify') ? (parts[2] || parts[1] || 'lab') : (parts[1] || parts[0] || 'suppliers');
     if (section === 'supplier') section = 'suppliers';
    }
    location.hash = 'console/' + m.workspace + (section ? '/' + section : '');
@@ -231,7 +236,7 @@
    // Gateway may report upstream/tools/identity — fold to a known console section.
    if (workspace === 'technical' && typeof section === 'string' && section.includes('/')) {
     const parts = section.split('/');
-    section = (parts[1] === 'deep' || parts[1] === 'tools') ? (parts[2] || 'lab') : (parts[1] || parts[0]);
+    section = (parts[1] === 'deep' || parts[1] === 'tools' || parts[1] === 'verify') ? (parts[2] || parts[1] || 'lab') : (parts[1] || parts[0]);
    }
    if (section === 'supplier') section = 'suppliers';
    if (!known[workspace]?.includes(section)) return;
