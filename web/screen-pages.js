@@ -15,9 +15,11 @@
  const nativeSettingsScroll=el=>el.matches('.pc-stage:has(.personal-settings)');
  // Gateway technical console: native scroll, not "上一页/下一页".
  const nativeGatewayScroll=()=>document.documentElement.classList.contains('gateway-console')||location.pathname.includes('/gateway/');
+ // Lab embed (验真/对账/压测 iframe): same — mouse wheel only, no pager chrome.
+ const nativeLabEmbedScroll=()=>document.documentElement.classList.contains('lab-embed')||document.body.classList.contains('lab-embed');
  // The registration/login canvas scrolls natively; never convert it into paged "上一页/下一页" controls.
  const authScroll=el=>el.closest?.('.auth-dashboard')||el.querySelector?.('.live-auth-layout');
- const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeGatewayScroll()||authScroll(el);
+ const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeGatewayScroll()||nativeLabEmbedScroll()||authScroll(el);
  const visible=el=>el.isConnected&&el.getClientRects().length&&!el.closest('[hidden],dialog:not([open]),.sp-controls');
  const px=n=>Math.max(0,Math.round(n))+'px';
  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));

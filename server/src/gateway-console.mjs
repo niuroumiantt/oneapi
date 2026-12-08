@@ -238,18 +238,13 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
      calls:upstream.reduce((s,k)=>s+(k.calls_24h||0),0),
      amount:String(upstream.reduce((s,k)=>s+Number(k.amount_24h||0),0))
     },
-    actions:[
-     {id:'verify',label:'验真 · 身份/对比',href:'#upstream/verify/identity'},
-     {id:'billing',label:'逐笔对账',href:'#upstream/billing'}
-    ]
+    // 看板不再挂与顶栏 Tab 重复的快捷入口；导航只走 看板|对账|工具
+    actions:[]
    },
    vendors:{
-    focus:'厂商 Tab 直达 Dashboard。登记 sk-、同步目录与用量；验真/对比请进「上游 Key → 验真」。同步窗口≠完整账户账单。',
+    focus:'厂商 Tab 直达 Dashboard。登记 sk-、同步目录与用量；验真/对比请进「上游 Key → 工具」。同步窗口≠完整账户账单。',
     items:vendors,
-    actions:[
-     {id:'billing',label:'逐笔对账',href:'#upstream/billing'},
-     {id:'verify',label:'验真 / 对比',href:'#upstream/verify/identity'}
-    ]
+    actions:[]
    },
    pool:{
     site:{name:'上海站',provider:'阿里云',purpose:'api_production'},
@@ -281,9 +276,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     routable_models:routable,
     gap_note:'只能从上游已挂载型号里勾选进池，不能凭空加型号。收入看本池 charged_yuan；成本仍对照供应商 Key 用量。',
     actions:[
-     {id:'suppliers',label:'去供应商管理挂型号',href:'#suppliers'},
-     {id:'reconcile',label:'逐笔对账',href:'#upstream/billing'},
-     {id:'upstream_logs',label:'上游原始日志',href:'#upstream/billing'}
+     {id:'suppliers',label:'去供应商管理挂型号',href:'#suppliers'}
     ]
    }
   });

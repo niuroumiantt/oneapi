@@ -33,7 +33,10 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(readFileSync(new URL('../src/key-watch.mjs',import.meta.url),'utf8'),/catalog_stale_at/);
  assert.match(js,/ops:false|去供应商操作|disabledKeysFold|data-disabled-count/);
  assert.match(js,/\/api\/staff\/lab\/credentials/);
- assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*监测.*对账.*工具|tools/);
+ assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*对账.*工具|tools/);
+ assert.match(js,/recentProbeEventsHtml|最近连通事件|probe-event-scroll/);
+ assert.match(js,/UPSTREAM_TOOL_TABS=\[\['identity','验真'\],\['compare','对比'\],\['stress','压测'\]\]/);
+ assert.doesNotMatch(js,/upstreamToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'monitor\'/);
  assert.doesNotMatch(js,/supplierToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'identity\'/);
  assert.match(js,/renderPool|服务器.*路由|POOL_LEGACY/);
  assert.doesNotMatch(js,/poolToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'采样/);
@@ -42,19 +45,20 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(readFileSync(new URL('../src/sell-pools.mjs',import.meta.url),'utf8'),/family_label|促销示例.*不可隐藏/);
  assert.match(readFileSync(new URL('../src/gateway-console.mjs',import.meta.url),'utf8'),/live_note|live_scope/);
  assert.match(js,/sellPoolTabsHtml|data-sell-pool|售卖 Pool|推广码|routable_models|跟随本池/);
- assert.match(html,/下游售卖 Pool|health-chip|probe-dot|model-split-head|pool-model-grid|服务器 · 路由/);
+ assert.match(html,/下游售卖 Pool|health-chip|probe-dot|model-split-head|pool-model-grid|服务器 · 路由|probe-event-scroll/);
  assert.match(doc,/观察 \+ 操作/);
  assert.match(doc,/\/api\/staff\/gateway\/console/);
  assert.match(doc,/唯一技术后台|#console\/technical|主入口/);
  assert.match(doc,/GONE_AFTER|心跳/);
  assert.match(doc,/登记|供应商/);
- assert.match(doc,/厂商|四区|验真|三档探针|catalog_stale|工具/);
+ assert.match(doc,/厂商|四区|验真|三档探针|catalog_stale|工具|成本核对|最近连通事件/);
  assert.match(doc,/售卖 Pool|customer_default|推广码|整表覆盖|按供应商分组/);
  assert.match(doc,/服务器.*路由|定价.*不在本区|深测/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/103_endpoint_catalog_stale\.sql|104_credential_confirmations\.sql/);
  assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models|disable-stale|catalog_stale_at/);
- assert.match(doc,/同步用量|同步目录|测延迟|停用 Key|清过期型号/);
- assert.match(js,/data-probe=.*测延迟|key-models-fold[\s\S]*data-probe/);
+ assert.match(doc,/同步用量|同步目录|测连通|停用 Key|清过期型号/);
+ assert.match(js,/测连通|key-models-fold[\s\S]*data-probe/);
+ assert.match(readFileSync(new URL('../private/supplier-lab.js',import.meta.url),'utf8'),/本网关调用 ↔ 上游扣费|成本核对/);
 });
 
 test('gatewayConsoleRoutes registers overview, console and sell-pool paths',()=>{

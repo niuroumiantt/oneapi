@@ -15,14 +15,15 @@
  const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
  const ZONE_TOOLS={
   suppliers:new Set([]),
-  upstream:new Set(['monitor','billing','tools','identity','compare','deep']),
+  upstream:new Set(['billing','tools','identity','compare','deep','stress']),
   pool:new Set(['servers','routing']),
   downstream:new Set(['deep','billing'])
  };
- const TOOL_LAB={identity:'identity',compare:'compare',monitor:'monitor',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
+ const TOOL_LAB={identity:'identity',compare:'compare',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
  const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'servers',downstream:'billing'};
  const POOL_LEGACY=new Set(['board','capacity','prices','deep','tools']);
- const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['agentcmp','Agent 对比'],['features','功能'],['matrix','矩阵'],['evalkeys','评测 Key'],['keys','采购 Key'],['tests','验收'],['stress','压测']];
+ /** 工具主入口只留三件；其余 labTab 仍可深链，不进默认导航 */
+ const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['stress','压测']];
  const applyHashState=state=>{
   zone=state.zone;tool=state.tool;labTab=state.labTab;
   if(state.supplierId!==undefined)supplierId=state.supplierId;
@@ -48,9 +49,12 @@
    else t=raw;
    return {zone:'pool',supplierId:null,tool:t,labTab:null};
   }
+  // 旧监测 Tab → 看板；坏链 #upstream/verify/* → 工具·验真
+  if(z==='upstream'&&parts[1]==='monitor')return {zone:'upstream',supplierId:null,tool:null,labTab:null};
+  if(z==='upstream'&&parts[1]==='verify')return {zone:'upstream',supplierId:null,tool:'tools',labTab:parts[2]||'identity'};
   if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;}
   else if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
-  else if(parts[1]==='identity'||parts[1]==='compare'){t='tools';lt=parts[1];}
+  else if(parts[1]==='identity'||parts[1]==='compare'||parts[1]==='stress'){t='tools';lt=parts[1];}
   else if(parts[1]&&(ZONE_TOOLS[z]||new Set()).has(parts[1])){t=parts[1];}
   return {zone:z,supplierId:z==='suppliers'?supplierId:null,tool:t,labTab:lt};
  };
@@ -117,12 +121,12 @@
   return `<p class="pool-strip dense-note">机房 ${esc(p.site?.name||'上海')} · CPU ${esc(cpu)} · 内存 ${esc(mem)} · 存活实例 ${alive} · 在途 ${live?.active??0} · 窗口 TPM ${fmt(live?.tpm)} · 总闸 ${set?.max_concurrent??'—'}/${fmt(set?.tpm)} · 今日自有 429 ${p.rejections_today??0}</p>`;
  };
  const poolToolTabs=()=>poolHealthStrip()+toolTabsHtml([['servers','服务器'],['routing','路由']],tool||'servers');
- const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
+ const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
  const labEmbedTab=()=>{
-  if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
-  return TOOL_LAB[tool]||'tests';
+  if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'identity';
+  return TOOL_LAB[tool]||'identity';
  };
- const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],monitor:['上游监测','持续探测成功率与延迟。'],billing:['逐笔对账','上游记账与我方结算对照。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],deep:['工具','验真 / 对比 / Agent / 矩阵等低频重能力。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','负载与限流验证。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','官方对照 sk。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
+ const LAB_TITLES={identity:['验真 · 身份检测','对照官方：分词指纹与自报身份。'],compare:['型号对比','同题官方 vs 我们。'],billing:['成本核对','本网关调用 vs 上游扣费（供应成本，不是客户财务）。'],servers:['服务器明细','上海站主机与容器。'],capacity:['云成本与容量','并发占用与费用估算。'],routing:['路由与总闸','模型放行、熔断与限流。'],prices:['官方定价','对照官网公开价。'],tools:['工具','验真 / 对比 / 压测。'],deep:['工具','验真 / 对比 / 压测。'],tests:['验收','任务验收与功能探针。'],keys:['采购 Key','本厂采购 Key 与探测。'],stress:['压测','上架前负载与限流验证。'],features:['功能对比','功能探针。'],agents:['Agent','Agent 请求回放。'],agentcmp:['Agent 对比','真实任务双路盲评。'],matrix:['矩阵','工具兼容性。'],evalkeys:['评测 Key','官方对照 sk。'],transactions:['逐笔','探测交易流水。'],handoff:['验收交付','发布前验收包。'],releases:['发布','放行与下架。'],upstream:['上游日志','上游原始记录。']};
  let labWarmed=false,labReady=false,labWarmTimer=0,labDesiredTab=null;
  const labDock=()=>document.getElementById('labDock');
  const labFrame=()=>document.getElementById('labFrame');
@@ -188,7 +192,8 @@
    ${back}</header>${sub}</section>`;
  };
  const applyToolNav=id=>{
-  if(id==='board'||!id){
+  if(id==='board'||id==='monitor'||!id){
+   // monitor 已并进看板
    if(parentSection()==='pool'||zone==='pool'){tool='servers';labTab=null;}
    else{tool=null;labTab=null;}
   }
@@ -440,6 +445,43 @@
   return blocks+dead;
  }
 
+ function recentProbeEventsHtml(keys){
+  const events=[];
+  for(const k of keys||[]){
+   if(k.disabled_at||!k.last_check_at)continue;
+   const models=Array.isArray(k.last_check_models)?k.last_check_models:[];
+   if(models.length){
+    for(const r of models){
+     events.push({at:k.last_check_at,supplier:k.supplier_name,label:k.label,sid:k.supplier_id,model:r.model,ok:!!r.ok,ms:r.ms,error:r.error});
+    }
+   }else{
+    events.push({at:k.last_check_at,supplier:k.supplier_name,label:k.label,sid:k.supplier_id,model:null,ok:!!k.last_check_ok,ms:k.last_check_ms,error:null});
+   }
+  }
+  events.sort((a,b)=>{
+   const ta=String(a.at||''),tb=String(b.at||'');
+   if(ta!==tb)return tb.localeCompare(ta);
+   if(a.ok!==b.ok)return a.ok?1:-1;
+   return String(a.label||'').localeCompare(String(b.label||''),'zh');
+  });
+  const top=events.slice(0,100);
+  if(!top.length){
+   return `<div class="dash-section"><h3>最近连通事件</h3>
+    <p class="dense-note">还没有连通检查记录。到供应商 Key 卡展开后点「测连通」，或等定时巡检。本块整页滚动，无上一页/下一页。</p></div>`;
+  }
+  const rows=top.map(e=>`<tr class="${e.ok?'':'is-bad'}">
+   <td>${esc(when(e.at))}</td>
+   <td><button type="button" class="btn vendor-block-name" style="font-size:12px!important" data-open-supplier="${esc(e.sid)}">${esc(e.supplier||'—')}</button>
+    <div class="note" style="margin:0"><span class="key-label">${esc(e.label)}</span>${e.model?` · ${esc(e.model)}`:''}</div></td>
+   <td class="num"><span class="pill ${e.ok?'ok':'bad'}">${e.ok?'已通':'不通'}</span> ${e.ms??'—'} ms
+    ${e.error?`<div class="note" style="margin:0">${esc(e.error)}</div>`:''}</td>
+  </tr>`).join('');
+  return `<div class="dash-section"><h3>最近连通事件</h3>
+   <p class="dense-note">来自「测连通」与定时巡检 · 纵向滚动 · 无分页。意图：客户发现前先看到哪把 Key / 型号挂了。</p>
+   <div class="probe-event-scroll"><table class="table"><thead><tr><th>时间</th><th>供应商 / Key / 型号</th><th>结果</th></tr></thead>
+   <tbody>${rows}</tbody></table></div></div>`;
+ }
+
  function renderUpstream(){
   const u=data.upstream,agg=u.aggregate_7d,a24=u.aggregate_24h||{calls:0,amount:'0'};
   const tokens24=u.keys.reduce((n,k)=>n+Number(k.tokens_24h||0),0);
@@ -452,9 +494,10 @@
   </div>`).join('');
 
   return `<section class="panel bare"><header><div><h2>上游 Key · 健康看板</h2>
-   <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div></header>
+   <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div>
+   <div class="row-actions"><button type="button" class="btn primary" data-refresh>刷新</button></div></header>
    <div class="body">
-    <p class="dense-note">顶栏是跨厂合计；「按厂商」才是谁贡献了调用。点厂商卡片 / 分组标题 → 供应商操作台。验真对比在「工具」；定时巡检在「监测」。</p>
+    <p class="dense-note">顶栏合计跨厂；「按厂商」看谁贡献调用。点蓝字厂商进操作台。通不通看本页；成本核对在「对账」；验真/对比/压测在「工具」。</p>
     <div class="grid muted-stats">
      <div class="stat"><small>有效 Key（跨厂合计）</small><b>${u.active}</b></div>
      <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
@@ -465,11 +508,12 @@
     </div>
     ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点蓝字进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
     ${healthMatrixHtml(u.keys)}
+    ${recentProbeEventsHtml(u.keys)}
    </div></section>
    <section class="panel bare"><header><div><h2>全量 Key · 按厂商分组</h2>
     <p><b style="color:var(--c2)">蓝字=供应商</b> · <b style="color:var(--accent)">橙字=Key 名</b>。
     「连通检查」=发极小请求看通不通（已通/不通）；「深测次数」=验收压测跑了几次，0 不是坏了；「上游余额」=对方账户剩多少，要点同步才有数。</p></div></header>
-   ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
+   ${keysByVendorHtml(u.keys)}</section>`;
  }
 
   function renderSuppliersEmpty(){
@@ -728,7 +772,7 @@
  }
 
  const titles={
-  upstream:['上游 Key','健康看板：延迟 / 成功率 / 目录漂移；监测 · 对账 · 工具（验真/对比/Agent）。'],
+  upstream:['上游 Key','看板看通不通；对账核供应成本；工具做验真 / 对比 / 压测。'],
   suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
   supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测连通 / 停用过期残留。'],
   pool:['能力池 · 上海','服务器与路由总闸；业务铺在下游售卖。'],

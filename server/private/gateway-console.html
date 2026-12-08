@@ -175,6 +175,9 @@ a.btn{display:inline-block;text-decoration:none}
 .health-chip.bad{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));color:var(--bad)}
 .health-chip.warn{border-color:color-mix(in srgb,var(--warn,#c47a00) 45%,var(--line));color:var(--warn,#c47a00)}
 .health-chip.idle{color:var(--dim)}
+.probe-event-scroll{max-height:min(42vh,420px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.probe-event-scroll .table{margin:0}
+.probe-event-scroll tr.is-bad{background:#fff8f7}
 .lab-tool-sub{margin:0 0 8px}
 .vendor-tabs{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 8px}
 .vendor-tabs .tab{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;font:12px var(--sans);cursor:pointer;color:var(--muted)}
