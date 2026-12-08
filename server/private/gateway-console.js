@@ -10,6 +10,8 @@
  /** @type {{credentialId:string,supplierId:string,label:string,modelIds:string[],selected:string[],error:string|null}|null} */
  let registerWizard=null;
  let showDisabledKeys=false;
+ /** @type {Set<string>} keep model folds open across reload (e.g. after 测延迟) */
+ const openModelKeys=new Set();
  const ZONE_OK=new Set(['upstream','suppliers','pool','downstream']);
  const ZONE_TOOLS={
   suppliers:new Set([]),
@@ -182,17 +184,30 @@
    <div class="note" style="margin:2px 0 0">授权 ${fmt(t.total_granted)} · ${esc(when(k.token_usage_at))}</div>`;
  }
 
- function modelsHtml(k,{open=false}={}){
+ function sortModelIds(ids,probes){
+  // 通：延迟低→高；未测居中；失败沉底
+  return [...ids].sort((a,b)=>{
+   const pa=probes.get(a),pb=probes.get(b);
+   const rank=p=>!p?1:(p.ok?0:2);
+   const ra=rank(pa),rb=rank(pb);
+   if(ra!==rb)return ra-rb;
+   if(ra===0)return (Number(pa.ms)||1e9)-(Number(pb.ms)||1e9);
+   return String(a).localeCompare(String(b),'en');
+  });
+ }
+
+ function modelsHtml(k,{ops=false}={}){
   // Prefer attached (mounted) models; annotate with 24h usage + last light probe.
   // Expanded list scrolls (max-height) so one open card doesn't blow past one viewport.
   const usage=new Map((k.models_24h||[]).map(m=>[m.model_id,m]));
   const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
   const stale=new Set(k.stale_models||[]);
   const attached=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean):[];
-  const ids=attached.length?attached:[...(usage.keys())];
+  const ids=sortModelIds(attached.length?attached:[...(usage.keys())],probes);
   if(!ids.length)return '<p class="dense-note">尚未挂载型号；点「同步目录」勾选挂载。</p>';
   const staleN=ids.filter(id=>stale.has(id)).length;
   const usedN=ids.filter(id=>usage.has(id)).length;
+  const open=openModelKeys.has(k.id);
   const rows=ids.map(id=>{
    const m=usage.get(id);
    const p=probes.get(id);
@@ -205,13 +220,18 @@
    const staleTag=stale.has(id)?' <span class="pill warn" title="上游 /models 已不返回">过期</span>':'';
    return `<li class="${stale.has(id)?'is-stale':''}"><span class="model-id" title="${esc(id)}">${esc(id)}${staleTag}</span><span class="usage-col">${usageCol}</span><span class="probe-col">${probeCol}</span></li>`;
   }).join('');
-  const staleBtn=staleN?`<button type="button" class="btn" data-disable-stale="${esc(k.id)}" title="停用上游目录已不返回的挂载残留">停用 ${staleN} 个过期</button>`:'';
-  return `<details class="key-models-fold"${open?' open':''}>
-   <summary>已挂 ${ids.length} · 24h 有调用 ${usedN}${staleN?` · 过期 ${staleN}`:''} · 展开</summary>
-   <div class="model-split-head"><span>型号</span><span>用量（上游同步）</span><span>探针</span></div>
+  const probeBtn=ops&&!k.disabled_at
+   ?`<button type="button" class="btn primary" data-probe="${esc(k.id)}" title="对已挂型号逐个打极小请求，刷新本表探针列">测延迟</button>`
+   :'';
+  const staleBtn=ops&&staleN
+   ?`<button type="button" class="btn" data-disable-stale="${esc(k.id)}" title="只停用目录已不返回的挂载，不停 Key">清掉 ${staleN} 个过期型号</button>`
+   :'';
+  return `<details class="key-models-fold" data-key-fold="${esc(k.id)}"${open?' open':''}>
+   <summary>已挂 ${ids.length} · 24h 有调用 ${usedN}${staleN?` · 过期 ${staleN}`:''} · 展开看型号 / 测延迟</summary>
+   <div class="model-split-head"><span>型号（通·低延迟↑ · 失败↓）</span><span>用量（上游同步）</span><span>探针</span></div>
    <ul class="models-mini">${rows}</ul>
-   <p class="dense-note">用量=用本 sk 同步的上游窗口；探针=「测延迟」/巡检，点测才刷新。${k.last_check_at?`上次 ${esc(when(k.last_check_at))}`:''}</p>
-   ${staleBtn?`<div class="row-actions" style="margin-top:4px">${staleBtn}</div>`:''}
+   <p class="dense-note">用量=本 sk 同步的上游窗口；探针点「测延迟」才刷新。${k.last_check_at?`上次 ${esc(when(k.last_check_at))}`:''}</p>
+   ${(probeBtn||staleBtn)?`<div class="row-actions" style="margin-top:4px">${probeBtn}${staleBtn}</div>`:''}
   </details>`;
  }
 
@@ -273,18 +293,15 @@
  }
 
  function keyCard(k,{ops=true}={}){
-  const confirm=ops&&!k.disabled_at?`<div class="row-actions confirm-row">
-   <span class="pill ${k.tech_ok?'ok':'warn'}" title="${k.tech_confirmed_at?('技术确认于 '+when(k.tech_confirmed_at)):'尚未技术确认'}">技术 ${k.tech_ok?'✓':'待'}</span>
-   <button type="button" class="btn" data-confirm="tech" data-id="${esc(k.id)}" data-val="${k.tech_ok?'0':'1'}">${k.tech_ok?'撤销技术':'技术确认'}</button>
-   <span class="pill ${k.business_ok?'ok':'warn'}" title="${k.business_confirmed_at?('商务确认于 '+when(k.business_confirmed_at)):'尚未商务确认'}">商务 ${k.business_ok?'✓':'待'}</span>
-   <button type="button" class="btn" data-confirm="business" data-id="${esc(k.id)}" data-val="${k.business_ok?'0':'1'}">${k.business_ok?'撤销商务':'商务确认'}</button>
-  </div>`:(ops?`<div class="dense-note">技术 ${k.tech_ok?'✓':'待'} · 商务 ${k.business_ok?'✓':'待'}</div>`:'');
-  const actions=k.disabled_at?'':`<div class="row-actions">
-   ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}">同步用量</button>`:''}
-   <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载；并标出目录漂移">同步目录</button>
-   <button type="button" class="btn" data-probe="${esc(k.id)}" title="每个已挂型号极小请求，记延迟/成败">测延迟</button>
-   <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
-  </div>`;
+  const actions=ops&&!k.disabled_at?`<div class="row-actions">
+   ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉上游用量/额度窗口（不是抓官网）">同步用量</button>`:''}
+   <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载；标出目录漂移">同步目录</button>
+  </div>`:'';
+  const danger=ops&&!k.disabled_at?`<details class="key-danger" data-key-danger="${esc(k.id)}">
+   <summary>危险 · 停用这把 Key</summary>
+   <p class="dense-note">停用后：本 sk 下型号不能再探测，也不能再作为上游来源放进能力池/售卖池。与「清过期型号」不同，这是整把 Key。</p>
+   <button type="button" class="btn danger" data-disable="${esc(k.id)}" data-label="${esc(k.label)}">停用 Key「${esc(k.label)}」…</button>
+  </details>`:'';
   const quota=(()=>{const t=k.token_usage;if(!t||t.unavailable)return '额度未同步';if(t.unlimited_quota)return '无限额度';return `剩 ${fmt(t.total_available)}`;})();
   const mounted=Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:Number(k.model_count||0);
   const staleN=(k.stale_models||[]).length;
@@ -298,9 +315,9 @@
     <span>已挂 <b>${mounted}</b>${staleN?` · 过期 ${staleN}`:''}</span>
     <span>探针 <b>${probeTxt}</b></span>
    </div>
-   ${modelsHtml(k)}
-   ${confirm}
-   ${ops?actions:''}
+   ${modelsHtml(k,{ops})}
+   ${actions}
+   ${danger}
   </article>`;
  }
 
@@ -309,10 +326,8 @@
    ?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--accent);font-weight:700;text-align:left" data-open-supplier="${esc(k.supplier_id)}" data-key-label="${esc(k.label)}">${esc(k.label)}</button>`
    :`<strong>${esc(k.label)}</strong>`;
   const actions=k.disabled_at?'—':ops?`<div class="row-actions">
-     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/额度，刷新官方同步">同步对方用量</button>`:''}
+     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/额度">同步用量</button>`:''}
      <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载">同步目录</button>
-     <button type="button" class="btn" data-probe="${esc(k.id)}" title="轻探针延迟">测延迟</button>
-     <button type="button" class="btn" data-disable="${esc(k.id)}">停用</button>
     </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
   // Prefer light-probe (测延迟) for latency cell; Lab 7d samples are separate and often empty.
   const lightMs=k.last_check_ms;
@@ -361,7 +376,7 @@
    const cards=g.keys.map(k=>{
     const probes=new Map((Array.isArray(k.last_check_models)?k.last_check_models:[]).map(r=>[r.model,r]));
     const stale=new Set(k.stale_models||[]);
-    const models=(k.attached_models||[]).filter(Boolean);
+    const models=sortModelIds((k.attached_models||[]).filter(Boolean),probes);
     const chips=models.length?models.map(id=>{
      const p=probes.get(id);
      const cls=stale.has(id)?'warn':p?(p.ok?'ok':'bad'):'idle';
@@ -551,7 +566,7 @@
     </div>
    </div></section>
    <section class="panel bare"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
-    <p>待技术 ${activeKeys.filter(k=>!k.tech_ok).length} · 待商务 ${activeKeys.filter(k=>!k.business_ok).length} · 型号默认折叠</p></div></header>
+    <p>同步用量/目录 · 展开型号后测延迟 · 停用在卡片底部危险区</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
    <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
    ${registerForm(supplierId)}`;
@@ -844,6 +859,13 @@
     if(s)s.textContent=`已停用 ${n} 把 · ${fold.open?'收起':'展开'}`;
    },0);
   }
+  const modelFold=e.target.closest('[data-key-fold]');
+  if(modelFold&&e.target.closest('summary')){
+   setTimeout(()=>{
+    const id=modelFold.dataset.keyFold;
+    if(modelFold.open)openModelKeys.add(id);else openModelKeys.delete(id);
+   },0);
+  }
   const sync=e.target.closest('[data-sync]');
   if(sync){
    sync.disabled=true;
@@ -872,9 +894,11 @@
   }
   const probe=e.target.closest('[data-probe]');
   if(probe){
+   const kid=probe.dataset.probe;
+   openModelKeys.add(kid);
    probe.disabled=true;probe.textContent='探测中…';
    try{
-    const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(probe.dataset.probe)+'/check',{method:'POST',body:'{}'});
+    const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(kid)+'/check',{method:'POST',body:'{}'});
     toast(r.ok?`延迟探针通过 ${r.passed} · ${r.latency_ms} ms`:`探针失败 ${r.passed}${r.error?' · '+r.error:''}`);
     await load();
    }catch(err){toast(err.message);probe.disabled=false;probe.textContent='测延迟';}
@@ -882,35 +906,24 @@
   }
   const disableStale=e.target.closest('[data-disable-stale]');
   if(disableStale){
-   if(!confirm('停用该 Key 下所有「上游目录已不返回」的过期挂载？'))return;
+   if(!confirm('只停用该 Key 下「上游目录已不返回」的过期挂载？不停用整把 Key。'))return;
    disableStale.disabled=true;
    try{
     const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(disableStale.dataset.disableStale)+'/disable-stale',{method:'POST',body:'{}'});
-    toast(`已停用 ${r.disabled_count} 个过期型号`);await load();
+    toast(`已清掉 ${r.disabled_count} 个过期型号`);await load();
    }catch(err){toast(err.message);disableStale.disabled=false;}
-   return;
-  }
-  const confBtn=e.target.closest('[data-confirm]');
-  if(confBtn){
-   const field=confBtn.dataset.confirm==='business'?'business_ok':'tech_ok';
-   const val=confBtn.dataset.val==='1';
-   confBtn.disabled=true;
-   try{
-    await api('/api/staff/gateway/credentials/'+encodeURIComponent(confBtn.dataset.id)+'/confirm',{
-     method:'POST',body:JSON.stringify({[field]:val})
-    });
-    toast(val?(field==='business_ok'?'已商务确认':'已技术确认'):(field==='business_ok'?'已撤销商务':'已撤销技术'));
-    await load();
-   }catch(err){toast(err.message);confBtn.disabled=false;}
    return;
   }
   const disable=e.target.closest('[data-disable]');
   if(disable){
-   if(!confirm('停用这枚上游 Key？其下型号将不能再用于探测。'))return;
+   const label=disable.dataset.label||'这把 Key';
+   if(!confirm(`① 停用上游 Key「${label}」？\n挂在它上面的型号将不能再探测，也不能再作为上游来源。`))return;
+   if(!confirm(`② 再确认：能力池 / 售卖池若依赖此 Key 上的型号，会受影响。\n确定继续？`))return;
+   if(!confirm(`③ 最后确认：立即停用「${label}」。此操作需重新登记才能恢复。`))return;
    disable.disabled=true;
    try{
     await api('/api/staff/lab/credentials/'+encodeURIComponent(disable.dataset.disable)+'/disable',{method:'POST',body:'{}'});
-    toast('已停用');await load();
+    toast('已停用 Key');await load();
    }catch(err){toast(err.message);disable.disabled=false;}
    return;
   }

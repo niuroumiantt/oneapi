@@ -19,7 +19,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(html,/model-pick|disabled-fold|key-cards/);
  assert.match(html,/data-zone="suppliers"[^>]*class="active"|供应商管理<small>/);
  assert.match(js,/\/api\/staff\/gateway\/overview/);
- assert.match(js,/data-confirm="tech"|技术确认|商务确认|gateway\/credentials\/.*\/confirm/);
+ assert.doesNotMatch(js,/data-confirm="tech"|技术确认|商务确认/);
+ assert.match(js,/key-danger|三次|sortModelIds|展开看型号/);
  assert.match(js,/upstreamKeyForm|探测并继续|registerWizard|attach-models/);
  assert.match(js,/data-upstream-refresh/);
  assert.match(js,/data-open-supplier/);
@@ -48,8 +49,8 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(doc,/售卖 Pool|customer_default|推广码/);
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/103_endpoint_catalog_stale\.sql|104_credential_confirmations\.sql/);
  assert.match(readFileSync(new URL('../src/supplier-lab.mjs',import.meta.url),'utf8'),/attach-models|disable-stale|catalog_stale_at/);
- assert.match(readFileSync(new URL('../src/gateway-console.mjs',import.meta.url),'utf8'),/confirm_durable:true|gateway\.credential_confirm|tech_confirmed_at/);
- assert.match(doc,/技术 \/ 商务确认|gateway\.credential_confirm|confirm_durable/);
+ assert.match(doc,/同步用量|同步目录|测延迟|停用 Key|清过期型号/);
+ assert.match(js,/data-probe=.*测延迟|key-models-fold[\s\S]*data-probe/);
 });
 
 test('gatewayConsoleRoutes registers overview, console and sell-pool paths',()=>{

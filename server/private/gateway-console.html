@@ -65,6 +65,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .btn:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);background:var(--accent-soft)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 4px 12px rgba(255,79,0,.28)}
 .btn.primary:hover{filter:brightness(1.05);color:#fff}
+.btn.danger{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad);background:#fff}
+.btn.danger:hover{background:color-mix(in srgb,var(--bad) 10%,#fff)}
+.key-danger{margin-top:8px;padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--bad) 35%,var(--line))}
+.key-danger>summary{cursor:pointer;font:600 11px var(--mono);color:var(--bad);list-style:none}
+.key-danger>summary::-webkit-details-marker{display:none}
+.key-danger[open]>summary{margin-bottom:4px}
+.key-danger .btn{margin-top:4px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 a.btn{display:inline-block;text-decoration:none}
 

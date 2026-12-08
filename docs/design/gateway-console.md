@@ -107,16 +107,17 @@ Key 卡展开：**左 = 用量拆分（同步）**；**右 = 最近探针（绿�
 - 工具页仍复用 Lab 资源，以 `?embed=1` 去壳嵌入。
 - 自动抓取上游官网 HTML Dashboard **非目标**（继续用 sk 同步 API）。
 
-## 技术 / 商务确认
+## 上游 Key 卡操作（供应商区）
 
-每把上游 Key（`supplier_lab_credentials`）可人工勾选：
-
-| 字段 | 含义 |
+| 动作 | 含义 |
 |---|---|
-| `tech_ok` | IT 已审连通 / 运维可跟 |
-| `business_ok` | 商务已签收 |
+| **同步用量** | 用本 sk 调上游用量/额度 API（非官网抓取） |
+| **同步目录** | `GET /models` → 勾选挂载；标 `catalog_stale_at` |
+| **测延迟** | 仅在展开型号列表后出现；按挂载型号打极小请求 |
+| **停用 Key** | 卡片底部危险区；三次确认。整把 sk 失效，影响能力池/售卖池来源 |
+| **清过期型号** | 只停用目录已不返回的挂载，不停 Key |
 
-落库于 credentials 表；`POST /api/staff/gateway/credentials/:id/confirm` 写库并 `audit_events`（`gateway.credential_confirm`）。供应商 Key 卡操作；上游健康看板只观察。确认**不是**路由门禁。
+展开型号排序：通（延迟低→高）→ 未测 → 失败。技术/商务双确认已从产品面去掉（库字段可留，不作门禁）。
 
 ## 供应商 Dashboard 双边对照
 
