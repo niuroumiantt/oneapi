@@ -424,11 +424,11 @@
    ${keysByVendorHtml(u.keys)}${actionsHtml(u.actions)}</section>`;
  }
 
- function renderSuppliersEmpty(){
-  return `${vendorTabsHtml(null)}
+  function renderSuppliersEmpty(){
+   return `${vendorTabsHtml(null)}
    ${registerForm(null)}
-   <section class="panel"><div class="body"><div class="empty">还没有可打开的供应商。先在业务台建档案，再在上方登记 sk-。</div></div></section>`;
- }
+   <section class="panel bare"><div class="body"><div class="empty">还没有可打开的供应商。先在业务台建档案，再在上方登记 sk-。</div></div></section>`;
+  }
 
  function vendorTabsHtml(currentId){
   const items=data.vendors?.items||[];
@@ -451,7 +451,7 @@
   const keys=(data.upstream.keys||[]).filter(k=>k.supplier_id===supplierId);
   if(!vendor&&!keys.length){
    return `${vendorTabsHtml(supplierId)}${registerForm(supplierId)}
-    <section class="panel"><div class="body"><div class="empty">未找到该供应商档案，或尚未登记 Key。</div></div></section>`;
+    <section class="panel bare"><div class="body"><div class="empty">未找到该供应商档案，或尚未登记 Key。</div></div></section>`;
   }
   const name=vendor?.name||keys[0]?.supplier_name||'上游厂商';
   const reportedCalls=vendor?.calls_24h??keys.reduce((n,k)=>n+(k.calls_24h||0),0);
@@ -520,7 +520,7 @@
    :`<p class="band-empty">无有效 Key，无法探针。</p>`;
 
   return `${vendorTabsHtml(supplierId)}
-   <section class="panel compact"><header><div><h2>${esc(name)}</h2>
+   <section class="panel bare"><header><div><h2>${esc(name)}</h2>
    <p>${(vendor?.hosts||[]).map(esc).join(', ')||'—'} · 同步 ${esc(when(lastSync))}</p></div>
    <div class="row-actions">${syncBtn}</div></header>
    <div class="body">
@@ -543,7 +543,7 @@
      </div>
     </div>
    </div></section>
-   <section class="panel compact"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
+   <section class="panel bare"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
     <p>1 把满宽 · 2–4 把均分占满 · 型号默认折叠（展开区内滚动）</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
    <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
@@ -563,28 +563,41 @@
    <td><span class="pill ${i.alive?'ok':(i.stopped_at?'bad':'warn')}">${instanceLabel(i)}</span></td>
    <td class="num">${esc(when(i.seen_at))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">尚无网关实例心跳。</div>';
 
-  return `<section class="panel"><header><div><h2>观察 · ${esc(p.site.name)} · ${esc(p.site.provider)}</h2>
+  return `<section class="panel bare"><header><div><h2>观察 · ${esc(p.site.name)} · ${esc(p.site.provider)}</h2>
    <p>服务器采样 + 我方总闸。本地预览通常读不到生产采集文件。</p></div>
    <span class="pill ${sh?(s.status==='stale'?'warn':'ok'):'bad'}">${sh?s.status:'unavailable'}</span></header>
    <div class="body">
     ${s?.error?`<p class="note">${esc(s.error)}</p>`:''}
-    <div class="grid">
-     <div class="stat"><small>CPU</small><b>${cpu}</b></div>
-     <div class="stat"><small>内存</small><b style="font-size:14px">${mem}</b></div>
-     <div class="stat"><small>网卡吞吐</small><b style="font-size:13px">${net}</b></div>
-     <div class="stat"><small>采样年龄</small><b>${s?.age_seconds!=null?s.age_seconds+'s':'—'}</b></div>
+    <div class="vendor-block">
+     <div class="vendor-block-h"><strong>上海站采样</strong><span class="dense-note">容器 / CPU / 内存</span></div>
+     <div class="body">
+      <div class="grid muted-stats">
+       <div class="stat"><small>CPU</small><b>${cpu}</b></div>
+       <div class="stat"><small>内存</small><b style="font-size:14px">${mem}</b></div>
+       <div class="stat"><small>网卡吞吐</small><b style="font-size:13px">${net}</b></div>
+       <div class="stat"><small>采样年龄</small><b>${s?.age_seconds!=null?s.age_seconds+'s':'—'}</b></div>
+      </div>
+      <p class="dense-note" style="margin-top:6px">容器服务 ${services}</p>
+     </div>
     </div>
-    <p class="note" style="margin-bottom:8px">容器服务 ${services}</p>
-    <div class="grid">
-     <div class="stat"><small>在途（本进程）</small><b>${live.active}</b></div>
-     <div class="stat"><small>窗口 TPM（本进程）</small><b>${fmt(live.tpm)}</b></div>
-     <div class="stat"><small>公司并发 / TPM 上限</small><b>${set.max_concurrent} / ${fmt(set.tpm)}</b></div>
-     <div class="stat ${p.rejections_today?'warn':''}"><small>今日自有 429</small><b>${p.rejections_today}</b></div>
-     <div class="stat"><small>企业默认并发 / TPM</small><b>${set.org_max_concurrent} / ${fmt(set.org_tpm)}</b></div>
-     <div class="stat"><small>席位默认</small><b>${p.seat.max_concurrent} 路 / ${fmt(p.seat.tpm)}</b></div>
+    <div class="vendor-block">
+     <div class="vendor-block-h"><strong>本厂总闸</strong><span class="dense-note">本进程内存计数</span></div>
+     <div class="body">
+      <div class="grid muted-stats">
+       <div class="stat"><small>在途（本进程）</small><b>${live.active}</b></div>
+       <div class="stat"><small>窗口 TPM（本进程）</small><b>${fmt(live.tpm)}</b></div>
+       <div class="stat"><small>公司并发 / TPM 上限</small><b>${set.max_concurrent} / ${fmt(set.tpm)}</b></div>
+       <div class="stat ${p.rejections_today?'warn':''}"><small>今日自有 429</small><b>${p.rejections_today}</b></div>
+       <div class="stat"><small>企业默认并发 / TPM</small><b>${set.org_max_concurrent} / ${fmt(set.org_tpm)}</b></div>
+       <div class="stat"><small>席位默认</small><b>${p.seat.max_concurrent} 路 / ${fmt(p.seat.tpm)}</b></div>
+      </div>
+      <p class="dense-note" style="margin-top:6px">${esc(p.live_note||'在途与窗口 TPM 仅本进程内存计数。')}</p>
+     </div>
     </div>
-    <p class="note">${esc(p.live_note||'在途与窗口 TPM 仅本进程内存计数。')}</p>
-    <h3 style="font:13px var(--mono);margin:8px 0;color:var(--muted)">网关进程</h3>${instances}
+    <div class="vendor-block">
+     <div class="vendor-block-h"><strong>网关进程</strong></div>
+     <div class="body">${instances}</div>
+    </div>
    </div>${actionsHtml(p.actions)}</section>`;
  }
 
@@ -632,25 +645,26 @@
     <td>${c.status==='active'?`<button type="button" class="btn" data-sell-promo-copy="${esc(c.code)}">复制</button> <button type="button" class="btn" data-sell-promo-disable="${esc(c.id)}" data-pool="${esc(p.id)}">停用</button>`:'—'}</td></tr>`).join('')}
    </tbody></table>`:'<div class="empty">还没有推广码。</div>'}`:'';
   const selectedSources=[...new Set(routable.filter(m=>selected.has(m.id)).flatMap(m=>(m.sources||[]).map(s=>s.supplier_name)))];
-  const dash=p?`<div class="panel" style="margin:0"><header><div><h2>${esc(p.name)}</h2>
-   <p>${kindLabel(p.kind)} · 池内型号 ${(p.model_ids||[]).length} · 有效下游 Key ${p.keys?.active??0} · 历史 ${p.keys?.total??0}${p.key_ttl_days?` · Key TTL ${p.key_ttl_days} 天`:''}</p></div>
-   <span class="pill ${p.status==='active'?'ok':'warn'}">${p.status}</span></header>
+  const dash=p?`<div class="vendor-block">
+   <div class="vendor-block-h"><strong>${esc(p.name)}</strong>
+    <span class="dense-note">${kindLabel(p.kind)} · 型号 ${(p.model_ids||[]).length} · Key ${p.keys?.active??0}/${p.keys?.total??0}${p.key_ttl_days?` · TTL ${p.key_ttl_days}d`:''}</span>
+    <span class="pill ${p.status==='active'?'ok':'warn'}">${p.status}</span></div>
    <div class="body">
-    <div class="grid">
+    <div class="grid muted-stats">
      <div class="stat"><small>24h Token</small><b>${fmt(h.tokens)}</b></div>
      <div class="stat"><small>24h 调用 / 在途</small><b>${h.calls} / ${h.pending}</b></div>
      <div class="stat"><small>24h 记账收入</small><b>${yuan(h.charged_yuan)}</b></div>
      <div class="stat"><small>覆盖供应商</small><b>${selectedSources.length||'—'}</b></div>
     </div>
-    ${p.kind==='customer_default'?`<p class="note">这是官网客户登录充值后看到的默认模型铺。改这里 = 改全站客户可见目录；成本对照供应商管理里的上游 Key 用量。</p>`:''}
-    ${p.benefit_copy?`<p class="note">${esc(p.benefit_copy)}</p>`:''}
-    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">可挂进本池的型号（来自上游已挂载）</h3>${modelPick}
+    ${p.kind==='customer_default'?`<p class="dense-note" style="margin-top:6px">官网客户默认模型铺。改这里 = 改全站客户可见目录；成本对照供应商上游用量。</p>`:''}
+    ${p.benefit_copy?`<p class="dense-note">${esc(p.benefit_copy)}</p>`:''}
+    <h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">可挂进本池的型号（上游已挂载）</h3>${modelPick}
     ${promos}
-    <h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">活跃下游 Key</h3>${top}
+    <h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">活跃下游 Key</h3>${top}
    </div></div>`:'<div class="empty">请选择售卖池。</div>';
-  return `<section class="panel"><header><div><h2>售卖 Pool</h2><p>${esc(d.focus)}</p></div></header>
+  return `<section class="panel bare"><header><div><h2>售卖 Pool</h2><p>${esc(d.focus)}</p></div></header>
    <div class="body">
-    <p class="note">${esc(d.gap_note)}</p>
+    <p class="dense-note">${esc(d.gap_note)}</p>
     ${sellPoolTabsHtml(pools,sellPoolId)}
     ${dash}
    </div>${actionsHtml(d.actions)}</section>`;

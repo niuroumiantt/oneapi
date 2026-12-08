@@ -62,7 +62,15 @@ async function runKeyWatchOnce(pool, { box, fetchImpl = fetch, mail = null, trig
    for (const base of [...new Set([k.base_url, k.base_url.endsWith('/v1') ? k.base_url : k.base_url + '/v1'])]) {
     try { const r = await fetchImpl(`${base}/models`, { headers: { Authorization: `Bearer ${secret}` }, redirect: 'error', signal: AbortSignal.timeout(20000) }); listStatus = r.status; listError = r.ok ? 'MODELS_SCHEMA_INVALID' : `HTTP_${r.status}`; const j = r.ok ? await readJson(r) : null; if (Array.isArray(j?.data)) { list = [...new Set(j.data.map(m => m?.id).filter(x => typeof x === 'string' && x.length <= 120))]; listError = null; break; } } catch (e) { listError = e?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_OR_PROTOCOL_ERROR'; }
    }
-   if (list) { lists.push(list); for (const m of registered) if (!list.includes(m)) add(s.supplier_id, 'key_missing_model', m, { key: k.label, credential_id: k.id }); }
+   if (list) {
+    lists.push(list);
+    for (const m of registered) if (!list.includes(m)) add(s.supplier_id, 'key_missing_model', m, { key: k.label, credential_id: k.id });
+    // Catalog heartbeat: mark attached models missing from GET /models as stale; clear when they return.
+    await pool.query(`UPDATE supplier_lab_endpoints SET catalog_stale_at=coalesce(catalog_stale_at,now())
+      WHERE credential_id=ANY($1::uuid[]) AND disabled_at IS NULL AND NOT (model_id=ANY($2::text[]))`, [twins, list]);
+    await pool.query(`UPDATE supplier_lab_endpoints SET catalog_stale_at=NULL
+      WHERE credential_id=ANY($1::uuid[]) AND disabled_at IS NULL AND model_id=ANY($2::text[]) AND catalog_stale_at IS NOT NULL`, [twins, list]);
+   }
    else add(s.supplier_id, 'key_list_failed', k.id, { key: k.label, credential_id: k.id });
    // 2. one 1-token request per registered model
    const listMs = Math.round(performance.now() - listStarted);
