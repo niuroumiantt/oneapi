@@ -370,7 +370,7 @@
     }).join(''):'<span class="dense-note">未挂型号</span>';
     return `<div class="health-key"><div class="health-key-h"><strong>${esc(k.label)}</strong><small>${k.last_check_at?when(k.last_check_at):'未探针'} · ${k.calls_24h||0} 次/24h</small></div><div class="health-chips">${chips}</div></div>`;
    }).join('');
-   return `<div class="vendor-block">
+   return `<div class="vendor-block bare">
     <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
      <span class="dense-note">${g.keys.length} 把 Key · 点厂商名进操作台</span></div>
     <div class="health-grid">${cards}</div>
@@ -386,7 +386,7 @@
   const disabled=keys.filter(k=>k.disabled_at);
   const groups=groupKeysBySupplier(active);
   if(!groups.length&&!disabled.length)return '<div class="body"><div class="empty">暂无上游 Key。到「供应商管理」登记 sk-。</div></div>';
-  const blocks=groups.map(g=>`<div class="vendor-block">
+  const blocks=groups.map(g=>`<div class="vendor-block bare">
    <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
     <span class="dense-note">${g.keys.length} 把有效 · 24h ${g.keys.reduce((n,k)=>n+(k.calls_24h||0),0)} 次</span></div>
    <div class="body" style="padding:0;overflow:auto"><table class="table"><thead><tr>

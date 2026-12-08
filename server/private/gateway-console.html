@@ -143,6 +143,11 @@ a.btn{display:inline-block;text-decoration:none}
 .vendor-block-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
 .vendor-block-name{padding:2px 0!important;border:0!important;background:transparent!important;color:var(--accent)!important;font:700 13px var(--sans)!important;box-shadow:none!important}
 .vendor-block .health-grid,.vendor-block .body{padding:8px 10px}
+/* 上游看板：去掉厂商大外框，只留 Key 行与型号 chip */
+.vendor-block.bare{margin:10px 0 14px;border:0;border-radius:0;background:transparent;overflow:visible;box-shadow:none}
+.vendor-block.bare>.vendor-block-h{padding:0 0 6px;background:transparent;border-bottom:0}
+.vendor-block.bare .health-grid{padding:0;gap:6px}
+.vendor-block.bare>.body{padding:0}
 .vendor-stat{border-color:color-mix(in srgb,var(--c2) 35%,var(--line))!important}
 .health-grid{display:grid;gap:8px;margin-top:6px}
 .health-key{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--surface)}
