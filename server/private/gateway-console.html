@@ -175,10 +175,8 @@ a.btn{display:inline-block;text-decoration:none}
 .health-chip.bad{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));color:var(--bad)}
 .health-chip.warn{border-color:color-mix(in srgb,var(--warn,#c47a00) 45%,var(--line));color:var(--warn,#c47a00)}
 .health-chip.idle{color:var(--dim)}
-.probe-event-scroll{max-height:min(42vh,420px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
-.probe-event-scroll .table{margin:0}
-.probe-event-scroll tr.is-bad{background:#fff8f7}
 .lab-tool-sub{margin:0 0 8px}
+.lab-config-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--surface)}
 .vendor-tabs{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 8px}
 .vendor-tabs .tab{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;font:12px var(--sans);cursor:pointer;color:var(--muted)}
 .vendor-tabs .tab:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
@@ -214,9 +212,9 @@ a.btn{display:inline-block;text-decoration:none}
 .tool-tabs .tab{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;font:12px var(--sans);cursor:pointer;color:var(--muted)}
 .tool-tabs .tab:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .tool-tabs .tab.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
-.lab-dock{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;position:relative;min-height:min(72vh,760px);box-shadow:var(--shadow)}
+.lab-dock{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;position:relative;min-height:min(72vh,760px);height:min(78vh,820px);box-shadow:var(--shadow);display:flex;flex-direction:column}
 .lab-dock.hidden{display:none!important}
-.lab-dock iframe{display:block;width:100%;height:min(72vh,760px);border:0;background:#fff}
+.lab-dock iframe{display:block;width:100%;flex:1;min-height:0;height:auto;border:0;background:#fff}
 .lab-dock .lab-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#fffefbcc;color:var(--muted);font:13px var(--mono);z-index:2;pointer-events:none}
 .lab-dock.ready .lab-status{display:none}
 .toolbar-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 8px}

@@ -44,11 +44,12 @@ body>header{display:none!important}.shell,.layout{height:100dvh!important;min-he
 /* Gateway shell embed: strip Lab chrome, no subtabs/pagination chrome, scroll the body */
 html.lab-embed,body.lab-embed{background:transparent}
 body.lab-embed .top,body.lab-embed .side,body.lab-embed .intro,body.lab-embed .side footer{display:none!important}
-body.lab-embed .layout{display:block;max-width:none;margin:0;padding:0;min-height:0;border:0}
-body.lab-embed .main{padding:0 4px 12px}
+body.lab-embed .layout{display:block;max-width:none;margin:0;padding:0;min-height:0;height:100dvh;border:0;overflow:hidden}
+body.lab-embed .main{padding:0 8px 16px;height:100dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 body.lab-embed .subtabs[hidden]{display:none!important}
-body.lab-embed .supplier-dashboard .table-wrap{max-height:none;overflow:auto}
+body.lab-embed .supplier-dashboard .table-wrap{max-height:none;overflow:visible}
 body.lab-embed .pager,body.lab-embed [data-usage-page],body.lab-embed [data-supplier-page]{display:none!important}
+body.lab-embed #content{padding-bottom:24px}
 /* Shared readable navigation scale; retain each console palette. */
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:15px}.nav button{font-family:inherit;font-size:16px;line-height:1.5;min-height:44px;border-radius:8px}.side p,.side footer,.panel>p,.help{font-size:13px}th,td{font-size:14px}
 
