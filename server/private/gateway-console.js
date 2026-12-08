@@ -218,14 +218,6 @@
   draw();
  };
 
- function tokenUsageHtml(k){
-  const t=k.token_usage;
-  if(!t||t.unavailable)return `<span class="pill warn">余额未同步</span><div class="note" style="margin:2px 0 0">点「同步用量」才有数</div>`;
-  if(t.unlimited_quota)return `<span class="pill ok">不限余额</span><div class="note" style="margin:2px 0 0">同步 ${esc(when(k.token_usage_at))}</div>`;
-  return `<div class="num">已用 ${fmt(t.total_used)} · 剩余 ${fmt(t.total_available)}</div>
-   <div class="note" style="margin:2px 0 0">授权 ${fmt(t.total_granted)} · ${esc(when(k.token_usage_at))}</div>`;
- }
-
  function sortModelIds(ids,probes){
   // 通：延迟低→高；未测居中；失败沉底
   return [...ids].sort((a,b)=>{
@@ -363,29 +355,6 @@
   </article>`;
  }
 
- function keyRow(k,{showSupplier=true,showOpenSupplier=true,ops=true}={}){
-  const labelHtml=showOpenSupplier
-   ?`<button type="button" class="btn key-label" style="padding:0;border:0;background:transparent;text-align:left" data-open-supplier="${esc(k.supplier_id)}" data-key-label="${esc(k.label)}">${esc(k.label)}</button>`
-   :`<strong class="key-label">${esc(k.label)}</strong>`;
-  const actions=k.disabled_at?'—':ops?`<div class="row-actions">
-     ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}" title="用本 sk 拉对方用量/余额">同步用量</button>`:''}
-     <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载">同步目录</button>
-    </div>`:`<button type="button" class="btn" data-open-supplier="${esc(k.supplier_id)}">去供应商操作</button>`;
-  // 通不通 / 型号用量看上方矩阵；本表只留 Key 级用量 / 余额 / 操作
-  return `<tr>
-   <td class="c-key">${labelHtml}
-    <div class="note" style="margin:2px 0 0">${showSupplier?`<button type="button" class="btn" style="padding:0;border:0;background:transparent;color:var(--c2)" data-open-supplier="${esc(k.supplier_id)}">${esc(k.supplier_name)}</button> · `:''}${esc(hostOf(k.base_url))} · ${esc(purposeLabel(k.purpose))} · 已挂型号 ${Array.isArray(k.attached_models)?k.attached_models.filter(Boolean).length:k.model_count}
-    <br>加入 ${esc(when(k.created_at))} · 对方同步 ${esc(when(k.last_sync_at))} · 余额 ${(()=>{const t=k.token_usage;if(!t||t.unavailable)return '未同步';if(t.unlimited_quota)return '不限';return '剩余 '+fmt(t.total_available);})()}
-    <br>指纹 ${esc(k.fingerprint)}</div>
-    ${k.disabled_at?'<span class="pill bad">已停用</span>':'<span class="pill ok">有效</span>'}
-   </td>
-   <td class="c-usage">${k.calls_24h} 次<br>${fmt(k.tokens_24h)} tok<br>${yuan(k.amount_24h)}</td>
-   <td class="c-quota">${tokenUsageHtml(k)}</td>
-   <td class="c-lab">${k.probes_7d||0}<div class="note" style="margin:0">${k.probes_7d?'近7日压测':'还没压测过'}</div></td>
-   <td class="c-act">${actions}</td>
-  </tr>`;
- }
-
  function groupKeysBySupplier(keys){
   const order=[],map=new Map();
   for(const k of keys){
@@ -398,7 +367,6 @@
 
  function healthMatrixHtml(keys){
   const active=keys.filter(k=>!k.disabled_at);
-  if(!active.length)return '';
   const groups=groupKeysBySupplier(active);
   const blocks=groups.map(g=>{
    const cards=g.keys.map(k=>{
@@ -428,47 +396,36 @@
      const m=usage.get(pick),p=probes.get(pick);
      const probeTxt=p?(p.ok?`已通 ${p.ms}ms`:'不通'+(p.error?' · '+p.error:'')):'未测连通';
      const usageTxt=m?`${m.calls} 次 · ${yuan(m.amount)}${m.share!=null?` · 占本 Key ${Math.round(m.share*100)}%`:''}`:'24h 无调用';
+     const checkedAt=k.last_check_at?when(k.last_check_at):'—';
+     const syncAt=k.last_sync_at||k.token_usage_at?when(k.last_sync_at||k.token_usage_at):'未同步';
+     const deep=k.probes_7d?`近 7 日深测 ${k.probes_7d} 次`:'近 7 日未深测';
      detail=`<div class="health-detail">
        <div><strong>${esc(pick)}</strong>${stale.has(pick)?' <span class="pill warn">过期</span>':''}
-        <button type="button" class="btn" data-health-pick="${esc(k.id)}" data-model="${esc(pick)}" title="收起">收起</button></div>
+        <span class="dense-note">再点芯片收起</span></div>
        <dl><div><dt>连通</dt><dd>${esc(probeTxt)}</dd></div>
         <div><dt>24h 用量</dt><dd>${esc(usageTxt)}</dd></div>
-        <div><dt>本 Key 合计</dt><dd>${fmt(k.tokens_24h)} tok · ${yuan(k.amount_24h)} · ${k.calls_24h||0} 次</dd></div></dl>
+        <div><dt>上次连通</dt><dd>${esc(checkedAt)}</dd></div>
+        <div><dt>用量同步</dt><dd>${esc(syncAt)}</dd></div>
+        <div><dt>深测</dt><dd>${esc(deep)}</dd></div></dl>
       </div>`;
     }
     return `<div class="health-key${pick?' is-open':''}">
-     <div class="health-key-h"><strong class="key-label">${esc(k.label)}</strong>${dash}
+     <div class="health-key-h"><button type="button" class="btn key-label" style="padding:0;border:0;background:transparent" data-open-supplier="${esc(k.supplier_id)}" title="进该供应商操作台">${esc(k.label)}</button>${dash}
       <small>${k.last_check_at?when(k.last_check_at):'未测连通'}</small></div>
      <div class="health-chips">${chips}</div>${detail}</div>`;
    }).join('');
    return `<div class="vendor-block bare">
     <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
-     <span class="dense-note">${g.keys.length} 把 Key · 点蓝字厂商名进操作台 · 点型号芯片看用量</span></div>
+     <span class="dense-note">${g.keys.length} 把 Key · 点厂商名或 Key 名进操作台 · 点型号展开/再点收起</span></div>
     <div class="health-grid">${cards}</div>
    </div>`;
   }).join('');
-  return `<div class="dash-section"><h3>按厂商 · Key × 型号连通</h3>
-   <p class="dense-note">通不通看芯片；右边是本 Key 的 tok / 金额 / 次数。点某个型号展开该型号用量。下方全量表只管余额与操作，不再叠型号列表。</p>
-   ${blocks}</div>`;
- }
-
- function keysByVendorHtml(keys){
-  const active=keys.filter(k=>!k.disabled_at);
   const disabled=keys.filter(k=>k.disabled_at);
-  const groups=groupKeysBySupplier(active);
-  if(!groups.length&&!disabled.length)return '<div class="body"><div class="empty">暂无上游 Key。到「供应商管理」登记 sk-。</div></div>';
-  const colgroup=`<colgroup><col style="width:38%"><col style="width:14%"><col style="width:16%"><col style="width:12%"><col style="width:20%"></colgroup>`;
-  const thead=`<thead><tr>
-    <th class="c-key">Key 名（橙）</th><th class="c-usage">24h 用量</th><th class="c-quota">上游余额</th><th class="c-lab">深测次数</th><th class="c-act"></th>
-   </tr></thead>`;
-  const blocks=groups.map(g=>`<div class="vendor-block bare">
-   <div class="vendor-block-h"><button type="button" class="btn vendor-block-name" data-open-supplier="${esc(g.id)}">${esc(g.name)}</button>
-    <span class="dense-note">供应商 · ${g.keys.length} 把有效 · 24h ${g.keys.reduce((n,k)=>n+(k.calls_24h||0),0)} 次 · 通不通见上方矩阵</span></div>
-   <div class="body" style="padding:0;overflow:auto"><table class="table keys-board">${colgroup}${thead}<tbody>${g.keys.map(k=>keyRow(k,{showSupplier:false,ops:false})).join('')}</tbody></table></div>
-  </div>`).join('');
   const dead=disabled.length?`<details class="disabled-fold"><summary>已停用 ${disabled.length} 把</summary>
-   <div class="body" style="padding:0;overflow:auto"><table class="table keys-board">${colgroup}${thead}<tbody>${disabled.map(k=>keyRow(k,{ops:false})).join('')}</tbody></table></div></details>`:'';
-  return blocks+dead;
+   <ul class="dense-note" style="margin:8px 0 0;padding-left:18px">${disabled.map(k=>`<li><span class="key-label">${esc(k.label)}</span> · ${esc(k.supplier_name||'')} · ${esc(when(k.disabled_at))}</li>`).join('')}</ul></details>`:'';
+  return `<div class="dash-section"><h3>按厂商 · Key × 型号</h3>
+   <p class="dense-note">通不通看芯片；右边是本 Key 的 tok / 金额 / 次数 / 余额。点型号看该型号用量；再点同一芯片收起。同步用量与测连通在供应商操作台。</p>
+   ${blocks||'<p class="dense-note">暂无有效上游 Key。到「供应商管理」登记 sk-。</p>'}${dead}</div>`;
  }
 
  function renderUpstream(){
@@ -483,10 +440,10 @@
   </div>`).join('');
 
   return `<section class="panel bare"><header><div><h2>上游 Key · 健康看板</h2>
-   <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次来自下方各厂商用量之和</p></div>
+   <p>${u.active} 把有效 Key · 分属 ${withKeys.length} 家供应商 · 24h 调用 ${a24.calls} 次</p></div>
    <div class="row-actions"><button type="button" class="btn primary" data-refresh>刷新</button></div></header>
    <div class="body">
-    <p class="dense-note">顶栏合计跨厂。上：矩阵看通不通 + 点型号看用量；下：全量表只做余额/操作。成本核对在「对账」；验真/对比/压测在「工具」。</p>
+    <p class="dense-note">一页看完：厂商 → Key → 型号。成本核对在「对账」；验真/对比/压测在「工具」；同步与测连通点蓝字进操作台。</p>
     <div class="grid muted-stats">
      <div class="stat"><small>有效 Key（跨厂合计）</small><b>${u.active}</b></div>
      <div class="stat"><small>供应商数</small><b>${withKeys.length}</b></div>
@@ -495,13 +452,9 @@
      <div class="stat"><small>已做连通检查</small><b>${lightChecked}/${u.active}</b></div>
      <div class="stat"><small>深测 7日</small><b style="font-size:14px">${agg.probes||0}${agg.probes?` · ${agg.latency_avg??'—'}/${agg.latency_p95??'—'} ms`:' · 还没压过'}</b></div>
     </div>
-    ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点蓝字进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
+    ${vendorCards?`<div class="dash-section"><h3>按厂商 · 24h 用量（点进操作台）</h3><div class="grid">${vendorCards}</div></div>`:''}
     ${healthMatrixHtml(u.keys)}
-   </div></section>
-   <section class="panel bare"><header><div><h2>全量 Key · 用量与操作</h2>
-    <p><b style="color:var(--c2)">蓝字=供应商</b> · <b style="color:var(--accent)">橙字=Key 名</b>。
-    型号通不通与用量在上方矩阵点芯片查看，本表不再叠展开列表。「深测次数」=压测/验收次数；「上游余额」要点同步。</p></div></header>
-   ${keysByVendorHtml(u.keys)}</section>`;
+   </div></section>`;
  }
 
   function renderSuppliersEmpty(){
