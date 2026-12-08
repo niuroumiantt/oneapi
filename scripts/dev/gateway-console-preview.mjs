@@ -56,6 +56,6 @@ app.listen(port,'127.0.0.1',()=>{
  console.log(JSON.stringify({
   event:'gateway_console_preview',
   open:origin+'/api/staff/gateway/console',
-  note:'免 OIDC 本地评审；确认状态仅内存；勿对公网开放'
+  note:'免 OIDC 本地评审；确认状态已落库；勿对公网开放'
  }));
 });

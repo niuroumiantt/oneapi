@@ -273,6 +273,12 @@
  }
 
  function keyCard(k,{ops=true}={}){
+  const confirm=ops&&!k.disabled_at?`<div class="row-actions confirm-row">
+   <span class="pill ${k.tech_ok?'ok':'warn'}" title="${k.tech_confirmed_at?('技术确认于 '+when(k.tech_confirmed_at)):'尚未技术确认'}">技术 ${k.tech_ok?'✓':'待'}</span>
+   <button type="button" class="btn" data-confirm="tech" data-id="${esc(k.id)}" data-val="${k.tech_ok?'0':'1'}">${k.tech_ok?'撤销技术':'技术确认'}</button>
+   <span class="pill ${k.business_ok?'ok':'warn'}" title="${k.business_confirmed_at?('商务确认于 '+when(k.business_confirmed_at)):'尚未商务确认'}">商务 ${k.business_ok?'✓':'待'}</span>
+   <button type="button" class="btn" data-confirm="business" data-id="${esc(k.id)}" data-val="${k.business_ok?'0':'1'}">${k.business_ok?'撤销商务':'商务确认'}</button>
+  </div>`:(ops?`<div class="dense-note">技术 ${k.tech_ok?'✓':'待'} · 商务 ${k.business_ok?'✓':'待'}</div>`:'');
   const actions=k.disabled_at?'':`<div class="row-actions">
    ${k.kerapi?`<button type="button" class="btn" data-sync="${esc(k.id)}">同步用量</button>`:''}
    <button type="button" class="btn" data-discover="${esc(k.id)}" title="调用对方 /models，勾选挂载；并标出目录漂移">同步目录</button>
@@ -293,6 +299,7 @@
     <span>探针 <b>${probeTxt}</b></span>
    </div>
    ${modelsHtml(k)}
+   ${confirm}
    ${ops?actions:''}
   </article>`;
  }
@@ -544,7 +551,7 @@
     </div>
    </div></section>
    <section class="panel bare"><header><div><h2>本厂 Key · ${activeKeys.length}</h2>
-    <p>1 把满宽 · 2–4 把均分占满 · 型号默认折叠（展开区内滚动）</p></div></header>
+    <p>待技术 ${activeKeys.filter(k=>!k.tech_ok).length} · 待商务 ${activeKeys.filter(k=>!k.business_ok).length} · 型号默认折叠</p></div></header>
    <div class="body">${keyGrid}${disabledBlock}</div></section>
    <p class="supplier-foot">验真 / 型号对比 / Agent → <button type="button" data-hash="upstream/tools/identity">上游 Key · 工具</button>（不在本页叠入口）</p>
    ${registerForm(supplierId)}`;
@@ -881,6 +888,20 @@
     const r=await api('/api/staff/lab/credentials/'+encodeURIComponent(disableStale.dataset.disableStale)+'/disable-stale',{method:'POST',body:'{}'});
     toast(`已停用 ${r.disabled_count} 个过期型号`);await load();
    }catch(err){toast(err.message);disableStale.disabled=false;}
+   return;
+  }
+  const confBtn=e.target.closest('[data-confirm]');
+  if(confBtn){
+   const field=confBtn.dataset.confirm==='business'?'business_ok':'tech_ok';
+   const val=confBtn.dataset.val==='1';
+   confBtn.disabled=true;
+   try{
+    await api('/api/staff/gateway/credentials/'+encodeURIComponent(confBtn.dataset.id)+'/confirm',{
+     method:'POST',body:JSON.stringify({[field]:val})
+    });
+    toast(val?(field==='business_ok'?'已商务确认':'已技术确认'):(field==='business_ok'?'已撤销商务':'已撤销技术'));
+    await load();
+   }catch(err){toast(err.message);confBtn.disabled=false;}
    return;
   }
   const disable=e.target.closest('[data-disable]');

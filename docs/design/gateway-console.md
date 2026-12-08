@@ -104,9 +104,19 @@ Key 卡展开：**左 = 用量拆分（同步）**；**右 = 最近探针（绿�
 
 - 在途 / 窗口 TPM 读本进程 `createGate()`；多实例共享限流尚未落地。
 - 实例存活与 `GONE_AFTER`（30s）一致。
-- 确认状态尚未持久化 / 审计。
 - 工具页仍复用 Lab 资源，以 `?embed=1` 去壳嵌入。
 - 自动抓取上游官网 HTML Dashboard **非目标**（继续用 sk 同步 API）。
+
+## 技术 / 商务确认
+
+每把上游 Key（`supplier_lab_credentials`）可人工勾选：
+
+| 字段 | 含义 |
+|---|---|
+| `tech_ok` | IT 已审连通 / 运维可跟 |
+| `business_ok` | 商务已签收 |
+
+落库于 credentials 表；`POST /api/staff/gateway/credentials/:id/confirm` 写库并 `audit_events`（`gateway.credential_confirm`）。供应商 Key 卡操作；上游健康看板只观察。确认**不是**路由门禁。
 
 ## 供应商 Dashboard 双边对照
 
@@ -125,7 +135,6 @@ Key 卡展开：**左 = 用量拆分（同步）**；**右 = 最近探针（绿�
 
 ## 下一步
 
-1. 确认状态持久化 + 审计  
-2. 员工职级套餐（下游 employee 池）  
-3. 多实例限流协调  
-4. 对齐起点 T0 + 本厂经 Key 结算并排上游同步消耗  
+1. 员工职级套餐（下游 employee 池）  
+2. 多实例限流协调  
+3. 对齐起点 T0 + 本厂经 Key 结算并排上游同步消耗  

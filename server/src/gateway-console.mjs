@@ -1,8 +1,7 @@
 // Gateway technical console: observe + operate (upstream / Shanghai pool / downstream).
-// Confirmations stay in-process until the layout is approved.
 import { readFile } from 'node:fs/promises';
 import { requireTechnical } from './workspaces.mjs';
-import { HttpError, id, vault } from './core.mjs';
+import { HttpError, audit, id, transaction, vault } from './core.mjs';
 import { GATEWAY_DEFAULTS, SEAT_CONCURRENT, SEAT_TPM } from './gateway-limits.mjs';
 import { GONE_AFTER } from './gateway-instance.mjs';
 import { projectMetrics } from './server-observation.mjs';
@@ -10,8 +9,6 @@ import { syncKerapi } from './usage-reconciliation.mjs';
 import { routablePoolCatalog, sellPoolStaffRoutes } from './sell-pools.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 
-/** credentialId → { tech_ok, business_ok, updated_at } — not durable. */
-const confirmations=new Map();
 const privateFile=(name)=>new URL('../private/'+name,import.meta.url).pathname;
 const labBox=()=>{const s=process.env.SUPPLIER_LAB_SECRET;return s?.length>=32?vault(s):null;};
 
@@ -45,6 +42,7 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
    pool.query(`SELECT c.id,c.label,c.base_url,c.credential_fingerprint,c.created_at,c.disabled_at,c.purpose,c.priority,
      c.last_token_usage,c.last_token_usage_at,
      c.last_check_at,c.last_check_ok,c.last_check_ms,c.last_check_models,c.last_check_error,c.last_check_model,
+     c.tech_ok,c.business_ok,c.confirm_updated_at,c.tech_confirmed_at,c.business_confirmed_at,
      s.name AS supplier_name,s.kind AS supplier_kind,s.canonical_supplier_id AS supplier_id,
      count(DISTINCT e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL)::int AS model_count,
      coalesce(array_agg(DISTINCT e.model_id ORDER BY e.model_id) FILTER(WHERE e.disabled_at IS NULL AND e.model_id IS NOT NULL),'{}') AS attached_models,
@@ -107,7 +105,6 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
   }
   const syncBy=new Map(lastSync.rows.map(r=>[r.credential_id,r]));
   const upstream=creds.rows.map(c=>{
-   const conf=confirmations.get(c.id)||{tech_ok:false,business_ok:false,updated_at:null};
    const probes=c.probes_7d||0;
    const u=usageBy.get(c.id);
    const sync=syncBy.get(c.id);
@@ -136,8 +133,9 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     token_usage:c.last_token_usage||null,token_usage_at:c.last_token_usage_at||null,
     last_sync_at:sync?.created_at||null,last_sync_records:sync?.record_count??null,
     kerapi: (()=>{try{return new URL(c.base_url).origin==='https://kerapi.cn';}catch{return false;}})(),
-    tech_ok:Boolean(conf.tech_ok),business_ok:Boolean(conf.business_ok),
-    confirm_updated_at:conf.updated_at,confirm_durable:false
+    tech_ok:Boolean(c.tech_ok),business_ok:Boolean(c.business_ok),
+    tech_confirmed_at:c.tech_confirmed_at||null,business_confirmed_at:c.business_confirmed_at||null,
+    confirm_updated_at:c.confirm_updated_at||null,confirm_durable:true
    };
   });
 
@@ -294,17 +292,37 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
  app.post('/api/staff/gateway/credentials/:id/confirm',requireStaff,async(req,res)=>{
   access(req);
   const keyId=id(req.params.id);
-  const exists=(await pool.query('SELECT id FROM supplier_lab_credentials WHERE id=$1',[keyId])).rowCount;
-  if(!exists)throw new HttpError(404,'上游 Key 不存在');
   const b=req.body||{};
-  const prev=confirmations.get(keyId)||{tech_ok:false,business_ok:false};
-  const next={
-   tech_ok:typeof b.tech_ok==='boolean'?b.tech_ok:prev.tech_ok,
-   business_ok:typeof b.business_ok==='boolean'?b.business_ok:prev.business_ok,
-   updated_at:new Date().toISOString()
-  };
-  confirmations.set(keyId,next);
-  res.json({...next,id:keyId,confirm_durable:false,note:'待持久化：仅本进程有效'});
+  if(typeof b.tech_ok!=='boolean'&&typeof b.business_ok!=='boolean')throw new HttpError(400,'需要 tech_ok 或 business_ok');
+  const actor=req.actor; if(!actor?.kind||!actor?.id)throw new HttpError(401,'缺少操作者');
+  const out=await transaction(pool,async db=>{
+   const cur=(await db.query('SELECT tech_ok,business_ok FROM supplier_lab_credentials WHERE id=$1 FOR UPDATE',[keyId])).rows[0];
+   if(!cur)throw new HttpError(404,'上游 Key 不存在');
+   const techOk=typeof b.tech_ok==='boolean'?b.tech_ok:Boolean(cur.tech_ok);
+   const businessOk=typeof b.business_ok==='boolean'?b.business_ok:Boolean(cur.business_ok);
+   const who=String(actor.id).slice(0,200);
+   const row=(await db.query(`UPDATE supplier_lab_credentials SET
+     tech_ok=$2,
+     business_ok=$3,
+     tech_confirmed_at=CASE WHEN $2 THEN CASE WHEN tech_ok THEN tech_confirmed_at ELSE now() END ELSE NULL END,
+     business_confirmed_at=CASE WHEN $3 THEN CASE WHEN business_ok THEN business_confirmed_at ELSE now() END ELSE NULL END,
+     tech_confirmed_by=CASE WHEN $2 THEN CASE WHEN tech_ok THEN tech_confirmed_by ELSE $4 END ELSE NULL END,
+     business_confirmed_by=CASE WHEN $3 THEN CASE WHEN business_ok THEN business_confirmed_by ELSE $4 END ELSE NULL END,
+     confirm_updated_at=now()
+     WHERE id=$1
+     RETURNING tech_ok,business_ok,tech_confirmed_at,business_confirmed_at,confirm_updated_at`,
+    [keyId,techOk,businessOk,who])).rows[0];
+   await audit(db,actor,'gateway.credential_confirm',null,keyId,{
+    tech_ok:row.tech_ok,business_ok:row.business_ok,
+    prev:{tech_ok:Boolean(cur.tech_ok),business_ok:Boolean(cur.business_ok)}
+   });
+   return row;
+  });
+  res.json({
+   id:keyId,tech_ok:Boolean(out.tech_ok),business_ok:Boolean(out.business_ok),
+   tech_confirmed_at:out.tech_confirmed_at||null,business_confirmed_at:out.business_confirmed_at||null,
+   confirm_updated_at:out.confirm_updated_at||null,confirm_durable:true
+  });
  });
 
  /** Sync all active KerAPI keys (usage log + token quota), then client reloads overview. */
