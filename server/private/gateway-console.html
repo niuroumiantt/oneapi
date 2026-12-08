@@ -167,14 +167,26 @@ a.btn{display:inline-block;text-decoration:none}
 .vendor-stat{border-color:color-mix(in srgb,var(--c2) 35%,var(--line))!important}
 .health-grid{display:grid;gap:8px;margin-top:6px}
 .health-key{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--surface)}
-.health-key-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:6px;font:12px var(--sans)}
-.health-key-h small{color:var(--muted);font:11px var(--mono)}
+.health-key.is-open{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.health-key-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center;margin-bottom:6px;font:12px var(--sans)}
+.health-key-h .key-label{flex:0 1 auto;min-width:0}
+.health-key-h small{color:var(--muted);font:11px var(--mono);margin-left:auto}
+.health-dash{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;font:11px/1.2 var(--mono);color:var(--ink)}
+.health-dash b{font-weight:700;font-variant-numeric:tabular-nums}
+.health-dash small{margin-left:3px;color:var(--muted);font-weight:500}
+.health-dash-muted{color:var(--muted)}
 .health-chips{display:flex;flex-wrap:wrap;gap:4px}
-.health-chip{font:10px/1.3 var(--mono);padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:#fff}
+.health-chip{font:10px/1.3 var(--mono);padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;color:inherit}
 .health-chip.ok{border-color:color-mix(in srgb,var(--ok,#2f6b3a) 40%,var(--line));color:var(--ok,#2f6b3a)}
 .health-chip.bad{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));color:var(--bad)}
 .health-chip.warn{border-color:color-mix(in srgb,var(--warn,#c47a00) 45%,var(--line));color:var(--warn,#c47a00)}
 .health-chip.idle{color:var(--dim)}
+.health-chip.on{box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 8%,#fff)}
+.health-detail{margin-top:8px;padding:8px 10px;border-radius:6px;border:1px dashed var(--line);background:#fff}
+.health-detail>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;font:12px var(--sans)}
+.health-detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 12px;margin:0}
+.health-detail dt{margin:0;font:10px var(--mono);color:var(--muted)}
+.health-detail dd{margin:2px 0 0;font:12px/1.35 var(--sans)}
 .lab-tool-sub{margin:0 0 8px}
 .lab-config-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--surface)}
 .vendor-tabs{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 8px}

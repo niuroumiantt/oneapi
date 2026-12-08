@@ -35,8 +35,10 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/\/api\/staff\/lab\/credentials/);
  assert.match(js,/upstream\/tools|UPSTREAM_TOOL_TABS|看板.*对账.*工具|tools/);
  assert.doesNotMatch(js,/recentProbeEventsHtml|最近连通事件|probe-event-scroll/);
- assert.match(js,/healthMatrixHtml|只回答「通不通」|通不通看上方矩阵|用量 \/ 余额 \/ 操作/);
+ assert.match(js,/healthMatrixHtml|health-dash|data-health-pick|healthModelSel|点型号芯片看用量/);
+ assert.doesNotMatch(js,/keyRow[\s\S]{0,800}\$\{modelsHtml\(k\)\}/);
  assert.match(js,/lab-config-bar|返回对比|返回验真|lab-tab/);
+ assert.match(html,/health-dash|health-detail|health-chip\.on/);
  assert.match(js,/UPSTREAM_TOOL_TABS=\[\['identity','验真'\],\['compare','对比'\],\['stress','压测'\]\]/);
  assert.doesNotMatch(js,/upstreamToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'monitor\'/);
  assert.doesNotMatch(js,/supplierToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'identity\'/);
