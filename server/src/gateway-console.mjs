@@ -268,9 +268,9 @@ export function gatewayConsoleRoutes(app,pool,requireStaff,cfg,gate){
     live_scope:'process_local',
     live_note:'在途与窗口 TPM 仅本进程内存计数；多实例协调尚未落地，扩到第二台前以实例心跳与总闸为准。',
     actions:[
-     {id:'limits',label:'调整总闸 / 路由',href:'#pool/routing'},
-     {id:'capacity',label:'云成本与容量',href:'#pool/capacity'},
-     {id:'servers',label:'服务器明细',href:'#pool/servers'}
+     {id:'servers',label:'服务器',href:'#pool/servers'},
+     {id:'limits',label:'路由 / 总闸',href:'#pool/routing'},
+     {id:'downstream',label:'下游售卖铺',href:'#downstream'}
     ]
    },
    downstream:{

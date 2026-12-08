@@ -16,11 +16,12 @@
  const ZONE_TOOLS={
   suppliers:new Set([]),
   upstream:new Set(['monitor','billing','tools','identity','compare','deep']),
-  pool:new Set(['servers','capacity','routing','prices','deep']),
+  pool:new Set(['servers','routing']),
   downstream:new Set(['deep','billing'])
  };
  const TOOL_LAB={identity:'identity',compare:'compare',monitor:'monitor',billing:'billing',servers:'servers',capacity:'capacity',routing:'routing',prices:'prices'};
- const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'routing',downstream:'billing'};
+ const DEEP_DEFAULT={suppliers:'tests',upstream:'identity',pool:'servers',downstream:'billing'};
+ const POOL_LEGACY=new Set(['board','capacity','prices','deep','tools']);
  const UPSTREAM_TOOL_TABS=[['identity','验真'],['compare','对比'],['agentcmp','Agent 对比'],['features','功能'],['matrix','矩阵'],['evalkeys','评测 Key'],['keys','采购 Key'],['tests','验收'],['stress','压测']];
  const applyHashState=state=>{
   zone=state.zone;tool=state.tool;labTab=state.labTab;
@@ -40,6 +41,13 @@
   }
   if(!ZONE_OK.has(z))return {zone:'suppliers',supplierId:null,tool:null,labTab:null};
   let t=null,lt=null;
+  if(z==='pool'){
+   // 能力池只留服务器/路由；旧采样·容量·定价·深测 → 服务器
+   const raw=parts[1];
+   if(!raw||POOL_LEGACY.has(raw)||!(ZONE_TOOLS.pool.has(raw)))t='servers';
+   else t=raw;
+   return {zone:'pool',supplierId:null,tool:t,labTab:null};
+  }
   if(parts[1]==='tools'||(parts[1]==='deep'&&z==='upstream')){t='tools';lt=parts[2]||DEEP_DEFAULT.upstream;}
   else if(parts[1]==='deep'){t='deep';lt=parts[2]||null;}
   else if(parts[1]==='identity'||parts[1]==='compare'){t='tools';lt=parts[1];}
@@ -99,7 +107,16 @@
   return `<div class="tool-tabs" role="tablist">${tabs.map(([id,label])=>`<button type="button" role="tab" class="tab ${active===id?'active':''}" data-tool="${esc(id)}" aria-selected="${active===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`;
  };
  const supplierToolTabs=()=>'';
- const poolToolTabs=()=>toolTabsHtml([['board','采样 · 总闸'],['servers','服务器'],['capacity','容量'],['routing','路由'],['prices','定价'],['deep','深测']],tool==='tools'?'deep':(tool||'board'));
+ const poolHealthStrip=()=>{
+  const p=data?.pool;if(!p)return '';
+  const s=p.shanghai,set=p.settings,live=p.live;
+  const sh=s?.status==='ok'||s?.status==='stale';
+  const cpu=sh&&s.cpu_percent!=null?s.cpu_percent.toFixed(1)+'%':'—';
+  const mem=sh&&s.memory_used_bytes!=null?bytes(s.memory_used_bytes):'—';
+  const alive=(p.instances||[]).filter(i=>i.alive).length;
+  return `<p class="pool-strip dense-note">机房 ${esc(p.site?.name||'上海')} · CPU ${esc(cpu)} · 内存 ${esc(mem)} · 存活实例 ${alive} · 在途 ${live?.active??0} · 窗口 TPM ${fmt(live?.tpm)} · 总闸 ${set?.max_concurrent??'—'}/${fmt(set?.tpm)} · 今日自有 429 ${p.rejections_today??0}</p>`;
+ };
+ const poolToolTabs=()=>poolHealthStrip()+toolTabsHtml([['servers','服务器'],['routing','路由']],tool||'servers');
  const upstreamToolTabs=()=>toolTabsHtml([['board','看板'],['monitor','监测'],['billing','对账'],['tools','工具']],(tool==='deep'||tool==='tools')?'tools':(tool||'board'));
  const labEmbedTab=()=>{
   if(tool==='tools'||tool==='deep')return labTab||DEEP_DEFAULT[parentSection()]||'tests';
@@ -163,14 +180,22 @@
   const sub=parentSection()==='upstream'&&(tool==='tools'||tool==='deep')
    ?`<div class="tool-tabs lab-tool-sub" role="tablist">${UPSTREAM_TOOL_TABS.map(([id,label])=>`<button type="button" role="tab" class="tab ${tab===id?'active':''}" data-lab-tool="${esc(id)}" aria-selected="${tab===id?'true':'false'}">${esc(label)}</button>`).join('')}</div>`
    :'';
-  return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2>
+   const back=parentSection()==='pool'
+    ?`<button type="button" class="btn" data-zone="downstream">去下游售卖铺</button>`
+    :`<button type="button" class="btn" data-tool="board">返回看板</button>`;
+   return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2>
    <p>${esc(tip[1])} · ${labReady?'已预热，即时切换':'首次加载会稍慢，之后切换秒开'}</p></div>
-   <button type="button" class="btn" data-tool="board">返回看板</button></header>${sub}</section>`;
+   ${back}</header>${sub}</section>`;
  };
  const applyToolNav=id=>{
-  if(id==='board'||!id){tool=null;labTab=null;}
+  if(id==='board'||!id){
+   if(parentSection()==='pool'||zone==='pool'){tool='servers';labTab=null;}
+   else{tool=null;labTab=null;}
+  }
   else if(id==='tools'||(id==='deep'&&parentSection()==='upstream')){tool='tools';labTab=labTab||DEEP_DEFAULT.upstream;}
+  else if(id==='deep'&&zone==='pool'){tool='servers';labTab=null;}
   else if(id==='deep'){tool='deep';labTab=labTab||DEEP_DEFAULT[parentSection()]||null;}
+  else if(zone==='pool'&&!ZONE_TOOLS.pool.has(id)){tool='servers';labTab=null;}
   else{tool=id;labTab=null;}
   if((zone==='supplier'||zone==='suppliers')&&tool)zone='upstream';
   draw();
@@ -573,54 +598,15 @@
  }
 
  function renderPool(){
-  const p=data.pool,s=p.shanghai,set=p.settings,live=p.live;
-  const sh=s?.status==='ok'||s?.status==='stale';
-  const cpu=sh&&s.cpu_percent!=null?s.cpu_percent.toFixed(1)+'%':'—';
-  const mem=sh&&s.memory_used_bytes!=null?bytes(s.memory_used_bytes)+' / '+bytes(s.memory_total_bytes):'—';
-  const net=sh&&s.network?`↓${bytes(s.network.rx_bps)}/s ↑${bytes(s.network.tx_bps)}/s`:'—';
-  const services=(s?.services||[]).map(x=>`<span class="pill ${x.status==='running'?(x.health==='unhealthy'?'warn':'ok'):'bad'}">${esc(x.name)} ${esc(x.status)}${x.health?' · '+x.health:''}</span>`).join(' ')||'<span class="pill warn">无采样</span>';
-  const instanceLabel=i=>i.alive?'运行中':(i.stopped_at?'已停止':'心跳超时');
-  const instances=p.instances.length?`<table class="table"><thead><tr><th>实例</th><th>状态</th><th>心跳</th></tr></thead><tbody>
-   ${p.instances.map(i=>`<tr><td><strong>${esc(i.host)}</strong><div class="note" style="margin:0">${esc(i.id)}</div></td>
-   <td><span class="pill ${i.alive?'ok':(i.stopped_at?'bad':'warn')}">${instanceLabel(i)}</span></td>
-   <td class="num">${esc(when(i.seen_at))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">尚无网关实例心跳。</div>';
-
-  return `<section class="panel bare"><header><div><h2>观察 · ${esc(p.site.name)} · ${esc(p.site.provider)}</h2>
-   <p>服务器采样 + 我方总闸。本地预览通常读不到生产采集文件。</p></div>
-   <span class="pill ${sh?(s.status==='stale'?'warn':'ok'):'bad'}">${sh?s.status:'unavailable'}</span></header>
-   <div class="body">
-    ${s?.error?`<p class="note">${esc(s.error)}</p>`:''}
-    <div class="vendor-block">
-     <div class="vendor-block-h"><strong>上海站采样</strong><span class="dense-note">容器 / CPU / 内存</span></div>
-     <div class="body">
-      <div class="grid muted-stats">
-       <div class="stat"><small>CPU</small><b>${cpu}</b></div>
-       <div class="stat"><small>内存</small><b style="font-size:14px">${mem}</b></div>
-       <div class="stat"><small>网卡吞吐</small><b style="font-size:13px">${net}</b></div>
-       <div class="stat"><small>采样年龄</small><b>${s?.age_seconds!=null?s.age_seconds+'s':'—'}</b></div>
-      </div>
-      <p class="dense-note" style="margin-top:6px">容器服务 ${services}</p>
-     </div>
-    </div>
-    <div class="vendor-block">
-     <div class="vendor-block-h"><strong>本厂总闸</strong><span class="dense-note">本进程内存计数</span></div>
-     <div class="body">
-      <div class="grid muted-stats">
-       <div class="stat"><small>在途（本进程）</small><b>${live.active}</b></div>
-       <div class="stat"><small>窗口 TPM（本进程）</small><b>${fmt(live.tpm)}</b></div>
-       <div class="stat"><small>公司并发 / TPM 上限</small><b>${set.max_concurrent} / ${fmt(set.tpm)}</b></div>
-       <div class="stat ${p.rejections_today?'warn':''}"><small>今日自有 429</small><b>${p.rejections_today}</b></div>
-       <div class="stat"><small>企业默认并发 / TPM</small><b>${set.org_max_concurrent} / ${fmt(set.org_tpm)}</b></div>
-       <div class="stat"><small>席位默认</small><b>${p.seat.max_concurrent} 路 / ${fmt(p.seat.tpm)}</b></div>
-      </div>
-      <p class="dense-note" style="margin-top:6px">${esc(p.live_note||'在途与窗口 TPM 仅本进程内存计数。')}</p>
-     </div>
-    </div>
-    <div class="vendor-block">
-     <div class="vendor-block-h"><strong>网关进程</strong></div>
-     <div class="body">${instances}</div>
-    </div>
-   </div>${actionsHtml(p.actions)}</section>`;
+  // 能力池默认进服务器 Tab（lab embed）；无 tool 时的兜底一屏
+  return `<section class="panel bare"><header><div><h2>能力池 · 机房</h2>
+   <p>业务铺（员工/官网/促销）在「下游售卖 Pool」。这里只看上海站与路由总闸。</p></div></header>
+   <div class="body">${poolHealthStrip()}
+    <p class="dense-note">打开「服务器」看主机与容器；「路由」调通道与公司总闸。定价/深测不在本区。</p>
+    <div class="ops"><button type="button" class="btn primary" data-tool="servers">服务器</button>
+     <button type="button" class="btn" data-tool="routing">路由</button>
+     <button type="button" class="btn" data-zone="downstream">去下游售卖铺</button></div>
+   </div></section>`;
  }
 
  const kindLabel=k=>k==='employee'?'员工':k==='customer_default'?'官网默认':'促销';
@@ -628,37 +614,62 @@
   if(!pools?.length)return '<div class="empty">暂无售卖池（请先跑迁移 102）。</div>';
   return `<div class="vendor-tabs" role="tablist">${pools.map(p=>`<button type="button" role="tab" data-sell-pool="${esc(p.id)}" aria-selected="${p.id===activeId?'true':'false'}" class="${p.id===activeId?'active':''}">${esc(p.name)}<small>${kindLabel(p.kind)} · ${p.status==='active'?'生效':'停用'} · 模型 ${(p.model_ids||[]).length}</small></button>`).join('')}<button type="button" data-sell-pool-new class="btn">+ 新建促销池</button></div>`;
  }
+
+ /** Group routable models by primary supplier (alpha-first source); sort models by id within group. */
+ function groupRoutableBySupplier(routable){
+  const groups=new Map();
+  for(const m of routable){
+   const names=[...new Set((m.sources||[]).map(s=>s.supplier_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh'));
+   const primary=names[0]||'未归属上游';
+   if(!groups.has(primary))groups.set(primary,[]);
+   groups.get(primary).push({...m,_allSuppliers:names});
+  }
+  return [...groups.entries()]
+   .sort((a,b)=>a[0].localeCompare(b[0],'zh'))
+   .map(([name,models])=>({name,models:models.sort((a,b)=>String(a.id).localeCompare(String(b.id),'en'))}));
+ }
+
  function renderDownstream(){
   const d=data.downstream;
   const pools=d.pools||[];
-  const preferred=pools.find(x=>x.kind==='customer_default')||pools[0];
+  const preferred=pools.find(x=>x.kind==='employee')||pools.find(x=>x.kind==='customer_default')||pools[0];
   if(!sellPoolId||!pools.some(p=>p.id===sellPoolId))sellPoolId=preferred?.id||null;
   const p=pools.find(x=>x.id===sellPoolId)||null;
   const routable=d.routable_models||[];
   const selected=new Set(p?.model_ids||[]);
   const h=p?.last_24h||{tokens:0,calls:0,pending:0,charged_yuan:0};
-  const top=p?.top_keys?.length?`<table class="table"><thead><tr><th>Key</th><th>24h 调用</th><th>Token</th><th>记账费用</th></tr></thead><tbody>
-   ${p.top_keys.map(k=>`<tr>
-    <td><strong>${esc(k.label)}</strong><div class="note" style="margin:0">${esc(k.owner_name)} · 尾号 ${esc(k.key_hint)}</div></td>
-    <td class="num">${k.calls_24h}</td><td class="num">${fmt(k.tokens_24h)}</td><td class="num">${yuan(k.charged_24h)}</td>
-   </tr>`).join('')}</tbody></table>`:'<div class="empty">近 24 小时无活跃 Key。</div>';
-  const modelRows=routable.length?routable.map(m=>{
-   const src=(m.sources||[]).map(s=>`${s.supplier_name} · ${s.credential_label}`).join('；')||'—';
-   return `<label class="pool-model-row"><input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}>
-    <span><strong>${esc(m.name||m.id)}</strong><small>${esc(m.id)}</small>
-    <small class="note" style="display:block;margin:2px 0 0">上游：${esc(src)}（${(m.sources||[]).length} 路）</small></span></label>`;
-  }).join(''):'<p class="note">还没有可勾选型号。请先到「供应商管理」登记 sk- 并挂载型号。</p>';
+  const groups=groupRoutableBySupplier(routable);
+  const groupHtml=groups.length?groups.map(g=>{
+   const rows=g.models.map(m=>{
+    const n=(m.sources||[]).length;
+    const src=(m.sources||[]).map(s=>`${s.supplier_name} · ${s.credential_label}`).join('；')||'—';
+    const multi=m._allSuppliers?.length>1?` · 多源 ${m._allSuppliers.length}`:'';
+    return `<label class="pool-model-row" title="${esc(src)}">
+     <input type="checkbox" value="${esc(m.id)}" ${selected.has(m.id)?'checked':''}>
+     <span><strong>${esc(m.id)}</strong>${m.name&&m.name!==m.id?` <small>${esc(m.name)}</small>`:''}
+     <small class="note">${n} 路${multi}</small></span></label>`;
+   }).join('');
+   return `<div class="pool-vendor-group"><div class="pool-vendor-h"><strong>${esc(g.name)}</strong><span class="dense-note">${g.models.length} 个型号</span></div>
+    <div class="pool-model-grid">${rows}</div></div>`;
+  }).join(''):'<p class="dense-note">还没有可勾选型号。请先到「供应商管理」登记 sk- 并挂载。</p>';
   const orphan=p?(p.model_ids||[]).filter(id=>!routable.some(m=>m.id===id)):[];
-  const orphanNote=orphan.length?`<p class="note">池内仍勾选但上游已无挂载：${esc(orphan.join('、'))}（保存时可取消，或回供应商管理重新挂载）</p>`:'';
-  const modelPick=p?`<div class="model-pick" id="sellPoolModels">${modelRows}
-   ${orphan.map(id=>`<label class="pool-model-row"><input type="checkbox" value="${esc(id)}" checked> <span><strong>${esc(id)}</strong><small class="note">上游暂无挂载</small></span></label>`).join('')}
+  const orphanNote=orphan.length?`<p class="dense-note">池内仍在白名单但上游已无挂载：${esc(orphan.join('、'))}（保存前可取消勾选）</p>`:'';
+  const orphanRows=orphan.map(id=>`<label class="pool-model-row"><input type="checkbox" value="${esc(id)}" checked>
+   <span><strong>${esc(id)}</strong><small class="note">上游暂无挂载</small></span></label>`).join('');
+  const modelPick=p?`<div class="form-actions" style="margin:6px 0">
+    <button type="button" class="btn" data-pool-pick="all">一键全选</button>
+    <button type="button" class="btn" data-pool-pick="none">一键清空</button>
+    <span class="dense-note">保存=整表覆盖白名单；勾选即本池现状</span>
    </div>
-   <p class="note">只能从已挂通上游的型号里勾选；不能凭空增加。客户 Key 运行时跟随本池：你加减型号后，旧 Key 测 /v1/models 即见新目录，无需换 Key。</p>
+   <div class="model-pick pool-pick" id="sellPoolModels">${groupHtml}
+    ${orphanRows?`<div class="pool-vendor-group"><div class="pool-vendor-h"><strong>孤儿型号</strong></div><div class="pool-model-grid">${orphanRows}</div></div>`:''}
+   </div>
+   <p class="dense-note">按供应商分组 · 组内字母序。勾选单位是官方型号（多家上游同型号会合并一行）。客户/员工 Key 跟随本池，改完不必换 Key。</p>
    ${orphanNote}
-   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存官网池型号</button>
+   <div class="ops"><button type="button" class="btn primary" data-sell-pool-save="${esc(p.id)}">保存本池型号</button>
    <button type="button" class="btn" data-zone="suppliers">去供应商挂型号</button>
    ${p.kind==='campaign'?`<button type="button" class="btn" data-sell-pool-toggle="${esc(p.id)}" data-status="${p.status==='active'?'disabled':'active'}">${p.status==='active'?'停用本池':'启用本池'}</button>`:''}</div>`:'';
-  const promos=p?.kind==='campaign'?`<h3 style="font:13px var(--mono);margin:12px 0 6px;color:var(--muted)">推广码（卖码不卖明文 Key）</h3>
+  const promos=p?.kind==='campaign'?`<h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">推广码</h3>
    <div class="ops" style="margin-bottom:8px"><button type="button" class="btn primary" data-sell-promo-new="${esc(p.id)}">生成推广码</button></div>
    ${(p.promos||[]).length?`<table class="table"><thead><tr><th>推广码</th><th>有效期</th><th>最低实付</th><th>状态</th><th></th></tr></thead><tbody>
    ${p.promos.map(c=>`<tr><td><strong>${esc(c.code)}</strong><div class="note" style="margin:0">${esc(c.benefit_copy||'')}</div></td>
@@ -667,22 +678,26 @@
     <td>${c.status==='active'?`<button type="button" class="btn" data-sell-promo-copy="${esc(c.code)}">复制</button> <button type="button" class="btn" data-sell-promo-disable="${esc(c.id)}" data-pool="${esc(p.id)}">停用</button>`:'—'}</td></tr>`).join('')}
    </tbody></table>`:'<div class="empty">还没有推广码。</div>'}`:'';
   const selectedSources=[...new Set(routable.filter(m=>selected.has(m.id)).flatMap(m=>(m.sources||[]).map(s=>s.supplier_name)))];
-  const dash=p?`<div class="vendor-block">
+  const kindHint=p?.kind==='employee'?'内部员工可见目录。改勾选并保存后，员工 Key 立刻跟随本池。'
+   :p?.kind==='customer_default'?'官网客户默认模型铺。改这里 = 改全站客户可见目录。'
+   :'促销池：有有效推广码的客户走本池目录。';
+  const dash=p?`<div class="vendor-block bare">
    <div class="vendor-block-h"><strong>${esc(p.name)}</strong>
-    <span class="dense-note">${kindLabel(p.kind)} · 型号 ${(p.model_ids||[]).length} · Key ${p.keys?.active??0}/${p.keys?.total??0}${p.key_ttl_days?` · TTL ${p.key_ttl_days}d`:''}</span>
+    <span class="dense-note">${kindLabel(p.kind)}${p.key_ttl_days?` · TTL ${p.key_ttl_days}d`:''}</span>
     <span class="pill ${p.status==='active'?'ok':'warn'}">${p.status}</span></div>
    <div class="body">
     <div class="grid muted-stats">
+     <div class="stat"><small>本池型号</small><b>${(p.model_ids||[]).length}</b></div>
+     <div class="stat"><small>Key 活跃 / 总计</small><b>${p.keys?.active??0} / ${p.keys?.total??0}</b></div>
      <div class="stat"><small>24h Token</small><b>${fmt(h.tokens)}</b></div>
      <div class="stat"><small>24h 调用 / 在途</small><b>${h.calls} / ${h.pending}</b></div>
-     <div class="stat"><small>24h 记账收入</small><b>${yuan(h.charged_yuan)}</b></div>
+     <div class="stat"><small>24h 记账</small><b>${yuan(h.charged_yuan)}</b></div>
      <div class="stat"><small>覆盖供应商</small><b>${selectedSources.length||'—'}</b></div>
     </div>
-    ${p.kind==='customer_default'?`<p class="dense-note" style="margin-top:6px">官网客户默认模型铺。改这里 = 改全站客户可见目录；成本对照供应商上游用量。</p>`:''}
+    <p class="dense-note" style="margin-top:6px">${kindHint}</p>
     ${p.benefit_copy?`<p class="dense-note">${esc(p.benefit_copy)}</p>`:''}
-    <h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">可挂进本池的型号（上游已挂载）</h3>${modelPick}
+    <h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">可挂进本池的型号（按供应商）</h3>${modelPick}
     ${promos}
-    <h3 style="font:12px var(--mono);margin:10px 0 4px;color:var(--muted)">活跃下游 Key</h3>${top}
    </div></div>`:'<div class="empty">请选择售卖池。</div>';
   return `<section class="panel bare"><header><div><h2>售卖 Pool</h2><p>${esc(d.focus)}</p></div></header>
    <div class="body">
@@ -696,13 +711,14 @@
   upstream:['上游 Key','健康看板：延迟 / 成功率 / 目录漂移；监测 · 对账 · 工具（验真/对比/Agent）。'],
   suppliers:['供应商管理','厂商登记、挂载目录、用量摘要。验真/对比请进「上游 Key → 工具」。'],
   supplier:['供应商管理','登记→同步目录→勾选挂载；同步用量 / 测延迟 / 停用过期残留。'],
-  pool:['能力池 · 上海阿里云','采样、总闸；服务器 / 容量 / 路由挂本区。'],
-  downstream:['官网默认池','跨供应商型号目录：勾选进池、观察用量；客户 Key 跟随本池。']
+  pool:['能力池 · 上海','服务器与路由总闸；业务铺在下游售卖。'],
+  downstream:['下游售卖 Pool','员工 / 官网 / 促销铺：勾选型号白名单 + 聚合用量。']
  };
 
  function draw(){
   if(!['upstream','suppliers','supplier','pool','downstream'].includes(zone)){zone='suppliers';supplierId=null;tool=null;labTab=null;}
   ensureSupplierZone();
+  if(zone==='pool'&&(!tool||!ZONE_TOOLS.pool.has(tool))){tool='servers';labTab=null;}
   const nextHash=hashForState();
   if(location.hash.slice(1)!==nextHash)location.hash=nextHash;
   const titleKey=zone==='supplier'?'supplier':zone;
@@ -746,6 +762,7 @@
   const b=e.target.closest('[data-zone]');if(!b)return;
   zone=b.dataset.zone;supplierId=null;tool=null;labTab=null;
   if(zone==='suppliers')supplierId=pickDefaultSupplier();
+  if(zone==='pool')tool='servers';
   draw();
  });
  document.addEventListener('click',async e=>{
@@ -769,7 +786,7 @@
   if(open?.dataset.openSupplier){e.preventDefault();goSupplier(open.dataset.openSupplier);return;}
   const zoneBtn=e.target.closest('button[data-zone]');
   if(zoneBtn&&!zoneBtn.closest('#nav')){
-   zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;tool=null;labTab=null;draw();return;
+   zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;tool=zone==='pool'?'servers':null;labTab=null;draw();return;
   }
   if(e.target.closest('[data-refresh]')){e.target.disabled=true;try{await load();toast('已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;}
   const sellTab=e.target.closest('[data-sell-pool]');
@@ -786,9 +803,15 @@
    return;
   }
   const savePool=e.target.closest('[data-sell-pool-save]');
+  const poolPick=e.target.closest('[data-pool-pick]');
+  if(poolPick){
+   const on=poolPick.dataset.poolPick==='all';
+   document.querySelectorAll('#sellPoolModels input[type=checkbox]').forEach(i=>{i.checked=on;});
+   return;
+  }
   if(savePool){
    const box=$('#sellPoolModels');
-   const model_ids=[...box.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);
+   const model_ids=[...new Set([...box.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value))];
    savePool.disabled=true;
    try{
     await api('/api/staff/gateway/sell-pools/'+encodeURIComponent(savePool.dataset.sellPoolSave),{method:'PATCH',body:JSON.stringify({model_ids})});
