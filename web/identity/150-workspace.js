@@ -30,7 +30,7 @@
   const intent=readModelIntent();
   if(view!=='enterprise'&&personalVisible()&&intent?.scope==='personal')return 'personal/connect/'+intent.id;
   if(view==='enterprise'&&!orgs.length)return 'upgrade';
-  if(entry&&view!=='enterprise'&&me.user.vip)return 'personal/vip';
+  if(entry&&view!=='enterprise'&&me.user.vip&&!me.user.company_employee)return 'personal/vip';
   let saved='';try{saved=localStorage.getItem(spaceKey)||'';}catch{}
   if(view!=='enterprise'&&saved==='personal'&&personalVisible())return 'personal';
   const org=orgs.find(o=>saved==='organization/'+o.id)||orgs[0];if(!org)return 'personal';

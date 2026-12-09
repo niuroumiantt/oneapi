@@ -2456,54 +2456,56 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 @media(max-width:760px){.personal-home .pd-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.personal-home .pd-quick-grid{grid-template-columns:1fr}.personal-home .pd-model-out{grid-template-columns:1fr}.personal-home .pd-overview{gap:10px}.personal-home .pd-strip{gap:6px 14px}.personal-home .pd-balance-top b{font-size:26px}.personal-home .pd-model-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.personal-home .pd-model-row-head{display:none}.personal-home .pd-model-row span:first-child{grid-column:1;grid-row:1}.personal-home .pd-model-row span:nth-child(2){grid-column:1;grid-row:2}.personal-home .pd-model-row span:nth-child(3){grid-column:2;grid-row:1}.personal-home .pd-model-row span:nth-child(4){grid-column:2;grid-row:2}}
 
-/* Workbench overview: greeting, time range, metric cards and model analytics. */
-.personal-home .ov-hero{display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin-bottom:12px;padding:20px 22px;border:1px solid var(--personal-line);border-radius:12px;background:var(--personal-surface);box-shadow:0 6px 20px #17232b0b}
+/* Workbench overview: denser greeting, always-on credit bar, compact analytics. */
+.personal-home .ov-hero{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;margin-bottom:8px;padding:12px 14px;border:1px solid var(--personal-line);border-radius:10px;background:var(--personal-surface)}
 .personal-home .ov-hero-copy{min-width:0}
-.personal-home .ov-hero h1{display:flex;align-items:center;gap:10px;margin:0;font-size:22px;line-height:1.35;font-weight:650;letter-spacing:-.01em;color:var(--personal-ink)}
-.personal-home .ov-wave{font-size:22px;line-height:1}
-.personal-home .ov-hero p{margin:5px 0 0;font-size:12px;color:var(--personal-muted)}
-.personal-home .ov-range{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--personal-line);border-radius:8px;background:var(--personal-rail)}
-.personal-home .ov-range button{min-height:28px;padding:4px 11px;border:0;border-radius:6px;background:transparent;color:var(--personal-muted);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.personal-home .ov-hero h1{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;line-height:1.3;font-weight:650;letter-spacing:-.01em;color:var(--personal-ink)}
+.personal-home .ov-wave{font-size:18px;line-height:1}
+.personal-home .ov-hero p{margin:3px 0 0;font-size:11px;color:var(--personal-muted)}
+.personal-home .ov-range{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--personal-line);border-radius:8px;background:var(--personal-rail)}
+.personal-home .ov-range button{min-height:26px;padding:3px 9px;border:0;border-radius:6px;background:transparent;color:var(--personal-muted);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
 .personal-home .ov-range button:hover{color:var(--personal-ink);background:var(--personal-hover)}
 .personal-home .ov-range button[aria-pressed="true"]{background:var(--personal-surface);color:var(--personal-ink);font-weight:600;box-shadow:0 1px 4px #17232b14}
 .personal-home .ov-range button:focus-visible{outline:2px solid var(--personal-focus);outline-offset:2px}
-.personal-home .ov-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.personal-home .ov-metric-card{min-width:0;padding:16px 18px;border:1px solid var(--personal-line);border-radius:10px;background:var(--personal-surface);box-shadow:0 5px 18px #17232b0b}
-.personal-home .ov-metric-head{display:flex;align-items:center;gap:9px;margin-bottom:8px}
-.personal-home .ov-metric-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;color:#fff}
-.personal-home .ov-metric-icon .ui-icon{width:15px;height:15px}
+.personal-home .ov-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.personal-home .ov-metric-card{min-width:0;padding:10px 12px;border:1px solid var(--personal-line);border-radius:10px;background:var(--personal-surface)}
+.personal-home .ov-metric-head{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.personal-home .ov-metric-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;border-radius:50%;color:#fff}
+.personal-home .ov-metric-icon .ui-icon{width:13px;height:13px}
 .personal-home .ov-tone-blue{background:#3478d4}.personal-home .ov-tone-green{background:#17a673}.personal-home .ov-tone-amber{background:#e0a019}
-.personal-home .ov-metric-head h2{margin:0;font-size:13px;font-weight:600;color:var(--personal-ink)}
-.personal-home .ov-metric-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--personal-line)}
+.personal-home .ov-metric-head h2{margin:0;font-size:12px;font-weight:600;color:var(--personal-ink)}
+.personal-home .ov-metric-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--personal-line)}
 .personal-home .ov-metric-row:last-child{border-bottom:0;padding-bottom:0}
 .personal-home .ov-metric-row>div{min-width:0}
-.personal-home .ov-metric-row span{display:block;font-size:11px;color:var(--personal-muted)}
-.personal-home .ov-metric-row strong{display:block;margin-top:2px;font-size:21px;line-height:1.35;font-weight:650;color:var(--personal-ink);font-variant-numeric:tabular-nums}
+.personal-home .ov-metric-row span{display:block;font-size:10px;color:var(--personal-muted)}
+.personal-home .ov-metric-row strong{display:block;margin-top:1px;font-size:18px;line-height:1.25;font-weight:650;color:var(--personal-ink);font-variant-numeric:tabular-nums}
 .personal-home .ov-metric-row small{display:block;margin-top:1px;font-size:10px;color:var(--personal-muted)}
-.personal-home .ov-metric-row a{display:inline-flex;align-items:center;gap:3px;flex:none;padding:5px 9px;border:1px solid var(--personal-line);border-radius:6px;color:var(--personal-selected-ink);font-size:11px;font-weight:600}
+.personal-home .ov-metric-row a{display:inline-flex;align-items:center;gap:3px;flex:none;padding:4px 8px;border:1px solid var(--personal-line);border-radius:6px;color:var(--personal-selected-ink);font-size:11px;font-weight:600}
 .personal-home .ov-metric-row a:hover{background:var(--personal-hover)}
 .personal-home .ov-metric-row a .ui-icon{width:12px;height:12px}
-.personal-home .ov-metric-credit{margin-top:10px;padding-top:10px;border-top:1px solid var(--personal-line)}
-.personal-home .ov-metric-credit .credit-bar{height:18px}
-.personal-home .ov-metric-credit .credit-bar i{font-style:normal;font-size:11px;font-weight:600;line-height:18px;text-align:center;color:#fff;white-space:nowrap;overflow:hidden}
+.personal-home .ov-metric-credit{margin-top:6px;padding-top:6px;border-top:1px solid var(--personal-line)}
+.personal-home .ov-metric-credit .credit-bar{height:14px}
+.personal-home .ov-metric-credit .credit-bar i{font-style:normal;font-size:10px;font-weight:600;line-height:14px;text-align:center;color:#fff;white-space:nowrap;overflow:hidden}
 .personal-home .ov-metric-credit .seg-green,.personal-home .ov-credit-legend .dot-green{background:#2563eb}
 .personal-home .ov-metric-credit .seg-red,.personal-home .ov-credit-legend .dot-red{background:#b83130}
-.personal-home .ov-credit-legend{margin-top:8px;gap:6px 14px}
-.personal-home .ov-credit-condition{margin:6px 0 0;font-size:11px;line-height:1.5;color:var(--personal-muted)}
-.personal-home .ov-analysis{min-width:0;margin-bottom:12px;padding:18px 20px;border:1px solid var(--personal-line);border-radius:12px;background:var(--personal-surface);box-shadow:0 6px 20px #17232b0b}
-.personal-home .ov-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.personal-home .ov-analysis-head h2{display:flex;align-items:center;gap:7px;margin:0;font-size:14px;font-weight:650;color:var(--personal-ink)}
-.personal-home .ov-analysis-head h2 .ui-icon{width:15px;height:15px;color:var(--personal-muted)}
-.personal-home .ov-analysis-tabs{display:flex;flex-wrap:wrap;gap:4px 14px}
-.personal-home .ov-analysis-tabs button{min-height:30px;padding:4px 8px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--personal-muted);font:inherit;font-size:12px;cursor:pointer}
+.personal-home .ov-credit-legend{display:flex;flex-wrap:wrap;align-items:center;margin-top:4px;gap:6px 12px;font-size:10px;color:var(--personal-muted)}
+.personal-home .ov-credit-legend i{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:2px;vertical-align:middle}
+.personal-home .ov-credit-condition{margin:4px 0 0;font-size:10px;line-height:1.4;color:var(--personal-muted)}
+.personal-home .ov-analysis{min-width:0;margin-bottom:8px;padding:12px 14px;border:1px solid var(--personal-line);border-radius:10px;background:var(--personal-surface)}
+.personal-home .ov-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.personal-home .ov-analysis-head h2{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:650;color:var(--personal-ink)}
+.personal-home .ov-analysis-head h2 .ui-icon{width:14px;height:14px;color:var(--personal-muted)}
+.personal-home .ov-analysis-tabs{display:flex;flex-wrap:wrap;gap:2px 10px}
+.personal-home .ov-analysis-tabs button{min-height:26px;padding:2px 6px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--personal-muted);font:inherit;font-size:11px;cursor:pointer}
 .personal-home .ov-analysis-tabs button:hover{color:var(--personal-ink)}
 .personal-home .ov-analysis-tabs button[aria-pressed="true"]{border-bottom-color:var(--personal-selected-ink);color:var(--personal-ink);font-weight:600}
 .personal-home .ov-analysis-tabs button:focus-visible{outline:2px solid var(--personal-focus);outline-offset:2px}
-.personal-home .ov-analysis-body{min-height:220px}
+.personal-home .ov-analysis-body{min-height:140px}
 .personal-home .ov-analysis-body[hidden]{display:none}
 .personal-home .ov-analysis-body>.pd-usage{margin-top:0;padding-top:0}
-.personal-home.pd-overview-home>.pd-strip{margin-bottom:12px}
-.personal-home .ov-calls-body{min-height:220px}
+.personal-home.pd-overview-home>.pd-strip{margin-bottom:0;padding:8px 0}
+.personal-home .ov-calls-body{min-height:140px}
+.personal-home .ov-calls-empty,.personal-home .ov-dist-empty{min-height:120px!important}
 .personal-home .ov-calls-panel,.personal-home .ov-dist{padding:4px 0}
 .personal-home .ov-calls-head,.personal-home .ov-dist-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
 .personal-home .ov-calls-head h3,.personal-home .ov-dist-head h3{margin:0;font-size:14px;font-weight:600;color:var(--personal-ink)}

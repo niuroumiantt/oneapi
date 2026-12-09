@@ -11,6 +11,7 @@
  const vipPortal='/promotion/vip.html';
  function accountName(user){
   const name=esc(user.name||user.email);
+  if(user.company_employee)return `<span class="account-name-staff"><b>${name}</b><i class="staff-badge" aria-hidden="true">员工</i></span>`;
   if(!user.vip)return `<b>${name}</b>`;
   return `<span class="account-name-vip"><b>${name}</b><i class="vip-badge" aria-hidden="true">VIP</i></span>`;
  }
@@ -18,7 +19,10 @@
  function accountMenu(user,kind='customer',settingsHref='#security'){
   if(!user)return `<a class="live-signin" href="#workspace">${ico('user-round')}<span>登录 / 注册</span></a>`;
   const name=esc(user.name||user.email),initial=esc(Array.from(user.name||user.email||'U')[0]),named=accountName(user);
-  return `<details class="account-menu${user.vip?' is-vip':''}"><summary aria-label="账户菜单：${name}${user.vip?'，VIP':''}，已登录"><span class="account-avatar" aria-hidden="true">${initial}<i></i></span><span class="account-label">${named}<small>${kind==='staff'?(user.role==='platform_admin'?'老板已登录':'员工已登录'):user.vip?'VIP 已登录':'已登录'}</small></span>${ico('chevron-down')}</summary><div class="account-popover"><div class="account-person">${named}<small>${esc(user.email)}</small></div>${kind==='staff'?`<a href="${staffHome(user)}">${ico('layout-dashboard')} ${user.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${user.role==='platform_admin'?`<a href="#console/finance/home">${ico('layout-dashboard')} 财务工作台</a>`:''}<a href="#staff-account">${ico('shield-check')} 账户与权限</a>`:`<a href="#workspace">${ico('layout-dashboard')} 我的工作台</a><a href="${settingsHref}">${ico('settings')} 账户设置</a>`}<button data-live="logout" data-session-kind="${kind}">${ico('log-in')} 退出登录</button></div></details>`;
+  const status=kind==='staff'?(user.role==='platform_admin'?'老板已登录':'员工已登录'):user.company_employee?'公司员工已登录':user.vip?'VIP 已登录':'已登录';
+  const tone=user.company_employee?' is-staff':user.vip?' is-vip':'';
+  const ariaExtra=user.company_employee?'，公司员工':user.vip?'，VIP':'';
+  return `<details class="account-menu${tone}"><summary aria-label="账户菜单：${name}${ariaExtra}，已登录"><span class="account-avatar" aria-hidden="true">${initial}<i></i></span><span class="account-label">${named}<small>${status}</small></span>${ico('chevron-down')}</summary><div class="account-popover"><div class="account-person">${named}<small>${esc(user.email)}</small></div>${kind==='staff'?`<a href="${staffHome(user)}">${ico('layout-dashboard')} ${user.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${user.role==='platform_admin'?`<a href="#console/finance/home">${ico('layout-dashboard')} 财务工作台</a>`:''}<a href="#staff-account">${ico('shield-check')} 账户与权限</a>`:`<a href="#workspace">${ico('layout-dashboard')} 我的工作台</a><a href="${settingsHref}">${ico('settings')} 账户设置</a>`}<button data-live="logout" data-session-kind="${kind}">${ico('log-in')} 退出登录</button></div></details>`;
  }
 
  function render(active, {account='', tools='', className=''}={}) {

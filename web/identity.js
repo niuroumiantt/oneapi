@@ -591,7 +591,9 @@ function overviewCreditBarMarkup(split,available){
  const note=overviewGiftNote(split);
  return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="${note||`可用 ${personalMoney(String(green+red))}`}">
    <i class="seg-green" style="width:${pct(green)}%"></i><i class="seg-red" style="width:${pct(red)}%"></i>
-  </div></div>${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
+  </div></div>
+  <div class="ov-credit-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))}</span></div>
+  ${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
 }
 function overviewBalanceBlock(available){
  const split=overviewSplit(),headline=split?split.green+split.red:available;
@@ -691,19 +693,21 @@ function overviewNumbers(available){
 }
 function overviewMetrics(available){
  const n=overviewNumbers(available),money=value=>personalMoney(value);
- const split=overviewSplit();
- const accountExtra=split&&(split.green>0n||split.red>0n)?`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`:'';
+ const split=overviewSplit()||{green:0n,red:available??0n,spent:0n,max:(available??0n)};
+ // Always show the shared red/blue bar so overview matches recharge / billing.
+ const accountExtra=`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`;
+ const keys=(paidCredit?.keys||[]).filter(k=>!k.revoked_at).length;
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),'按官价额度显示']
+  ['当前余额',money(n.available),'同一额度池 · 官价额度']
  ],{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
-  ['统计次数',n.counted.toLocaleString('zh-CN'),'已结算且 Token 完整']
+  ['有效 Key',`${keys} / ${OVERVIEW_MAX_KEYS}`,'管理 Key 可调整上限']
  ])
  +card('cpu','ov-tone-amber','资源消耗',[
   ['统计额度',money(n.quota),'按官价额度折算'],
-  ['统计Tokens',overviewShort(n.tokens),'选中时间范围累计']
+  ['统计 Tokens',overviewShort(n.tokens),'选中时间范围累计']
  ]);
 }
 function overviewHeader(available){
@@ -754,18 +758,7 @@ function personalHomeContent(){
     ${compactSections('home',[['trends','每日用量'],['activity','使用状态']])}
     ${overviewHeader(available)}
     ${overviewAnalyticsPanel()}
-    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span>24 小时 / 当天按北京时间自然日统计</span></div>
-    <div class="pd-overview">
-      <div class="pd-top-grid">
-        ${overviewBalanceBlock(available)}
-        ${overviewQuickCards(available)}
-      </div>
-      <div class="pd-mid-grid">
-        ${overviewRecentCalls()}
-        ${overviewModelPicker(available)}
-      </div>
-      <div class="pd-overview-actions"><a class="ph-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}生成 API 密钥</a><a class="ph-link" href="#billing/personal">充值 / 账单 ${ico('arrow-right')}</a></div>
-    </div>
+    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span><a class="ph-link" href="#personal/connect/all" data-live="connect-unified">生成 Key</a> · <a class="ph-link" href="#billing/personal">充值</a></span></div>
   </section>`;
 }
 function overviewContent(){
@@ -1148,7 +1141,10 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   personalVipState={userId:me?.user?.id,status:event.data.status};
   const label=host.querySelector('[data-vip-label]');if(label)label.textContent=personalVipLabel();
  });
- const panelPage=(org,active,stage)=>`<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${me?.backoffice?.business?`<a href="#console/business/acquisition">${ico('briefcase-business')} 商务管理</a>`:''}${!org?`<a href="#security" data-nav="settings" class="pc-settings-link ${active==='settings'?'active':''}" aria-current="${active==='settings'?'page':'false'}">${ico('settings')}<span>个人设置</span></a><a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+ const panelPage=(org,active,stage)=>{
+  const vipEntry=!org&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${me?.backoffice?.business?`<a href="#console/business/acquisition">${ico('briefcase-business')} 商务管理</a>`:''}${!org?`<a href="#security" data-nav="settings" class="pc-settings-link ${active==='settings'?'active':''}" aria-current="${active==='settings'?'page':'false'}">${ico('settings')}<span>个人设置</span></a>${vipEntry}`:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+ };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
  const panelLoading='<p class="personal-model-empty">正在读取…</p>';
@@ -1248,10 +1244,12 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const smsBinding=panelData.smsBinding;
   const phone=phoneLoginAvailable||me.user.phoneOnly;
   const passwordLabel=me.user.phoneOnly&&!smsBinding?.hasPassword?'设置密码':'修改密码';
-  const name=me.user.name||'—',initial=(name||'?').trim().charAt(0).toUpperCase(),vip=!!me.user.vip;
-  // 账户头部：头像 + 姓名 + 类型，右侧升级入口；正式 VIP 显示金色名与角标
-  const nameBlock=vip?`<span class="account-name-vip"><b>${esc(name)}</b><i class="vip-badge" aria-hidden="true">VIP</i></span>`:`<b>${esc(name)}</b>`;
-  const accountHead=`<div class="settings-profile${vip?' is-vip':''}"><div class="settings-avatar">${esc(initial)}</div><div class="settings-profile-id">${nameBlock}<small>${org?esc(org.name):(vip?'个人账号 · 正式 VIP':'个人账号')}</small></div></div>`;
+  const name=me.user.name||'—',initial=(name||'?').trim().charAt(0).toUpperCase();
+  const company=!!me.user.company_employee,vip=!company&&!!me.user.vip;
+  // 账户头部：公司员工与 VIP 互斥；员工永不显示 VIP 角标
+  const nameBlock=company?`<span class="account-name-staff"><b>${esc(name)}</b><i class="staff-badge" aria-hidden="true">员工</i></span>`:vip?`<span class="account-name-vip"><b>${esc(name)}</b><i class="vip-badge" aria-hidden="true">VIP</i></span>`:`<b>${esc(name)}</b>`;
+  const accountKind=org?esc(org.name):company?'个人账号 · 公司员工':vip?'个人账号 · 正式 VIP':'个人账号';
+  const accountHead=`<div class="settings-profile${company?' is-staff':vip?' is-vip':''}"><div class="settings-avatar">${esc(initial)}</div><div class="settings-profile-id">${nameBlock}<small>${accountKind}</small></div></div>`;
   // 账户资料：分组信息卡片
   const infoGroup=(title,rows)=>`<div class="settings-info-group"><h3>${esc(title)}</h3>${rows.join('')}</div>`;
   const infoRow=window.SiteHeader.profileRow;
@@ -1290,7 +1288,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  function personalVisible(){return !customerOrganizations().length||(me.upgrade?.status!=='approved'&&Boolean(me.personal_assets));}
  function customerHeader(org=null){
   if(staffCompany())return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu({...me.user,role:'platform_admin'},'staff'),tools:'<strong class="pc-product-title">公司员工管理</strong><a href="#console/commerce/home">商务工作台</a><a href="#console/finance/home">财务工作台</a>'});
-  const orgs=customerOrganizations(),role=org?(customerRoles[lastOrg?.membership?.role]||'企业成员'):me.user.vip?'VIP 会员':'个人账号',settings=org?`#organization/${esc(org.id)}/settings`:'#security';
+  const orgs=customerOrganizations(),role=org?(customerRoles[lastOrg?.membership?.role]||'企业成员'):me.user.company_employee?'公司员工':me.user.vip?'VIP 会员':'个人账号',settings=org?`#organization/${esc(org.id)}/settings`:'#security';
   const spaces=[...(!org||personalVisible()?[{value:'personal',name:'个人工作区',current:!org}]:[]),...orgs.map(o=>({value:'organization/'+o.id,name:o.name,current:org?.id===o.id}))];
   const workspace=spaces.length>1?`<label class="pc-workspace">${ico('building-2')}<select data-workspace-select aria-label="当前工作空间">${spaces.map(s=>`<option value="${esc(s.value)}" ${s.current?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:org?`<span class="pc-workspace">${ico('building-2')}<span class="pc-workspace-name" title="${esc(org.name)}">${esc(org.name)}</span></span>`:'';
   return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu(me.user,'customer',settings),tools:`<strong class="pc-product-title">工作台</strong><div class="pc-topbar-actions"><span class="pc-identity">${role}</span>${workspace}${purchaseEntry('header',true)}</div>`});
@@ -2141,7 +2139,7 @@ const rechargeAmounts=data=>{
   const intent=readModelIntent();
   if(view!=='enterprise'&&personalVisible()&&intent?.scope==='personal')return 'personal/connect/'+intent.id;
   if(view==='enterprise'&&!orgs.length)return 'upgrade';
-  if(entry&&view!=='enterprise'&&me.user.vip)return 'personal/vip';
+  if(entry&&view!=='enterprise'&&me.user.vip&&!me.user.company_employee)return 'personal/vip';
   let saved='';try{saved=localStorage.getItem(spaceKey)||'';}catch{}
   if(view!=='enterprise'&&saved==='personal'&&personalVisible())return 'personal';
   const org=orgs.find(o=>saved==='organization/'+o.id)||orgs[0];if(!org)return 'personal';

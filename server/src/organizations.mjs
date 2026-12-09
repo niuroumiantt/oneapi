@@ -6,6 +6,17 @@ export const roles=['owner','admin','department_admin','billing','member'];
 export const managerRoles=['owner','admin','billing'];
 export const isManager=role=>managerRoles.includes(role);
 export function canManage(actor){return actor.status==='active'&&isManager(actor.role);}
+/** Internal Glocal / Semifly staff identity — mutually exclusive with customer VIP badge. */
+const COMPANY_EMAIL_SUFFIXES=['@glocalstorage.com','@glocalstorage.semifly.ai'];
+export function isCompanyEmployeeEmail(email){
+ const e=String(email||'').trim().toLowerCase();
+ return COMPANY_EMAIL_SUFFIXES.some(suffix=>e.endsWith(suffix));
+}
+export function isCompanyEmployee({email,staff,organizations=[],employeeOrgId}={}){
+ if(staff)return true;
+ if(employeeOrgId&&organizations.some(o=>o.id===employeeOrgId))return true;
+ return isCompanyEmployeeEmail(email);
+}
 function desired(body){const role=body.role||'member';if(!roles.includes(role))throw new HttpError(400,'角色不正确');const department=typeof body.department==='string'?body.department.trim():'';if(department.length>80||role==='department_admin'&&!department)throw new HttpError(400,'部门管理员必须指定部门');return {role,department};}
 export function organizationRoutes(app,pool,cfg,requireCustomer){
  const prefix='/api/platform',linkVault=vault(cfg.secret),MAX_DEPARTMENTS=50;
@@ -30,7 +41,23 @@ export function organizationRoutes(app,pool,cfg,requireCustomer){
  async function member(db,org,user,lock=false){id(org);if(lock){const r=await db.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[org]);if(!r.rowCount)throw new HttpError(404,'企业不存在');}
   const m=(await db.query('SELECT * FROM memberships WHERE organization_id=$1 AND user_id=$2 AND status=\'active\'',[org,user])).rows[0];if(!m)throw new HttpError(403,'没有这个企业的访问权限');return m;
  }
- app.get(prefix+'/me',requireCustomer,async(req,res)=>{const orgs=(await pool.query('SELECT o.id,o.name,m.role,m.department FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=$1 AND m.status=\'active\' ORDER BY o.created_at',[req.customer.id])).rows;const staff=(await pool.query("SELECT s.role FROM staff_members s WHERE lower(s.email)=lower($1) AND s.status='active' LIMIT 1",[req.customer.email])).rows[0];const upgrade=(await pool.query('SELECT status,reject_reason,organization_id,legal_name FROM account_upgrade_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',[req.customer.id])).rows[0]||null;const personalAssets=(await pool.query('SELECT EXISTS(SELECT 1 FROM billing_accounts WHERE owner_id=$1 AND cash_balance_fen>0) AS present',[req.customer.id])).rows[0].present;const vip=(await pool.query("SELECT 1 FROM cw_partners WHERE user_id=$1 AND status IN ('confirmed','active') LIMIT 1",[req.customer.id])).rowCount>0;res.json({user:{...req.customer,vip},upgrade,personal_assets:personalAssets,organizations:orgs.map(o=>({...o,is_manager:isManager(o.role),company_workspace:o.id===cfg.employeeCredit?.organizationId?(o.role==='owner'?'owner':'employee'):undefined})),backoffice:{business:Boolean(staff&&staff.role!=='pending'),technical:Boolean(staff&&staff.role==='platform_admin')},capabilities:{identity:true,payments:false,inference:false}});});
+ app.get(prefix+'/me',requireCustomer,async(req,res)=>{
+  const orgs=(await pool.query('SELECT o.id,o.name,m.role,m.department FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=$1 AND m.status=\'active\' ORDER BY o.created_at',[req.customer.id])).rows;
+  const staff=(await pool.query("SELECT s.role FROM staff_members s WHERE lower(s.email)=lower($1) AND s.status='active' LIMIT 1",[req.customer.email])).rows[0];
+  const upgrade=(await pool.query('SELECT status,reject_reason,organization_id,legal_name FROM account_upgrade_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',[req.customer.id])).rows[0]||null;
+  const personalAssets=(await pool.query('SELECT EXISTS(SELECT 1 FROM billing_accounts WHERE owner_id=$1 AND cash_balance_fen>0) AS present',[req.customer.id])).rows[0].present;
+  const partnerVip=(await pool.query("SELECT 1 FROM cw_partners WHERE user_id=$1 AND status IN ('confirmed','active') LIMIT 1",[req.customer.id])).rowCount>0;
+  const companyEmployee=isCompanyEmployee({email:req.customer.email,staff,organizations:orgs,employeeOrgId:cfg.employeeCredit?.organizationId});
+  // Company staff may operate VIP / customer consoles, but their own identity is never VIP.
+  const vip=partnerVip&&!companyEmployee;
+  res.json({
+   user:{...req.customer,vip,company_employee:companyEmployee},
+   upgrade,personal_assets:personalAssets,
+   organizations:orgs.map(o=>({...o,is_manager:isManager(o.role),company_workspace:o.id===cfg.employeeCredit?.organizationId?(o.role==='owner'?'owner':'employee'):undefined})),
+   backoffice:{business:Boolean(staff&&staff.role!=='pending'),technical:Boolean(staff&&staff.role==='platform_admin')},
+   capabilities:{identity:true,payments:false,inference:false}
+  });
+ });
  app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=(await pool.query('SELECT name FROM organization_departments WHERE organization_id=$1 ORDER BY lower(name)',[row.organization_id])).rows.map(r=>r.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,departments});});
  // Enterprises are created only by an approved personal-account upgrade.
  app.post(prefix+'/organizations',requireCustomer,()=>{throw new HttpError(403,'请提交企业升级申请，审核通过后开通企业空间');});

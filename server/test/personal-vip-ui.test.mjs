@@ -94,6 +94,9 @@ test('common customer entry uses the verified VIP flag and keeps company identit
  assert.equal(target('workspace',true),'personal');
  context.me.user.vip=true;
  assert.equal(target('workspace',true),'personal/vip');
+ context.me.user.company_employee=true;
+ assert.equal(target('workspace',true),'personal','company staff never land in VIP identity entry');
+ context.me.user.company_employee=false;
  context.readModelIntent=()=>({scope:'personal',id:'test-model'});
  assert.equal(target('workspace',true),'personal/connect/test-model');
  context.readModelIntent=()=>null;

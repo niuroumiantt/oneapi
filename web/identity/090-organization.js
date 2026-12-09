@@ -18,7 +18,7 @@
  function personalVisible(){return !customerOrganizations().length||(me.upgrade?.status!=='approved'&&Boolean(me.personal_assets));}
  function customerHeader(org=null){
   if(staffCompany())return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu({...me.user,role:'platform_admin'},'staff'),tools:'<strong class="pc-product-title">公司员工管理</strong><a href="#console/commerce/home">商务工作台</a><a href="#console/finance/home">财务工作台</a>'});
-  const orgs=customerOrganizations(),role=org?(customerRoles[lastOrg?.membership?.role]||'企业成员'):me.user.vip?'VIP 会员':'个人账号',settings=org?`#organization/${esc(org.id)}/settings`:'#security';
+  const orgs=customerOrganizations(),role=org?(customerRoles[lastOrg?.membership?.role]||'企业成员'):me.user.company_employee?'公司员工':me.user.vip?'VIP 会员':'个人账号',settings=org?`#organization/${esc(org.id)}/settings`:'#security';
   const spaces=[...(!org||personalVisible()?[{value:'personal',name:'个人工作区',current:!org}]:[]),...orgs.map(o=>({value:'organization/'+o.id,name:o.name,current:org?.id===o.id}))];
   const workspace=spaces.length>1?`<label class="pc-workspace">${ico('building-2')}<select data-workspace-select aria-label="当前工作空间">${spaces.map(s=>`<option value="${esc(s.value)}" ${s.current?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:org?`<span class="pc-workspace">${ico('building-2')}<span class="pc-workspace-name" title="${esc(org.name)}">${esc(org.name)}</span></span>`:'';
   return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu(me.user,'customer',settings),tools:`<strong class="pc-product-title">工作台</strong><div class="pc-topbar-actions"><span class="pc-identity">${role}</span>${workspace}${purchaseEntry('header',true)}</div>`});

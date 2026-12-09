@@ -24,7 +24,9 @@ function overviewCreditBarMarkup(split,available){
  const note=overviewGiftNote(split);
  return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="${note||`可用 ${personalMoney(String(green+red))}`}">
    <i class="seg-green" style="width:${pct(green)}%"></i><i class="seg-red" style="width:${pct(red)}%"></i>
-  </div></div>${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
+  </div></div>
+  <div class="ov-credit-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))}</span></div>
+  ${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
 }
 function overviewBalanceBlock(available){
  const split=overviewSplit(),headline=split?split.green+split.red:available;
@@ -124,19 +126,21 @@ function overviewNumbers(available){
 }
 function overviewMetrics(available){
  const n=overviewNumbers(available),money=value=>personalMoney(value);
- const split=overviewSplit();
- const accountExtra=split&&(split.green>0n||split.red>0n)?`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`:'';
+ const split=overviewSplit()||{green:0n,red:available??0n,spent:0n,max:(available??0n)};
+ // Always show the shared red/blue bar so overview matches recharge / billing.
+ const accountExtra=`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`;
+ const keys=(paidCredit?.keys||[]).filter(k=>!k.revoked_at).length;
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),'按官价额度显示']
+  ['当前余额',money(n.available),'同一额度池 · 官价额度']
  ],{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
-  ['统计次数',n.counted.toLocaleString('zh-CN'),'已结算且 Token 完整']
+  ['有效 Key',`${keys} / ${OVERVIEW_MAX_KEYS}`,'管理 Key 可调整上限']
  ])
  +card('cpu','ov-tone-amber','资源消耗',[
   ['统计额度',money(n.quota),'按官价额度折算'],
-  ['统计Tokens',overviewShort(n.tokens),'选中时间范围累计']
+  ['统计 Tokens',overviewShort(n.tokens),'选中时间范围累计']
  ]);
 }
 function overviewHeader(available){
@@ -187,18 +191,7 @@ function personalHomeContent(){
     ${compactSections('home',[['trends','每日用量'],['activity','使用状态']])}
     ${overviewHeader(available)}
     ${overviewAnalyticsPanel()}
-    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span>24 小时 / 当天按北京时间自然日统计</span></div>
-    <div class="pd-overview">
-      <div class="pd-top-grid">
-        ${overviewBalanceBlock(available)}
-        ${overviewQuickCards(available)}
-      </div>
-      <div class="pd-mid-grid">
-        ${overviewRecentCalls()}
-        ${overviewModelPicker(available)}
-      </div>
-      <div class="pd-overview-actions"><a class="ph-primary" href="#personal/connect/all" data-live="connect-unified">${ico('key-round')}生成 API 密钥</a><a class="ph-link" href="#billing/personal">充值 / 账单 ${ico('arrow-right')}</a></div>
-    </div>
+    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span><a class="ph-link" href="#personal/connect/all" data-live="connect-unified">生成 Key</a> · <a class="ph-link" href="#billing/personal">充值</a></span></div>
   </section>`;
 }
 function overviewContent(){
