@@ -100,24 +100,18 @@ html[data-site-theme] :is(input,textarea)::placeholder { color: var(--personal-m
 html[data-site-theme] :is(a,summary,button,input,select,textarea):focus-visible { outline-color: var(--personal-focus); }
 html[data-site-theme] ::selection { background: var(--personal-mark); color: var(--personal-mark-ink); }
 
-html[data-site-theme="ink-green"] :is(.site-header .site-brand img,.site-top .brand img) { filter: brightness(0) invert(.94); }
-html[data-site-theme="ink-green"] :is(.m-model-facts span,.m-rate-preview,.mx-compare-bar,.cw-button,.compare-page .badge,
+html[data-site-theme] :is(.m-model-facts span,.m-rate-preview,.mx-compare-bar,.cw-button,.compare-page .badge,
  .compare-page .connection-foot,.compare-page .composer-bottom,.compare-page .stat-grid,.cv-signing-status,.cv-bank-status,
  .skill .tag,.rank-row:hover,.board-status,.live-button.quiet,.api-caption,.site-activity td) {
   background-color: var(--personal-rail);
   color: var(--personal-ink);
   border-color: var(--personal-line);
 }
-html[data-site-theme="ink-green"] :is(.welcome-hero,.m-hero,.lp-hero,.guide-personal .hero,.guide-vip .hero) {
-  background-color: var(--personal-canvas);
+html[data-site-theme] :is(.welcome-entry h2,.m-hero h1,.doc-main h1,.doc-main h2,.doc-main h3,.cw-app h1,.cw-app h2,
+ .cv-profile-sections h2,.settings-block h2,.settings-info-group h3,.m-model-name,.m-model h3,.m-model h4,
+ .guide-personal h1,.guide-vip h1,.skills-page h1,.skills-page h2) {
   color: var(--personal-ink);
 }
-html[data-site-theme="ink-green"] :is(.welcome-entry h2,.m-hero h1,.doc-main h1,
-  .doc-main h2,.doc-main h3,.cw-app h1,.cw-app h2,.cv-profile-sections h2,.settings-block h2,.settings-info-group h3,
-  .m-model-name,.m-model h3,.m-model h4,.guide-personal h1,.guide-vip h1,.skills-page h1,.skills-page h2) {
-  color: var(--personal-ink);
-}
-html[data-site-theme="ink-green"] :is(.mm-status i,.live-dot i) { background: var(--personal-accent); }
 
 /* Identity rows are shared by personal settings, enterprise settings and VIP details. */
 .profile-row {
@@ -131,15 +125,12 @@ html[data-site-theme="ink-green"] :is(.mm-status i,.live-dot i) { background: va
   font-size: 13px;
 }
 .profile-label { color: var(--personal-muted, #596579); }
-.profile-value { min-width: 0; color: var(--personal-ink, #1c2541); overflow-wrap: anywhere; }
+.profile-value { min-width: 0; color: var(--personal-ink, #201515); overflow-wrap: anywhere; }
 .profile-rows + :is(a,button) { margin-top: 12px; }
-[data-theme-control] { align-self: center; margin-left: auto; }
 
 @media (max-width: 600px) {
   .site-header .site-header-actions > .site-account { min-width: 0; }
   .site-header .site-header-actions > .site-account > a:not(.live-signin) { font-size: 12px; }
-  [data-theme-control] .personal-theme-picker { position: relative; }
-  [data-theme-control] .personal-theme-options { top: calc(100% + 6px); max-width: min(222px, 80vw); }
 }
 
 /* These surfaces still set their own local colors in the route stylesheets. */

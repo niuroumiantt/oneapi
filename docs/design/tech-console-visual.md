@@ -1,13 +1,15 @@
-# 技术后台视觉 · 奶油橙（已定稿）
+# 全站视觉 · 奶油橙（已定稿）
 
-> 范围：**技术后台整壳**（`#console/technical` + `gateway-console` + 嵌入 `supplier-lab` 深测/验真/对比/监测/能力池相关页）。全站其它工作台待验证后再扩。  
-> 参考：awesome-design-md `zapier.md` + 本地预览 `prototypes/tech-console-skins.html`（细线整框）。
+> 范围：**semifly.cn 全部已上线面**（营销 / 个人与企业工作台 / 员工 API / 商务·财务·业务台 / 技术后台 / 促销落地页）。  
+> 实现：`web/semifly-tokens.css` 为唯一 token 源；`data-site-theme="semifly"` 锁定，无换肤。  
+> 参考：原技术台定稿 + awesome-design-md `zapier.md`。
 
 ## 原则
 
-- Operate 模式：扫描优先，气质干净、暖、有力气。
+- Operate / 产品壳：扫描优先，气质干净、暖、有力气。
 - **不要**卡片左边粗色条；分类用 **整圈 1px 细线分色**。
 - 主强调色只用 Zapier 橙；辅色用于 KPI 细边与状态。
+- Logo 位图不重绘；业务逻辑与计费不变。
 
 ## Tokens
 

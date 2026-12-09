@@ -1,50 +1,50 @@
-/* Shared palette roles. Silver and mist white is the default. */
+/* Shared roles locked to cream-orange (semifly-tokens.css). */
 html[data-site-theme]{
- --personal-canvas:#dbe1e4;
- --personal-silver:#c3cdd2;
- --personal-surface:#f2f7f8;
- --personal-ink:#20282c;
- --personal-muted:#536168;
- --personal-line:#c4cfd4;
- --personal-accent:#222b30;
- --personal-accent-hover:#3a474e;
- --personal-selection:#e3e4f8;
+ --personal-canvas:var(--bg,#fffefb);
+ --personal-silver:#d9d4c8;
+ --personal-surface:var(--card,#ffffff);
+ --personal-ink:var(--ink,#201515);
+ --personal-muted:var(--muted,#939084);
+ --personal-line:var(--line,#c5c0b1);
+ --personal-accent:var(--accent,#ff4f00);
+ --personal-accent-hover:var(--accent-hover,#e64700);
+ --personal-selection:var(--accent-soft,#ffe8de);
  --personal-credit-paid:#d83a36;
- --personal-credit-gift:#3478d4;
+ --personal-credit-gift:#0b6bcb;
  --personal-chart-deepseek:#9edee9;
  --personal-chart-glm:#aebcf0;
  --personal-chart-flash:#ffc166;
  --personal-action-text:#fff;
- --personal-nav-selection:var(--personal-accent);
- --personal-nav-selection-text:var(--personal-action-text);
- --personal-rail:#e8eef0;
- --personal-hover:#d2dde2;
- --personal-selected-ink:#4436a5;
- --personal-focus:var(--personal-accent);
- --personal-disabled:#cfd8dc;
- --personal-disabled-line:#bdcbd1;
- --personal-disabled-ink:#5c686e;
- --personal-mark:#cdd2fa;
- --personal-mark-ink:#302576;
- --personal-scroll:#9cabb3;
- --personal-track:#ccd6dc;
- --personal-table-head:#ccd7dd;
- --personal-row-hover:#e9f0f2;
- --personal-secondary:#d8e2e7;
- --personal-grid:#d9e3e7;
- --personal-heat-0:#e0e7eb;
- --personal-heat-1:#d8ebad;
- --personal-heat-2:#b8e75d;
- --personal-heat-3:#84ba35;
- --personal-heat-4:#4f772b;
- --personal-tag-1:#d5eef2;
- --personal-tag-1-border:#b2d5dd;
- --personal-tag-1-ink:#305864;
- --personal-tag-2:#e0e3f7;
- --personal-tag-2-border:#c3c8eb;
- --personal-tag-2-ink:#474478;
- --personal-chart-stroke:#20282c14;
- --personal-chart-key-stroke:#20282c20;
+ --personal-nav-selection:var(--accent-soft,#ffe8de);
+ --personal-nav-selection-text:var(--accent,#ff4f00);
+ --personal-rail:var(--surface,#fffdf9);
+ --personal-hover:#f3efe6;
+ --personal-selected-ink:var(--accent,#ff4f00);
+ --personal-focus:var(--accent,#ff4f00);
+ --personal-disabled:#e4e0d6;
+ --personal-disabled-line:#d2cdc2;
+ --personal-disabled-ink:#8a857a;
+ --personal-mark:var(--accent-soft,#ffe8de);
+ --personal-mark-ink:var(--ink,#201515);
+ --personal-scroll:#b5b2aa;
+ --personal-track:#eceae3;
+ --personal-table-head:#eceae3;
+ --personal-row-hover:#fff8f2;
+ --personal-secondary:#eceae3;
+ --personal-grid:#e8e4da;
+ --personal-heat-0:#f3efe6;
+ --personal-heat-1:#ffe0cc;
+ --personal-heat-2:#ffc199;
+ --personal-heat-3:#ff8f4d;
+ --personal-heat-4:#ff4f00;
+ --personal-tag-1:#fff1e8;
+ --personal-tag-1-border:#ffd0b0;
+ --personal-tag-1-ink:#9b3a00;
+ --personal-tag-2:#eceae3;
+ --personal-tag-2-border:#c5c0b1;
+ --personal-tag-2-ink:#5c564c;
+ --personal-chart-stroke:#20151514;
+ --personal-chart-key-stroke:#20151520;
  --ph-ink:var(--personal-ink);--ph-muted:var(--personal-muted);--ph-line:var(--personal-line);
  --site-ink:var(--personal-ink);--site-muted:var(--personal-muted);--site-line:var(--personal-line);--site-accent:var(--personal-accent);
 }
@@ -56,7 +56,7 @@ html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-stage{backg
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.site-header,.site-footer){background:var(--personal-surface);color:var(--personal-muted)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar{background:var(--personal-rail);border-color:var(--personal-line)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar nav :is(button,a):hover{background:var(--personal-hover);color:var(--personal-ink)}
-html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar nav .active:not(.pc-vip-link){background:var(--personal-nav-selection);color:var(--personal-nav-selection-text)}
+html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar nav .active:not(.pc-vip-link){background:var(--personal-nav-selection);color:var(--personal-nav-selection-text);border:1px solid color-mix(in srgb,var(--personal-accent) 40%,var(--personal-line))}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar nav .pc-vip-link{color:var(--personal-ink)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-vip-circle{color:var(--personal-accent)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pc-sidebar nav .pc-vip-link.active{background:var(--personal-selection);color:var(--personal-selected-ink)}
