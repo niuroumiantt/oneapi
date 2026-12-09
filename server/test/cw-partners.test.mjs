@@ -276,6 +276,10 @@ test('CW application, code cap, payment, usage, month close and payout lifecycle
     assert.equal(detail.data.totals.paid_fen, '10000');
     assert.equal(detail.data.users.length, 1);
     assert.equal(detail.data.users[0].net_fen, '10000');
+    assert.match(detail.data.users[0].label, /@\*\*\*$|\*{4}\d{4}|用户 · /);
+    assert.equal(detail.data.users[0].name, undefined);
+    assert.equal(detail.data.users[0].email, undefined);
+    assert.equal(detail.data.users[0].image, undefined);
     const renamed = await call('/api/cw/codes/' + offer.id + '/name', { name: '客户甲专用' }, 'b');
     assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
     assert.equal(renamed.data.name, '客户甲专用');

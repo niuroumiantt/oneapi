@@ -12,6 +12,20 @@ import { commissionBps, VIP_SELF_PERCENT, VIP_ACTIVATE_MIN_CASH_FEN, promotionEl
 // VIP-issued promotion codes start with L; staff/company codes start with G (business-console).
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const code = () => 'L' + Array.from({ length: 7 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+// VIP partners only need to know a payer exists — never ship real names or full emails/phones.
+export function maskCustomerIdentity({ user_id, email, phone_last_four, phone_only } = {}) {
+  const id = String(user_id || '');
+  const lastFour = String(phone_last_four || '').replace(/\D/g, '').slice(-4);
+  if (lastFour.length === 4) return { user_id: id, label: '****' + lastFour, hint: '手机' };
+  const mail = String(email || '').trim();
+  if (mail.includes('@') && !phone_only) {
+    const local = mail.slice(0, mail.indexOf('@'));
+    const shown = local.length <= 2 ? local.slice(0, 1) + '*' : local.slice(0, Math.min(8, local.length));
+    return { user_id: id, label: shown + '@***', hint: '邮箱' };
+  }
+  if (id) return { user_id: id, label: '用户 · ' + id.slice(0, 8), hint: '账号' };
+  return { user_id: '', label: '客户', hint: '' };
+}
 const optionalNote = (value, max) =>
   value == null || (typeof value === 'string' && !value.trim()) ? '' : text(value, '备注', max);
 const normalizedInvite = (v) =>
@@ -417,33 +431,37 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       WHERE k.id=$1 AND k.partner_id=$2`,[codeId,p.id])).rows[0];
     if (!summary) throw new HttpError(404, '促销码不存在或不属于当前 VIP');
     const payments = (await pool.query(`SELECT o.amount_fen::text,o.refunded_fen::text,
-      (o.amount_fen-o.refunded_fen)::text AS net_fen,o.paid_at,u.name,u.email,
-      coalesce(u.image,'') AS image
+      (o.amount_fen-o.refunded_fen)::text AS net_fen,o.paid_at,
+      coalesce(u.id::text,o.created_by::text) AS user_id,coalesce(u.email,'') AS email,
+      coalesce(u."phoneOnly",false) AS phone_only,coalesce(p.last_four,'') AS phone_last_four
       FROM payment_orders o JOIN billing_accounts a ON a.id=o.account_id
       LEFT JOIN "user" u ON u.id=o.created_by
+      LEFT JOIN customer_sms_phones p ON p.user_id=u.id
       WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
       ORDER BY o.paid_at DESC,o.id DESC LIMIT 50`,[codeId])).rows;
+    // Keep funding_label as a plain CASE — LATERAL + string_agg over outer columns fails on Postgres.
     const usage = (await pool.query(`SELECT c.created_at,c.model_id,c.input_tokens::text,c.output_tokens::text,
-      cc.face_fen::text,cc.cash_fen::text,coalesce(funding.label,'官价') AS funding_label,
-      o.out_trade_no
-      FROM payment_orders o JOIN credit_packs pk ON pk.source_kind='payment' AND pk.source_id=o.id
-      JOIN credit_consumptions cc ON cc.pack_id=pk.id JOIN customer_calls c ON c.id=cc.call_id
-      LEFT JOIN LATERAL (SELECT string_agg(DISTINCT CASE
+      cc.face_fen::text,cc.cash_fen::text,
+      CASE
         WHEN o.discount_snapshot->>'vip_default'='true' THEN 'VIP 折扣'
         WHEN nullif(o.discount_snapshot->>'task_code','') IS NOT NULL THEN 'VIP 折扣码'
         WHEN nullif(o.discount_snapshot->>'promo_code','') IS NOT NULL THEN upper(o.discount_snapshot->>'promo_code')
-        ELSE '官价' END,'、') AS label) funding ON true
+        ELSE '官价' END AS funding_label,
+      o.out_trade_no
+      FROM payment_orders o JOIN credit_packs pk ON pk.source_kind='payment' AND pk.source_id=o.id
+      JOIN credit_consumptions cc ON cc.pack_id=pk.id JOIN customer_calls c ON c.id=cc.call_id
       WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
       ORDER BY c.created_at DESC,c.id DESC LIMIT 100`,[codeId])).rows;
     // Independent paying customers under this code — recharge and consumption per user, no Key counts.
     const users = (await pool.query(`SELECT coalesce(u.id::text,o.created_by::text) AS user_id,
-      coalesce(nullif(u.name,''),'客户') AS name,coalesce(u.email,'') AS email,
-      coalesce(u.image,'') AS image,
+      coalesce(u.email,'') AS email,coalesce(u."phoneOnly",false) AS phone_only,
+      coalesce(p.last_four,'') AS phone_last_four,
       sum(o.amount_fen)::text AS paid_fen,sum(o.refunded_fen)::text AS refunded_fen,
       (sum(o.amount_fen)-sum(o.refunded_fen))::text AS net_fen,
       coalesce(sum(used.cash_fen),0)::text AS used_fen
       FROM payment_orders o
       LEFT JOIN "user" u ON u.id=o.created_by
+      LEFT JOIN customer_sms_phones p ON p.user_id=u.id
       LEFT JOIN LATERAL (
         SELECT sum(cc.cash_fen) AS cash_fen FROM credit_packs pk
         JOIN credit_consumptions cc ON cc.pack_id=pk.id
@@ -456,9 +474,13 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     res.set('Cache-Control','no-store').json({
       code:summary,
       totals:{...summary,net_paid_fen:(BigInt(summary.paid_fen)-BigInt(summary.refunded_fen)).toString()},
-      payments,
+      payments:payments.map(({amount_fen,refunded_fen,net_fen,paid_at,...identity})=>({
+        amount_fen,refunded_fen,net_fen,paid_at,...maskCustomerIdentity(identity),
+      })),
       usage,
-      users,
+      users:users.map(({paid_fen,refunded_fen,net_fen,used_fen,...identity})=>({
+        paid_fen,refunded_fen,net_fen,used_fen,...maskCustomerIdentity(identity),
+      })),
     });
   });
   const saleModels = cfg.customerPaid?.enabled ? cfg.customerPaid.models : [];

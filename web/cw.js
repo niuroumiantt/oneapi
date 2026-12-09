@@ -218,8 +218,10 @@
   }
   function codeUsersMarkup(users){
     if(!users?.length)return '<p class="cv-detail-note">还没有客户用此码付款。</p>';
-    return `<table class="cw-table cv-code-users-table"><thead><tr><th>客户</th><th>净实付</th><th>实际使用</th></tr></thead><tbody>${users.map(u=>{
-      const who=`<div class="cv-payer">${u.image?`<img src="${esc(u.image)}" alt="">`:`<span>${esc(String(u.name||u.email||'?').slice(0,1).toUpperCase())}</span>`}<div><b>${esc(u.name||'客户')}</b><small>${esc(u.email||'')}</small></div></div>`;
+    return `<table class="cw-table cv-code-users-table"><thead><tr><th>付费用户</th><th>净实付</th><th>实际使用</th></tr></thead><tbody>${users.map(u=>{
+      const label=u.label||u.user_id||'客户';
+      const hint=u.hint?`<small>${esc(u.hint)}</small>`:(u.user_id?`<small>${esc(String(u.user_id).slice(0,8))}</small>`:'');
+      const who=`<div class="cv-payer"><span>${esc(String(label).slice(0,1).toUpperCase())}</span><div><b>${esc(label)}</b>${hint}</div></div>`;
       return `<tr><td>${who}</td><td>${money(u.net_fen??u.paid_fen)}</td><td>${money(u.used_fen)}</td></tr>`;
     }).join('')}</tbody></table>`;
   }
@@ -796,7 +798,7 @@
         if(expandedCodeUsers[id]===undefined||expandedCodeUsers[id]===null){
           expandedCodeUsers[id]=undefined;await draw();
           try{const detail=await api(base+'/codes/'+encodeURIComponent(id)+'/detail');expandedCodeUsers[id]=detail.users||[];}
-          catch{expandedCodeUsers[id]=null;}
+          catch(error){console.warn('cw code users',error);expandedCodeUsers[id]=null;}
         }
         await draw();return;
       }

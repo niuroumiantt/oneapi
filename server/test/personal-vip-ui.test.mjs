@@ -92,8 +92,9 @@ test('VIP overview tracks generated vs used codes and expandable payer rows',asy
  assert.doesNotMatch(html,/Rev ·|管理中促销码|data-code-detail=/);
 });
 test('expanded code users aggregate recharge and consumption per customer',()=>{
- const html=vm.runInContext("codeUsersMarkup([{name:'张三',email:'a@test',net_fen:'7000',used_fen:'2000'},{name:'李四',email:'b@test',net_fen:'3000',used_fen:'0'}])",harness().ctx);
- assert.match(html,/张三[\s\S]*¥70.00[\s\S]*¥20.00/);assert.match(html,/李四[\s\S]*¥30.00/);
+ const html=vm.runInContext("codeUsersMarkup([{label:'ali@***',hint:'邮箱',user_id:'u1',net_fen:'7000',used_fen:'2000'},{label:'****1234',hint:'手机',user_id:'u2',net_fen:'3000',used_fen:'0'}])",harness().ctx);
+ assert.match(html,/ali@\*\*\*[\s\S]*¥70.00[\s\S]*¥20.00/);assert.match(html,/\*\*\*\*1234[\s\S]*¥30.00/);
+ assert.doesNotMatch(html,/张三|李四|@test/);
  assert.match(vm.runInContext('codeUsersMarkup([])',harness().ctx),/还没有客户用此码付款/);
 });
 
