@@ -15,7 +15,7 @@ const customers=[['c1','E26-示例01','示例 · 云帆科技','enterprise'],['c
 let tickets=[['t1','充值到账进度咨询','billing','open','first_line','c1'],['t2','客户端连接需要协助','question','in_progress','first_line','c2'],['t3','模型请求超时待排查','bug','in_progress','technical','c3']].map(([id,subject,category,status,tier,cid])=>({id,subject,category,status,tier,customer_id:cid,name:customers.find(c=>c.id===cid).name,customer_code:customers.find(c=>c.id===cid).code,email:'customer@example.com',created_at:stamp,body:'这是本地示例工单，用于检查处理流程。请协助核对并告知下一步。',replies:[]}));
 const notes=new Map();
 const promotionGrants=[];
-const newPromoCode=()=>{for(let i=0;i<20;i++){const code=Array.from({length:8},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random()*26)]).join('');if(!promotionGrants.some(g=>g.promo_code===code))return code;}return null;};
+const newPromoCode=()=>{for(let i=0;i<20;i++){const code='G'+Array.from({length:7},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random()*26)]).join('');if(!promotionGrants.some(g=>g.promo_code===code))return code;}return null;};
 const grantView=g=>({...g,state:g.status==='active'?(Date.parse(g.ends_at)<=Date.now()?'expired':Date.parse(g.starts_at)>Date.now()?'scheduled':'active'):g.status});
 let answers=[{id:'a1',category:'question',question:'如何配置 API 接入地址？',answer:'在客户端中填写 API 接入地址，再使用自己的 API 密钥进行连接测试。',published:false,use_count:0}];
 const financial={current:{month:'2026-11',accrual:{revenue:1200,upstream_cost:480,sales_cost:460,other_cost:20,gross_profit:720,operating_profit:720,channel_cost:0,credit_list:0,list_margin:0},cash:{received:2000,refunded:0,supplier_paid:600,channel_cost:0,net:1400,invoiced:0},balances:{customer_cash:800,credit_unused:0},by_product:[],by_customer:[],by_supplier:[]},series:[]};

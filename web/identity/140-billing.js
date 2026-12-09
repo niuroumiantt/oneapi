@@ -61,19 +61,19 @@
  let rechargeEstimateTimer, rechargeEstimateVersion=0, rechargeEstimatePage=0, rechargeEstimate=null;
  // Recharge is 1:1 unless a valid discount code is entered (owner decision 2026-12-01).
  // VIP status no longer auto-applies a discount; model-specific promo packs were retired.
- const personalPromoHelp=()=>cwInputCode?cwOfferHelp():'充多少到账多少。持有折扣码可在付款前输入，按折扣计入赠送额度。';
+ const personalPromoHelp=()=>cwInputCode?cwOfferHelp():'未输入促销码：充多少到账多少。输入五折促销码后按「充 N 送 N」到账。';
  function rechargeAllocationBar(paid,total,{model=false,gift=true}={}){
   if(!gift){
    const value=personalMoney(paid);
    return `<div class="pb-allocation-labels"><span>充值金额<b>${value}</b></span><span>到账额度<b>${value}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充值 ${value}，到账额度 ${value}"><span class="pb-allocation-paid" style="width:100%"></span></div>`;
   }
   const extra=Math.max(0,total-paid),giftWidth=total>0?Math.min(100,extra/total*100):0;
-  const label=model?'优惠折合增加':'赠送额度';
-  return `<div class="pb-allocation-labels"><span>${label}<b>${personalMoney(extra)}</b></span><span>充值金额<b>${personalMoney(paid)}</b></span></div><div class="pb-allocation-track" role="img" aria-label="${label} ${personalMoney(extra)}，充值金额 ${personalMoney(paid)}"><span class="pb-allocation-gift" style="width:${giftWidth}%"></span><span class="pb-allocation-paid" style="width:${100-giftWidth}%"></span></div>`;
+  const label=model?'优惠折合增加':'送';
+  return `<div class="pb-allocation-labels"><span>${label}<b>${personalMoney(extra)}</b></span><span>充<b>${personalMoney(paid)}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充 ${personalMoney(paid)} 送 ${personalMoney(extra)}"><span class="pb-allocation-gift" style="width:${giftWidth}%"></span><span class="pb-allocation-paid" style="width:${100-giftWidth}%"></span></div>`;
  }
  function initRechargeEstimate(container){
   if(container.firstElementChild)return;
-  container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>实付 <b>—</b> · 赠送 <b>—</b> · 到账 <b>—</b></p></div>
+  container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>充 <b>—</b> · 送 <b>—</b> · 到账 <b>—</b></p></div>
    <div class="pb-allocation-total" hidden></div>
    <div class="pb-estimate-models" hidden></div>
    <div class="pb-estimate-foot" hidden><p></p><nav aria-label="模型额度分页" hidden>
@@ -124,7 +124,7 @@
   totals.querySelectorAll('b').forEach((element,index)=>setText(element,personalMoney([paid,gift,received][index])));
   const foot=container.querySelector('.pb-estimate-foot');
   foot.hidden=false;
-  const note=promotion?`折扣码已应用：实付 ${personalMoney(paid)}，赠送 ${personalMoney(gift)}，全部进入同一额度池，所有模型共用。`:'充值 1:1：充多少到账多少，全部记为实付；输入有效折扣码后才会产生赠送额度。';
+  const note=promotion?`促销码已应用：充 ${personalMoney(paid)} 送 ${personalMoney(gift)}，到账 ${personalMoney(received)}，全部进入同一额度池。`:'未使用促销码：充多少到账多少，全部记为实付。';
   setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示 1:1 试算。':''));
   const nav=foot.querySelector('nav');
   nav.hidden=pages<=1;
@@ -138,7 +138,7 @@
   const help=host.querySelector('#cw-offer-help');
   if(help){
    const promo=host.querySelector('#pack-promo')?.value.trim();
-   setText(help,quote.previewError?'折扣码未应用，已按 1:1 试算。':promotion?'折扣码已应用：实付与赠送已分别列出。':promo?(container.getAttribute('aria-busy')==='true'?'正在验证折扣码…':'折扣码未应用。'):personalPromoHelp());
+   setText(help,quote.previewError?'促销码未应用，已按 1:1 试算。':promotion?`已应用：充 ${personalMoney(paid)} 送 ${personalMoney(gift)}。`:promo?(container.getAttribute('aria-busy')==='true'?'正在验证促销码…':'促销码未应用。'):personalPromoHelp());
   }
  }
  function refreshRechargeEstimate(immediate=false){

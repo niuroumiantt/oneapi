@@ -515,12 +515,12 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
  });
 
  // ---- Discounts -------------------------------------------------------------------------------
- // All customer promotion codes are eight English letters, always chosen by the system.
+ // Staff / company direct codes: G + 7 letters (Global). VIP codes use L (see cw-partners).
  // A reserved code is never reused after expiry or revocation.
  const CODE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
  async function reserveDirectCode(db) {
   for (let attempt = 0; attempt < 12; attempt++) {
-   const promo = Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(26)]).join('');
+   const promo = 'G' + Array.from({ length: 7 }, () => CODE_LETTERS[randomInt(26)]).join('');
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['cw-code:' + promo]);
    const taken = (await db.query(`SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1 UNION ALL SELECT 1 FROM vip_invite_codes WHERE code=$1 UNION ALL SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1`, [promo])).rowCount;
    if (!taken) return promo;

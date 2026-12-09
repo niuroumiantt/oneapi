@@ -1711,7 +1711,7 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
    assert.equal(allowed.status,201,`${grant_mode}: ${JSON.stringify(allowed.data)}`);
    assert.equal(allowed.data.status,grant_mode==='quick'?'active':'pending');
    assert.equal(allowed.data.grant_mode,grant_mode);
-   if(grant_mode==='quick')assert.match(allowed.data.promo_code,/^[A-Z]{8}$/);
+   if(grant_mode==='quick')assert.match(allowed.data.promo_code,/^G[A-Z]{7}$/);
    else assert.equal(allowed.data.promo_code,null);
    const saved=(await pool.query('SELECT customer_id,audience,business_line FROM discount_grants WHERE id=$1',[allowed.data.id])).rows[0];
    assert.deepEqual(saved,{customer_id,audience:'customer',business_line:'direct'});
@@ -1730,7 +1730,7 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal((await biz.call('/api/staff/workspace/access')).data.finance,false);assert.equal((await biz.call('/api/staff/business/finance')).status,403);
  assert.equal((await post(biz,`/api/staff/business/discounts/${proposed.data.id}/approve`)).status,403,'the proposer cannot approve their own grant');
  assert.equal((await post(admin,`/api/staff/business/discounts/${proposed.data.id}/reject`)).status,400,'a rejection needs a reason');
- const approved=await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`);assert.equal(approved.status,200,JSON.stringify(approved.data));assert.match(approved.data.promo_code,/^[A-Z]{8}$/);assert.notEqual(approved.data.promo_code,'BIZTESTA');
+ const approved=await post(admin,`/api/staff/business/discounts/${proposed.data.id}/approve`);assert.equal(approved.status,200,JSON.stringify(approved.data));assert.match(approved.data.promo_code,/^G[A-Z]{7}$/);assert.notEqual(approved.data.promo_code,'BIZTESTA');
  const direct=await grant(admin,{business_line:'general',promo_code:'BIZTESTB',audience:'customer',customer_id:enterprise.id,model_id:'glm-5.3',cap_yuan:'500'});assert.equal(direct.data.status,'active');
  assert.equal((await grant(admin,{business_line:'general',promo_code:'BIZTESTC',audience:'all',model_id:'no-such-model'})).status,400);
  const tagGrant=await grant(admin,{business_line:'general',promo_code:'BIZTESTD',audience:'tag',tag:'高校'});assert.equal(tagGrant.status,201);

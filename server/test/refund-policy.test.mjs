@@ -115,7 +115,7 @@ test('special discount minimum, admin approval, payment acceptance and immutable
  assert.equal(created.data.promo_code,null);
  assert.equal((await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'test'},{staff:'sales'})).status,403);
  const approved=await api('/api/staff/business/discounts/'+created.data.id+'/approve',{note:'同意门槛和不退款条款'},{staff:'admin'});assert.equal(approved.status,200,JSON.stringify(approved));
- const promo_code=approved.data.promo_code;assert.match(promo_code,/^[A-Z]{8}$/);assert.notEqual(promo_code,'SPECIALX');
+ const promo_code=approved.data.promo_code;assert.match(promo_code,/^G[A-Z]{7}$/);assert.notEqual(promo_code,'SPECIALX');
  assert.equal((await api('/api/billing/quote',{cash_fen:1000000,promo_code:'SPECIALX'},{user:w.user})).status,400,'caller-selected text was never issued');
  const below=await api('/api/billing/quote',{cash_fen:999900,promo_code},{user:w.user});assert.equal(below.status,400);assert.match(below.data.error,/单笔实付至少/);
  const quote=await api('/api/billing/quote',{cash_fen:1000000,promo_code},{user:w.user});assert.equal(quote.status,200,JSON.stringify(quote));assert.equal(quote.data.amount_fen,1000000);assert.equal(quote.data.face_fen,3333333);assert.equal(quote.data.discount_snapshot.refund_policy.non_refundable,true);

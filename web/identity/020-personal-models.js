@@ -11,9 +11,9 @@
   return query.size?'?'+query:'';
  };
  let cwOfferModel=null,cwOfferCode='',cwOfferKind='',cwInputCode=new URLSearchParams(location.search).get('cw')||'';
- const cwOfferHelp=()=>cwOfferModel?`该模型专属优惠已停用，请改用全模型通用折扣码。`:cwOfferCode
-  ? (cwOfferKind==='direct'?'已识别员工直营折扣码。请填写实付金额，付款前核对实付与赠送额度。':cwOfferKind==='task'?'已填入专属 VIP 付款码。请填写实付金额，付款前核对实付与赠送额度。':'已识别 VIP 推广码，请填写实付金额。')
-  : (cwInputCode?'折扣码尚未确认，请在下一步核对实付与到账金额。':'充多少到账多少；输入有效折扣码后才会打折并产生赠送额度。');
+ const cwOfferHelp=()=>cwOfferModel?`该模型专属优惠已停用，请改用全模型通用促销码。`:cwOfferCode
+  ? (cwOfferKind==='direct'?'已识别公司五折码（G 开头）。按「充 N 送 N」到账，付款前请核对。':cwOfferKind==='task'?'已填入专属 VIP 付款码。按折扣计入赠送，付款前请核对。':'已识别 VIP 五折码（L 开头）。按「充 N 送 N」到账，付款前请核对。')
+  : (cwInputCode?'促销码尚未确认，请在下一步核对充送金额。':'未输入促销码：充多少到账多少；输入五折码后按「充 N 送 N」。');
 
  let alipayPay=null,alipayTimer=null,alipayFen=10000,payChannel='alipay_f2f',rechargeReview=null;
   const PAY_CHANNELS={alipay_f2f:{name:'支付宝',path:'alipay',chip:'支付宝电脑网站支付'},wechat_native:{name:'微信支付',path:'wechat',chip:'微信支付 Native'}};

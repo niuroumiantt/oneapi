@@ -18,12 +18,12 @@ test('local preview allows employee promotion applications while reserving decis
  assert.equal((await request(decision,{})).status,403);assert.equal((await request('business/finance')).status,403);assert.equal((await request('business/discounts')).status,403);
  assert.equal((await request('business/discounts',{...form,business_line:'general'})).status,403);
  assert.equal((await request('business/discounts',{...form,reason:'短'})).status,400);
- const approved=await request(decision,{},true);assert.equal(approved.data.status,'active');assert.match(approved.data.promo_code,/^[A-Z]{8}$/);
+ const approved=await request(decision,{},true);assert.equal(approved.data.status,'active');assert.match(approved.data.promo_code,/^G[A-Z]{7}$/);
  assert.equal((await request('business/acquisition')).data.grants[0].state,'active');
  assert.equal((await request(`business/discounts/${applied.data.id}/revoke`,{})).data.status,'revoked');
  assert.equal((await request(decision,{},true)).status,409,'revoked code cannot be re-approved');
  const quick=await request('business/discounts',{business_line:'direct',grant_mode:'quick',promo_code:'USERPICK',customer_price_percent:10,...dates});
- assert.equal(quick.status,201);assert.equal(quick.data.status,'active');assert.equal(quick.data.grant_mode,'quick');assert.match(quick.data.promo_code,/^[A-Z]{8}$/);assert.notEqual(quick.data.promo_code,'USERPICK');
+ assert.equal(quick.status,201);assert.equal(quick.data.status,'active');assert.equal(quick.data.grant_mode,'quick');assert.match(quick.data.promo_code,/^G[A-Z]{7}$/);assert.notEqual(quick.data.promo_code,'USERPICK');
  const listAfter=(await request('business/acquisition')).data.grants;assert.equal(listAfter.find(g=>g.id===quick.data.id).customer_price_percent,50,'quick codes are always half price');
  assert.ok(new Set(listAfter.filter(g=>g.promo_code).map(g=>g.promo_code)).size===listAfter.filter(g=>g.promo_code).length,'generated codes are unique');
  const restricted=await request('business/discounts',{...form,non_refundable:true});assert.equal(restricted.data.status,'pending');

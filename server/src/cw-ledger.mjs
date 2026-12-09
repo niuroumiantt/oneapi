@@ -138,6 +138,7 @@ export async function quoteCW(
     const cash = cashFen === null ? Number((BigInt(face) * BigInt(percent) + 99n) / 100n) : cashFen;
     if (!Number.isSafeInteger(face) || face < 500 || face > 5000000 || cash < 500 || cash > 5000000)
       throw new HttpError(400, '本次实付或到账额度超出范围');
+    const gift = face > cash;
     return {
       face_fen: face,
       amount_fen: cash,
@@ -145,6 +146,8 @@ export async function quoteCW(
         percent,
         promo_code: task.code,
         task_code: task.id,
+        gift_code: gift,
+        promo_kind: gift ? 'gift' : undefined,
         cw: {
           partner_id: task.partner_id,
           is_self_code: true,
@@ -200,12 +203,15 @@ export async function quoteCW(
     cashFen === null ? Number((BigInt(face) * BigInt(percent) + 99n) / 100n) : cashFen;
   if (!Number.isSafeInteger(face) || face < 500 || face > 5000000 || cash < 500 || cash > 5000000)
     throw new HttpError(400, '本次实付或到账额度超出范围');
+  const gift = face > cash;
   return {
     face_fen: face,
     amount_fen: cash,
     discount_snapshot: {
       percent,
       promo_code: c.code,
+      gift_code: gift,
+      promo_kind: gift ? 'gift' : undefined,
       cw: {
         partner_id: c.partner_id,
         code_id: c.id,

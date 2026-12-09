@@ -46,7 +46,8 @@ export async function quotePack(db,account,faceFen,promo='',options={}){
   // Pending orders reserve discount budget too. Expiry alone cannot release it: a delayed paid notification may still arrive.
   const used=(await db.query(`SELECT coalesce(sum(face_fen-amount_fen),0) AS n FROM payment_orders WHERE discount_snapshot->>'grant_id'=$1 AND status IN ('pending','paid')`,[g.id])).rows[0].n;
   if(g.cap_fen!==null&&BigInt(used)+BigInt(saving)>BigInt(g.cap_fen))continue;
-  return {face_fen:face,amount_fen:cash,discount_snapshot:{grant_id:g.id,name:g.name,percent:g.customer_price_percent,promo_code:g.promo_code||null,refund_policy:refundPolicy,refund_policy_key:policyKey,...(g.business_line==='direct'?{business_line:'direct',owner_subject:g.created_by}:{}),...cashSnapshot}};
+  const gift=face>cash;
+  return {face_fen:face,amount_fen:cash,discount_snapshot:{grant_id:g.id,name:g.name,percent:g.customer_price_percent,promo_code:g.promo_code||null,gift_code:gift,promo_kind:gift?'gift':undefined,refund_policy:refundPolicy,refund_policy_key:policyKey,...(g.business_line==='direct'?{business_line:'direct',owner_subject:g.created_by}:{}),...cashSnapshot}};
  }
  if(cashInput!==null&&promo)throw new HttpError(400,exceedsLimit?'到账额度超过 ¥50,000，请减少实付金额':'此促销码没有剩余优惠额度，请调整实付金额或移除促销码');
  const amount=cashInput??faceFen;

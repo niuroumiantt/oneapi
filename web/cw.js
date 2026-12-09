@@ -323,7 +323,7 @@
       c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>推广码 <small>${codes.length} / 50</small></h2>${eligible&&codes.length<50?go('new-code','一键生成推广码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。</p>${!eligible?'<p>完成合同与实名核验后，可生成推广码。</p>':''}${personalList(['促销码 / 状态','推广业绩（累计）','操作'],rows,false,innerWidth<700||innerHeight<550?1:innerHeight<740?2:3)}</div>`;return;
     }
     if(tab==='new-code'){
-      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚 <strong>8 位推广码</strong>，默认五折，适用全部模型，生成后立即生效。如需特殊折扣，请走特批申请；特批码同样全模型通用。</p>'
+      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚以 <strong>L</strong> 开头的 VIP 五折促销码（充 N 送 N），适用全部模型，生成后立即生效。如需特殊折扣，请走特批申请；特批码同样全模型通用。</p>'
         +(eligible&&codes.length<50
           ? form('code','','一键生成推广码')
           : '<p>当前未具备生成条件。</p>')
@@ -433,7 +433,7 @@
             <td>${status === '已生效' ? `<button data-copy="${esc(location.origin + payLink(k.code))}">复制推广链接</button><details><summary>推广二维码</summary><img class="cw-qr" src="/api/cw/codes/${k.id}/qr" alt="推广码 ${esc(k.code)} 的二维码" loading="lazy"></details>` : '—'}</td></tr>`;
         }).join(''))}
         ${eligible && data.codes.length < 50
-          ? `<div class="cw-one-click"><p>点击即可生成一枚通用推广码：系统自动发放 8 位推广码，默认五折，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要特殊折扣？<button data-tab="code-requests">走特批申请 →</button>（特批码同样全模型通用）</p></div>`
+          ? `<div class="cw-one-click"><p>点击即可生成一枚 VIP 五折促销码：以 <strong>L</strong> 开头，充 N 送 N，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要特殊折扣？<button data-tab="code-requests">走特批申请 →</button>（特批码同样全模型通用）</p></div>`
           : ''}`;
     }
     if (tab === 'code-requests') { c.innerHTML = codeRequestsPanel(eligible); }

@@ -32,7 +32,7 @@ test('one-click customer code dialog asks only for dates and never lets staff pi
  await settle();assert.match(a.html(),/一键生成客户推广码/);assert.doesNotMatch(a.html(),/用途名称|8 个英文字母/);
  await a.click({act:'direct-new'});
  const body=a.form.innerHTML;
- assert.match(body,/系统自动生成 8 位英文字母推广码/);assert.match(body,/name="starts_at"/);assert.match(body,/name="ends_at"/);
+ assert.match(body,/以 <b>G<\/b> 开头的公司五折促销码|G<\/b> 开头/);assert.match(body,/name="starts_at"/);assert.match(body,/name="ends_at"/);
  assert.doesNotMatch(body,/name="promo_code"|name="reason"|name="customer_price_percent"|提交审批/);
  a.form.fields={starts_at:'2026-12-01',ends_at:'2027-01-01'};
  await a.form.onsubmit({preventDefault(){}});await settle();

@@ -9,8 +9,9 @@ import { OFFICIAL_MODELS } from './official-models.mjs';
 import { HttpError, id, text, transaction, audit, vault, hasBusiness } from './core.mjs';
 import { requireFinance, hasFinance } from './business-console.mjs';
 import { commissionBps, VIP_SELF_PERCENT, VIP_ACTIVATE_MIN_CASH_FEN, promotionEligible } from './cw-ledger.mjs';
+// VIP-issued promotion codes start with L; staff/company codes start with G (business-console).
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const code = () => Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+const code = () => 'L' + Array.from({ length: 7 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 const optionalNote = (value, max) =>
   value == null || (typeof value === 'string' && !value.trim()) ? '' : text(value, '备注', max);
 const normalizedInvite = (v) =>
