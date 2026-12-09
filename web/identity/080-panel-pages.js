@@ -1,5 +1,5 @@
  let panelData={tickets:null,sessions:null},panelRedraw=null;
- function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
+ function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
   if(staffCompany())return [['people','员工管理','users-round'],['usage','公司 API 用量','chart-no-axes-combined']].map(([id,label,icon])=>`<a href="#staff-team/${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${ico(icon)}<span>${label}</span></a>`).join('')+'<a href="#staff-account">返回老板账号</a>';
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'';
@@ -27,7 +27,8 @@
  });
  const panelPage=(org,active,stage)=>{
   const vipEntry=!org&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
-  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${me?.backoffice?.business?`<a href="#console/business/acquisition">${ico('briefcase-business')} 商务管理</a>`:''}${!org?`<a href="#security" data-nav="settings" class="pc-settings-link ${active==='settings'?'active':''}" aria-current="${active==='settings'?'page':'false'}">${ico('settings')}<span>个人设置</span></a>${vipEntry}`:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+  // Personal settings live in the top-right account menu, not the left sidebar.
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${me?.backoffice?.business?`<a href="#console/business/acquisition">${ico('briefcase-business')} 商务管理</a>`:''}${!org?vipEntry:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
  };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
@@ -103,13 +104,30 @@
   const binding=panelData.smsBinding,sessions=Array.isArray(panelData.sessions)?panelData.sessions:null,byPhone=me.user.phoneOnly;
   const action=(label,view,disabled=false)=>`<button type="button" data-live="settings-view" data-settings-view="${view}" ${disabled?'disabled':''}>${label}</button>`;
   const row=window.SiteHeader.profileRow;
-  const back=`<button type="button" class="ps-back" data-live="settings-view" data-settings-view="overview">${ico('arrow-left')}个人设置</button>`;
+  const back=`<button type="button" class="ps-back" data-live="settings-view" data-settings-view="overview">${ico('arrow-left')}账户设置</button>`;
   const errorRetry=kind=>`<button type="button" data-live="settings-retry" data-kind="${kind}">重新加载</button>`;
+  const vip=!!me.user.vip&&!me.user.company_employee;
   if(personalSettingsView==='password')return `<section class="personal-api personal-settings ps-detail">${back}${passwordSettings(binding).replace(/<h2 class="panel-title">([^<]+)<\/h2>/,'<h1 class="panel-title">$1</h1>')}</section>`;
   if(personalSettingsView==='phone')return `<section class="personal-api personal-settings ps-detail">${back}<h1>${binding?.lastFour?'更换手机号':'绑定手机号'}</h1><form id="live-sms-bind" class="live-form panel-form">${smsFields(true)}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">验证并绑定</button></form></section>`;
   if(personalSettingsView==='devices'){
    const list=panelData['error:sessions']?`<p role="status">${esc(panelData['error:sessions'])}</p>${/重新登录/.test(panelData['error:sessions'])?'':errorRetry('sessions')}`:!sessions?panelLoading:!sessions.length?'<p class="ps-muted">暂无登录记录。</p>':`<ul class="ps-devices">${sessions.map(s=>`<li><strong>${esc(personalDeviceName(s.userAgent))}</strong><time>登录于 ${esc(new Date(s.createdAt).toLocaleString('zh-CN'))}</time></li>`).join('')}</ul>`;
    return `<section class="personal-api personal-settings ps-detail">${back}<div class="ps-device-head"><h1>登录设备</h1><button type="button" data-live="revoke-others" ${!sessions||sessions.length<2?'disabled':''}>退出其他设备</button></div><p class="ps-muted">${sessions?`${sessions.length} 个有效会话。`:''}退出其他设备不会影响当前登录。</p>${list}</section>`;
+  }
+  if(vip&&personalSettingsView==='vip-inbox'){
+   const statements=panelData.cwStatements,error=panelData['error:cwStatements'];
+   const money=v=>'¥'+(Number(v||0)/100).toFixed(2);
+   const list=error?`<p role="status">${esc(error)}</p>${errorRetry('cwStatements')}`:!statements?panelLoading:!statements.items?.length?'<p class="ps-muted">还没有月账单。下月 1 日会自动出现在这里。</p>':`<ul class="ps-devices">${statements.items.map(item=>`<li><strong>${esc(item.month)}</strong><small>实付 ${money(item.totals?.paid_fen)} · 消费 ${money(item.totals?.used_fen)} · 提成 ${money(item.totals?.commission_fen)}</small><a target="_blank" rel="noopener" href="/api/cw/statements/${encodeURIComponent(item.id)}/pdf?revision=${item.revision}">查看 PDF ↗</a></li>`).join('')}</ul>`;
+   return `<section class="personal-api personal-settings ps-detail">${back}<h1>月账单</h1><p class="ps-muted">每月 1 日自动收到上月脱敏账单。</p>${list}</section>`;
+  }
+  if(vip&&personalSettingsView==='vip-profile'){
+   const cw=panelData.cwMe,error=panelData['error:cwMe'];
+   if(error)return `<section class="personal-api personal-settings ps-detail">${back}<h1>VIP 资料与合同</h1><p role="status">${esc(error)}</p>${errorRetry('cwMe')}</section>`;
+   if(!cw)return `<section class="personal-api personal-settings ps-detail">${back}<h1>VIP 资料与合同</h1>${panelLoading}</section>`;
+   const p=cw.partner;
+   if(!p)return `<section class="personal-api personal-settings ps-detail">${back}<h1>VIP 资料与合同</h1><p class="ps-muted">当前账号还不是 VIP。<a href="#personal/vip">去 VIP 工作台</a></p></section>`;
+   const contracts=cw.contracts||[];
+   const contractText=contracts.length?`${contracts.length} 份 · 最近核验 ${contracts[0].verified_at?new Date(contracts[0].verified_at).toLocaleDateString('zh-CN'):'—'}`:'暂无已核验合同';
+   return `<section class="personal-api personal-settings ps-detail">${back}<h1>VIP 资料与合同</h1><div class="ps-columns"><section><h2>合作资料</h2>${row('真实姓名',esc(p.legal_name||'—'))}${row('VIP 编号',esc(p.public_code||'—'))}${row('负责员工',esc(cw.owner_name||'待分配'))}${row('收款账户',p.bank_last4?'尾号 '+esc(p.bank_last4)+(p.bank_verified?' · 已核验':' · 待核验'):'未填写')}</section><section><h2>合同</h2>${row('合同记录',esc(contractText))}<p class="ps-muted"><a href="#personal/vip">在 VIP 工作台继续签约与核验</a></p></section></div></section>`;
   }
   const phone=phoneLoginAvailable||byPhone;
   const phoneValue=binding?.lastFour?'尾号 '+esc(binding.lastFour):panelData['error:smsBinding']?'暂时无法读取':binding?'未绑定':'正在读取…';
@@ -119,7 +137,8 @@
   const needsFreshSession=/重新登录/.test(panelData['error:sessions']||'');
   const deviceValue=needsFreshSession?'需重新登录验证':panelData['error:sessions']?'暂时无法读取':sessions?`${sessions.length} 个有效会话`:'正在读取…';
   const upgrade=!(me.organizations||[]).length?`<a class="ps-upgrade" href="#upgrade">${me.upgrade?.status==='pending'?'企业升级审核中':'升级为企业账号'}${ico('arrow-up-right')}</a>`:'';
-  return `<section class="personal-api personal-settings"><h1>个人设置</h1><div class="ps-columns"><section><h2>账户资料</h2>${row('姓名',esc(me.user.name||'—'))}${!byPhone&&me.user.email?row('登录邮箱',esc(me.user.email)):''}${phone?row('手机号',phoneValue,phoneAction):''}</section><section><h2>账户安全</h2>${row('登录密码',byPhone?(binding?.hasPassword?'已设置':'短信验证码登录'):'密码登录',passwordAvailable?action(passwordLabel,'password'):'')}${row('登录设备',deviceValue,needsFreshSession?action('查看说明','devices'):panelData['error:sessions']?errorRetry('sessions'):action('查看','devices',!sessions))}</section></div>${upgrade}</section>`;
+  const vipBlock=vip?`<section><h2>VIP</h2>${row('月账单','每月 1 日送达',action('查看','vip-inbox'))}${row('资料与合同','编号、合同与收款账户',action('查看','vip-profile'))}<p class="ps-muted"><a href="#personal/vip">打开 VIP 工作台</a></p></section>`:'';
+  return `<section class="personal-api personal-settings"><h1>账户设置</h1><div class="ps-columns"><section><h2>账户资料</h2>${row('姓名',esc(me.user.name||'—'))}${!byPhone&&me.user.email?row('登录邮箱',esc(me.user.email)):''}${phone?row('手机号',phoneValue,phoneAction):''}</section><section><h2>账户安全</h2>${row('登录密码',byPhone?(binding?.hasPassword?'已设置':'短信验证码登录'):'密码登录',passwordAvailable?action(passwordLabel,'password'):'')}${row('登录设备',deviceValue,needsFreshSession?action('查看说明','devices'):panelData['error:sessions']?errorRetry('sessions'):action('查看','devices',!sessions))}</section>${vipBlock}</div>${upgrade}</section>`;
  }
  function settingsContent(org=null){
   if(!org)return personalSettingsContent();
@@ -151,4 +170,14 @@
   panelOrg=null;panelRedraw=null;mount(panelPage(null,'settings',panelBody(`<section class="pc-tab-page"><div class="pc-tab-body"><div class="panel-form"><h2 class="panel-title">升级为企业账号</h2><p class="live-small">企业账号在个人账号全部功能上，增加员工管理、全公司用量和额度分配。</p>${pending?`<h3>申请审核中</h3><p class="live-small">${esc(u.legal_name)} 的升级申请已提交，审核通过后个人工作区会转为企业空间。审核期间可以照常使用。</p>`:`${rejected?note('上次申请未通过：'+u.reject_reason,true):''}<form id="live-upgrade" class="live-form"><label>企业全称<input name="legal_name" required maxlength="160"></label><label>统一社会信用代码<input name="credit_code" required minlength="18" maxlength="18"></label><label>联系人<input name="contact_name" required maxlength="80"></label><label>联系电话<input name="contact_phone" required maxlength="40"></label><label class="demo-check"><input type="checkbox" name="confirm_irreversible" value="yes" required> 我确认升级后不能降级，现有余额和 Key 归入企业。</label><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">提交升级申请</button></form>`}</div></div></section>`)));
  }
  function supportPage(){if(supportOwner&&supportOwner!==me.user.id)panelData={tickets:null,sessions:null};panelOrg=null;panelRedraw=supportPage;const redraw=()=>{if(current==='support'&&pageViews.support&&pageViews.support!=='new')supportPage();};loadPanelData('tickets','/api/support/tickets',redraw);loadPanelData('answers','/api/support/answers',redraw);mount(panelPage(null,'support',panelBody(supportContent())));}
- function securityPage(){panelOrg=null;panelRedraw=securityPage;const redraw=()=>{if(current==='security'&&['overview','devices'].includes(personalSettingsView))securityPage();};loadPanelData('sessions','/api/auth/list-sessions',redraw);if(phoneLoginAvailable||me.user.phoneOnly)loadPanelData('smsBinding','/api/auth/sms/binding',redraw);mount(panelPage(null,'settings',panelBody(settingsContent())));}
+ function securityPage(){
+  panelOrg=null;panelRedraw=securityPage;
+  const redraw=()=>{if(current==='security'&&['overview','devices','vip-inbox','vip-profile'].includes(personalSettingsView))securityPage();};
+  loadPanelData('sessions','/api/auth/list-sessions',redraw);
+  if(phoneLoginAvailable||me.user.phoneOnly)loadPanelData('smsBinding','/api/auth/sms/binding',redraw);
+  if(me.user.vip&&!me.user.company_employee){
+   if(personalSettingsView==='vip-inbox')loadPanelData('cwStatements','/api/cw/statements',redraw);
+   if(personalSettingsView==='vip-profile'||personalSettingsView==='overview')loadPanelData('cwMe','/api/cw/me',redraw);
+  }
+  mount(panelPage(null,'settings',panelBody(settingsContent())));
+ }

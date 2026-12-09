@@ -190,6 +190,7 @@
   let personalPage=0, personalStarted=false;
   const personalGuideTabs=['intro','process','terms'];
   let vipStatementItems=[],vipStatementHistory=null,activityCode=null,createdCode=null,activeCodeDetail=null;
+  let expandedCodeId=null,expandedCodeUsers={};
   let vipMetricView='promotion';
   const codeDiscount = code => code.model_price_bps == null ? discount(code.customer_price_percent) : (code.model_price_bps / 1000) + ' 折';
   function codeRequestsPanel(eligible){
@@ -216,27 +217,46 @@
     const net=k.net_paid_fen??String(Number(k.paid_fen||0)-Number(k.refunded_fen||0));
     return `<div class="cv-metric-row${global?' cv-metric-total':''}"><div><span>客户实付</span><strong>${money(net)}</strong>${Number(k.refunded_fen)>0?`<small>已退 ${money(k.refunded_fen)}</small>`:""}</div><div><span>消费实付</span><strong>${money(k.used_fen)}</strong><small>含赠送消费额度 ${money(k.used_quota_fen??k.used_fen)}</small></div><div class="cv-earned"><span>已记提成</span><strong>${money(k.commission_fen??k.unlocked_fen)}</strong></div></div>`;
   }
+  function codeUsersMarkup(users){
+    if(!users?.length)return '<p class="cv-detail-note">还没有客户用此码付款。</p>';
+    return `<table class="cw-table cv-code-users-table"><thead><tr><th>客户</th><th>净实付</th><th>消费实付</th></tr></thead><tbody>${users.map(u=>{
+      const who=`<div class="cv-payer">${u.image?`<img src="${esc(u.image)}" alt="">`:`<span>${esc(String(u.name||u.email||'?').slice(0,1).toUpperCase())}</span>`}<div><b>${esc(u.name||'客户')}</b><small>${esc(u.email||'')}</small></div></div>`;
+      return `<tr><td>${who}</td><td>${money(u.net_fen??u.paid_fen)}</td><td>${money(u.used_fen)}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function promoCodeRow(k,{expandable=true,actions=''}={}){
+    const kNet=k.net_paid_fen??String(Number(k.paid_fen||0)-Number(k.refunded_fen||0));
+    const payers=Number(k.payer_count||0);
+    const open=expandedCodeId===k.id;
+    const toggle=expandable?`<button type="button" data-code-expand="${esc(k.id)}" aria-expanded="${open}">${open?'收起客户':'展开客户'}</button>`:'';
+    const head=`<tr class="cv-code-row${k.id===createdCode?.id?' cv-created-row':''}${open?' is-open':''}" data-code-id="${esc(k.id)}"><td><b class="cv-code-name" title="${esc(k.name||k.code)}">${esc(k.name||k.code)}</b><small>${esc(k.code)} · ${codeDiscount(k)}${k.model_name?' · '+esc(k.model_name):''}</small></td><td>${money(kNet)}</td><td>${money(k.used_fen)}</td><td>${money(k.unlocked_fen??k.commission_fen)}</td><td>${payers}</td><td class="cv-code-actions">${toggle}${actions}</td></tr>`;
+    if(!open)return head;
+    const body=expandedCodeUsers[k.id];
+    const detail=body===undefined?'<p role="status">正在读取客户…</p>':body===null?`<p class="cv-detail-note">暂时无法读取客户列表。<button type="button" data-code-expand="${esc(k.id)}">重试</button></p>`:codeUsersMarkup(body);
+    return head+`<tr class="cv-code-expand" data-code-expand-for="${esc(k.id)}"><td colspan="6">${detail}</td></tr>`;
+  }
   function vipDashboard(){
     const m=data.activity?.promotion||{},codes=(data.codes||[]).filter(k=>!k.is_self_code);
     const net=m.net_paid_fen??String(Number(m.paid_fen||0)-Number(m.refunded_fen||0));
+    const effort=data.effort||{generated:codes.length,used:codes.filter(k=>Number(k.paid_fen||0)>0).length};
     const metric=(label,value,sub)=>`<div><span>${label}</span><strong>${money(value)}</strong>${sub?`<small>${sub}</small>`:''}</div>`;
-    const rows=codes.slice(0,10).map(k=>{
-      const kNet=k.net_paid_fen??String(Number(k.paid_fen||0)-Number(k.refunded_fen||0));
-      return `<tr><td><b>${esc(k.name||k.code)}</b><small>${esc(k.code)} · ${codeDiscount(k)}${k.model_name?' · '+esc(k.model_name):''}</small></td><td>${money(kNet)}</td><td>${money(k.used_fen)}</td><td>${money(k.unlocked_fen)}</td><td><button data-code-detail="${esc(k.id)}">查看详情</button></td></tr>`;
-    }).join('');
-    return `<section class="cv-dashboard" aria-label="VIP 管理工作台概述"><div class="cv-dashboard-metrics">${metric('Rev · 客户净实付',net,'缴费减退款')}${metric('客户充值',m.paid_fen,'累计缴费')}${metric('已退款',m.refunded_fen)}${metric('我的返点',m.commission_fen??m.unlocked_fen,'已记提成')}<div><span>管理中促销码</span><strong>${codes.length}</strong><small>最多 50 枚</small></div></div><div class="cv-dashboard-codes"><div class="cv-line"><h2>管理的促销码</h2><button data-tab="codes">全部促销码</button></div><div class="cv-dashboard-scroll"><table><thead><tr><th>促销码 / 折扣</th><th>客户净实付</th><th>消费实付</th><th>已记提成</th><th>详情</th></tr></thead><tbody>${rows||'<tr><td colspan="5">还没有生成推广码。</td></tr>'}</tbody></table></div><p class="cv-detail-note">首屏显示 10 枚，向下滚动查看其余促销码；客户实付按缴费减退款实时计算。</p></div></section>`;
+    const rows=codes.map(k=>promoCodeRow(k)).join('');
+    return `<section class="cv-dashboard" aria-label="VIP 工作台概览">
+      <div class="cv-dashboard-metrics">${metric('客户净实付',net,'缴费减退款')}${metric('客户消费',m.used_fen,'消费实付')}${metric('我的提成',m.commission_fen??m.unlocked_fen,'已记提成')}<div><span>可提现</span><strong>${money(data.totals?.available_fen)}</strong><small>税前</small></div></div>
+      <div class="cv-effort" aria-label="促销码努力指标"><div><span>已生成</span><strong>${effort.generated}</strong><small>点生成次数</small></div><div><span>已使用</span><strong>${effort.used}</strong><small>有客户付款的码</small></div></div>
+      <div class="cv-dashboard-codes"><div class="cv-line"><h2>促销码</h2><button data-tab="codes">管理促销码</button></div>
+      <div class="cv-dashboard-scroll"><table><thead><tr><th>促销码 / 折扣</th><th>客户净实付</th><th>消费实付</th><th>已记提成</th><th>付费用户</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6">还没有生成促销码。</td></tr>'}</tbody></table></div>
+      <p class="cv-detail-note">一行一码，展开查看用该码付款的独立客户；不统计「发出」。</p></div></section>`;
   }
   function codeDetailView(d){
     const k=d.code,t=d.totals;
-    const payer=p=>`<div class="cv-payer">${p.image?`<img src="${esc(p.image)}" alt="">`:`<span>${esc(String(p.name||p.email||'?').slice(0,1).toUpperCase())}</span>`}<div><b>${esc(p.name||'客户')}</b><small>${esc(p.email||'')}</small></div></div>`;
-    const payments=d.payments.length?d.payments.map(p=>`<tr><td>${when(p.paid_at)}</td><td>${payer(p)}</td><td>${money(p.amount_fen)}</td><td>${money(p.refunded_fen)}</td><td>${money(p.net_fen)}</td></tr>`).join(''):'<tr><td colspan="5">暂无付款记录。</td></tr>';
-    const usage=d.usage.length?d.usage.map(u=>`<tr><td>${when(u.created_at)}</td><td>${esc(u.model_id)}</td><td>${Number(u.input_tokens||0).toLocaleString()} / ${Number(u.output_tokens||0).toLocaleString()}</td><td>${esc(u.funding_label)}</td><td>${money(u.face_fen)}</td><td>${money(u.cash_fen)}</td></tr>`).join(''):'<tr><td colspan="6">暂无使用明细。</td></tr>';
-    return `<section class="cv-code-detail"><div class="cv-line"><h2>${esc(k.name||k.code)} · ${esc(k.code)}</h2><button data-tab="overview">返回概述</button></div><div class="cv-dashboard-metrics"><div><span>客户净实付</span><strong>${money(t.net_paid_fen)}</strong><small>缴费减退款</small></div><div><span>累计缴费</span><strong>${money(t.paid_fen)}</strong></div><div><span>已退款</span><strong>${money(t.refunded_fen)}</strong></div><div><span>消费实付</span><strong>${money(t.used_fen)}</strong></div><div><span>可提成 / 已记</span><strong>${money(t.unlocked_fen)}</strong><small>预计 ${money(t.expected_fen)}</small></div></div><h3>付款客户</h3><table class="cw-table"><thead><tr><th>付款时间</th><th>客户</th><th>缴费</th><th>退款</th><th>净实付</th></tr></thead><tbody>${payments}</tbody></table><h3>使用明细</h3><table class="cw-table"><thead><tr><th>时间</th><th>模型</th><th>输入 / 输出 Token</th><th>资金来源</th><th>额度价值</th><th>实付价值</th></tr></thead><tbody>${usage}</tbody></table></section>`;
+    const users=d.users||[];
+    return `<section class="cv-code-detail"><div class="cv-line"><h2>${esc(k.name||k.code)} · ${esc(k.code)}</h2><button data-tab="codes">返回促销码</button></div><div class="cv-dashboard-metrics"><div><span>客户净实付</span><strong>${money(t.net_paid_fen)}</strong><small>缴费减退款</small></div><div><span>累计缴费</span><strong>${money(t.paid_fen)}</strong></div><div><span>已退款</span><strong>${money(t.refunded_fen)}</strong></div><div><span>消费实付</span><strong>${money(t.used_fen)}</strong></div><div><span>可提成 / 已记</span><strong>${money(t.unlocked_fen)}</strong><small>预计 ${money(t.expected_fen)}</small></div></div><h3>付费客户 <small>${users.length} 人</small></h3>${codeUsersMarkup(users)}</section>`;
   }
   function monthlyOverview(monthly={}){
     const own=vipMetricView==='personal',latest=monthly.latest_statement,metrics=data.activity?.[own?'personal':'promotion']||{};
     const selfCodes=[...(data.codes||[]).filter(k=>k.is_self_code).map(k=>({...k,kind:'cw'})),...(data.task_code_history||data.task_codes||[]).map(k=>({...k,kind:'task'}))];
-    return `<section class="cv-vip-overview"><div class="cv-view-tabs" role="tablist" aria-label="统计视角"><button role="tab" data-metric-view="promotion" aria-selected="${!own}">推广业绩</button><button role="tab" data-metric-view="personal" aria-selected="${own}">本人使用</button><small>累计</small></div>${own?`<div class="cv-metric-row cv-metric-total"><div><span>本人充值实付</span><strong>${money(metrics.paid_fen)}</strong></div><div><span>本人实际消费</span><strong>${money(metrics.used_fen)}</strong></div><div class="cv-personal-links"><a target="_parent" href="/#billing/personal">充值与账单 ↗</a><a target="_parent" href="/#personal/usage">查看用量 ↗</a></div></div>`:promotionMoneyStrip(metrics,true)}<p class="cv-detail-note">${own?'仅统计本人个人账户；实际消费不含赠送额度，本人充值与使用不计入推广业绩。':'新模型订单：消费实付 × 10%；赠送不计提，历史订单按原约定。'}</p>${own?`<div class="cv-self-codes">${selfCodes.length?`<label>本人付款码 <select id="cv-self-code">${selfCodes.map(k=>`<option value="${esc(k.id)}" data-kind="${k.kind}">${esc(k.code)} · ${discount(k.customer_price_percent)}</option>`).join('')}</select></label><button data-self-activity>收支明细</button>`:''}</div>`:`<div class="cv-latest-statement"><div><strong>${latest?esc(latest.month)+' 月账单':'月账单'}</strong><p>${latest?'本期提成（税前） '+money(latest.totals?.commission_fen):'首份账单将在下月 1 日生成。'}</p></div><button data-tab="inbox">查看收件箱${monthly.unread?' · '+Number(monthly.unread)+' 未读':''}</button></div><p class="cv-detail-note">每月 1 日收到上月脱敏账单。</p>`}</section>`;
+    return `<section class="cv-vip-overview"><div class="cv-view-tabs" role="tablist" aria-label="统计视角"><button role="tab" data-metric-view="promotion" aria-selected="${!own}">推广业绩</button><button role="tab" data-metric-view="personal" aria-selected="${own}">本人使用</button><small>累计</small></div>${own?`<div class="cv-metric-row cv-metric-total"><div><span>本人充值实付</span><strong>${money(metrics.paid_fen)}</strong></div><div><span>本人实际消费</span><strong>${money(metrics.used_fen)}</strong></div><div class="cv-personal-links"><a target="_parent" href="/#billing/personal">充值与账单 ↗</a><a target="_parent" href="/#personal/usage">查看用量 ↗</a></div></div>`:promotionMoneyStrip(metrics,true)}<p class="cv-detail-note">${own?'仅统计本人个人账户；实际消费不含赠送额度，本人充值与使用不计入推广业绩。':'新模型订单：消费实付 × 10%；赠送不计提，历史订单按原约定。'}</p>${own?`<div class="cv-self-codes">${selfCodes.length?`<label>本人付款码 <select id="cv-self-code">${selfCodes.map(k=>`<option value="${esc(k.id)}" data-kind="${k.kind}">${esc(k.code)} · ${discount(k.customer_price_percent)}</option>`).join('')}</select></label><button data-self-activity>收支明细</button>`:''}</div>`:`<div class="cv-latest-statement"><div><strong>${latest?esc(latest.month)+' 月账单':'月账单'}</strong><p>${latest?'本期提成（税前） '+money(latest.totals?.commission_fen):'首份账单将在下月 1 日生成。'}</p></div><a class="cw-button" target="_parent" href="/#security">账户设置 · 月账单${monthly.unread?' · '+Number(monthly.unread)+' 未读':''}</a></div><p class="cv-detail-note">每月 1 日收到上月脱敏账单，请到右上角账户设置查看。</p>`}</section>`;
   }
   const personalSigningLabels={available:'可申请线上签约',requested:'等待准备合同',creating:'合同准备中',draft:'合同待公司确认',starting:'签约发起中',pending_both:'待双方签署',pending_person:'待本人实名签署',pending_company:'待公司盖章',archiving:'已签署，归档核验中',verified:'签署与实名已核验',rejected:'已拒签',expired:'已过期',canceled:'已撤销',voided:'已作废',review:'签署记录待核对'};
   function personalSigningStatus(job){return job?(job.mode==='sandbox'?'内部试签 · ':'')+(personalSigningLabels[job.status]||'状态待核对'):'暂未开放';}
@@ -256,8 +276,9 @@
   async function drawPersonalVIP(c,version){
     const p=data.partner,t=data.totals||{},active=p?.status==='active',codes=data.codes||[],contracts=data.contracts||[];
     const guide=personalGuideTabs.includes(tab),destination=p?'overview':'apply';
-    const sections=active?[['overview','概览'],['codes','推广码'],['code-requests','特批申请'],['inbox','收件箱'],['payouts','佣金与提现'],['profile','个人信息与合同']]:p?[['overview','申请进度'],['inbox','收件箱'],['profile','申请资料']]:[['apply','填写申请']];
-    const section=tab==='statement-history'?'inbox':['new-code','code-created','code-activity'].includes(tab)?'codes':['code-request-created'].includes(tab)?'code-requests':['withdraw'].includes(tab)?'payouts':['bank','invites','feedback','contracts','sign-request'].includes(tab)?'profile':tab;
+    // Formal VIP: overview / promo codes / payouts only. Inbox + profile live under account settings.
+    const sections=active?[['overview','概览'],['codes','促销码'],['payouts','佣金与提现']]:p?[['overview','申请进度'],['profile','申请资料']]:[['apply','填写申请']];
+    const section=tab==='statement-history'||tab==='inbox'?'overview':['new-code','code-created','code-activity','code-detail'].includes(tab)?'codes':['code-request-created','code-requests'].includes(tab)?'codes':['withdraw'].includes(tab)?'payouts':['bank','invites','feedback','contracts','sign-request'].includes(tab)?'payouts':tab;
     $('#cw-title').textContent=guide?'VIP 合作计划':active?'VIP 工作台':'VIP 申请';
     $('#cw-description').textContent='';
     const guideLink=$('#cw-guide-link');guideLink.textContent=guide?(active?'返回工作台':p?'查看申请进度':'申请指南'):'了解合作计划';
@@ -286,7 +307,7 @@
       // Feedback stays available as a separate view; it does not crowd the current action.
       prog.querySelectorAll('.cw-progress>p:not(.cw-next):not(.cw-muted)').forEach(e=>e.remove());
       const current=data.task_codes?.[0],ap=data.activation_progress;
-      c.innerHTML=prog.innerHTML+(active?`${vipDashboard()}${hasCurrentContract(contracts)?'':`<p>${hasPromotionTrial(p)?'推广试用中，请在到期前完成合同与实名核验。':'下一步：联系负责员工完成合同与实名核验，再开始推广。'}</p>`}<div class="cw-inline">${go('codes','查看推广码')}${go('payouts','佣金与提现')}${current?`<a class="cw-button" target="_parent" href="${payLink(current.code)}">专属折扣充值 · ${discount(current.customer_price_percent)}</a>`:''}</div>`:p.status==='confirmed'?`<section class="cv-next"><p>有效实付 ${money(ap?.total_fen)} / ¥100.00 · ${ap?.eligible?'已达标，等待核验':'还差 '+money(ap?.shortfall_fen)}</p>${!ap?.eligible&&current?paymentCard(current).replace('<a ','<a target="_parent" '):''}<div class="cw-inline">${go('rules','充值与退款规则')}<a target="_parent" href="/#support">联系支持</a></div></section>`:`<div class="cw-inline"><a target="_parent" href="/#support">联系支持</a>${data.feedback?go('feedback','查看处理反馈'):''}</div>`);return;
+      c.innerHTML=prog.innerHTML+(active?`${vipDashboard()}${hasCurrentContract(contracts)?'':`<p>${hasPromotionTrial(p)?'推广试用中，请在到期前完成合同与实名核验。':'下一步：联系负责员工完成合同与实名核验，再开始推广。'}</p>`}<div class="cw-inline">${go('codes','管理促销码')}${go('payouts','佣金与提现')}${current?`<a class="cw-button" target="_parent" href="${payLink(current.code)}">专属折扣充值 · ${discount(current.customer_price_percent)}</a>`:''}<a class="cw-button" target="_parent" href="/#security">账户设置</a></div>`:p.status==='confirmed'?`<section class="cv-next"><p>有效实付 ${money(ap?.total_fen)} / ¥100.00 · ${ap?.eligible?'已达标，等待核验':'还差 '+money(ap?.shortfall_fen)}</p>${!ap?.eligible&&current?paymentCard(current).replace('<a ','<a target="_parent" '):''}<div class="cw-inline">${go('rules','充值与退款规则')}<a target="_parent" href="/#support">联系支持</a></div></section>`:`<div class="cw-inline"><a target="_parent" href="/#support">联系支持</a>${data.feedback?go('feedback','查看处理反馈'):''}</div>`);return;
     }
     if(tab==='profile'){
       c.innerHTML=`<div class="cv-profile-sections"><section><h2>个人信息</h2><div class="profile-rows">${window.SiteHeader.profileRow('真实姓名',esc(p.legal_name))}${window.SiteHeader.profileRow('VIP 编号',esc(p.public_code))}${window.SiteHeader.profileRow('负责员工',esc(data.owner_name||p.owner_name||'待分配'))}</div><a class="cw-button" target="_parent" href="/#security">管理账号与联系方式</a><p class="cv-detail-note">资料变更请联系负责员工。</p></section><section><h2>合同管理</h2><dl class="cv-info-list"><div><dt>合同核验</dt><dd>${hasCurrentContract(contracts)?'已核验且有效':contracts.length?'已过期或待核验':'暂无已核验合同'}</dd></div><div><dt>法大大签约</dt><dd>${esc(personalSigningStatus(data.signing))}</dd></div><div><dt>合同记录</dt><dd>${contracts.length} 份</dd></div></dl>${go('contracts','管理合同')}<p class="cv-detail-note">签约、有效期与归档文件。</p></section></div>${active?`<div class="cv-bank-status"><span>本人收款账户 <strong>${p.bank_last4?'尾号 '+esc(p.bank_last4):'未填写'}</strong> · ${p.bank_verified?'已核验':'待核验'}</span>${go('bank','管理收款账户')}</div>`:''}<div class="cw-inline">${data.feedback?go('feedback','处理反馈'):''}${active?go('invites','邀请伙伴'):''}<a href="/cw-terms.html" target="_blank" rel="noopener">合作说明</a></div>`;return;
@@ -317,19 +338,24 @@
     }
     if(tab==='codes'){
       const referralCodes=codes.filter(k=>!k.is_self_code).map(k=>({...k,...(data.activity?(data.activity.codes.find(m=>m.code_id===k.id)||{paid_fen:0,used_fen:0,used_quota_fen:0,commission_fen:0}):{})}));
-      const ordered=[...referralCodes].reverse().sort((a,b)=>Number(b.id===createdCode?.id)-Number(a.id===createdCode?.id)||Number(Boolean(a.is_self_code))-Number(Boolean(b.is_self_code)));
+      const ordered=[...referralCodes].reverse().sort((a,b)=>Number(b.id===createdCode?.id)-Number(a.id===createdCode?.id));
       const totals=data.activity?.promotion||Object.fromEntries(['paid_fen','used_fen','refunded_fen','unlocked_fen'].map(key=>[key,codes.filter(k=>!k.is_self_code).reduce((sum,k)=>sum+Number(k[key]||0),0)]));
-      const rows=ordered.map(k=>{const status=promotionStatus(k,true,verified,trial);return `<tr class="${k.id===createdCode?.id?'cv-created-row':''}"><td><b class="cv-code-name" title="${esc(k.name||k.code)}">${esc(k.name||k.code)}</b><small>${esc(k.code)} · ${codeDiscount(k)}${k.model_name?` · ${esc(k.model_name)}`:""}</small><small>${esc(status)}${k.id===createdCode?.id?' · 刚刚生成':''}</small></td><td>${k.is_self_code?'<span class="cv-detail-note">自用码，不计推广收益。付款与消费见收支明细。</span>':promotionMoneyStrip(k)}</td><td><button data-code-detail="${esc(k.id)}">查看详情</button><button data-code-activity="${esc(k.id)}">收支明细</button>${status==='已生效'?`<button data-copy="${esc(k.code)}" data-copy-label="促销码">复制码</button><button data-copy="${esc(location.origin+payLink(k.code))}">复制链接</button><a target="_blank" rel="noopener" href="/api/cw/codes/${encodeURIComponent(k.id)}/qr">二维码 ↗</a>`:''}</td></tr>`;});
-      c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>推广码 <small>${codes.length} / 50</small></h2>${eligible&&codes.length<50?go('new-code','一键生成推广码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。</p>${!eligible?'<p>完成合同与实名核验后，可生成推广码。</p>':''}${personalList(['促销码 / 状态','推广业绩（累计）','操作'],rows,false,innerWidth<700||innerHeight<550?1:innerHeight<740?2:3)}</div>`;return;
+      const effort=data.effort||{generated:referralCodes.length,used:referralCodes.filter(k=>Number(k.paid_fen||0)>0).length};
+      const rows=ordered.map(k=>{
+        const status=promotionStatus(k,true,verified,trial);
+        const actions=`<button data-code-activity="${esc(k.id)}">收支明细</button>${status==='已生效'?`<button data-copy="${esc(k.code)}" data-copy-label="促销码">复制码</button><button data-copy="${esc(location.origin+payLink(k.code))}">复制链接</button><a target="_blank" rel="noopener" href="/api/cw/codes/${encodeURIComponent(k.id)}/qr">二维码 ↗</a>`:''}<small>${esc(status)}${k.id===createdCode?.id?' · 刚刚生成':''}</small>`;
+        return promoCodeRow(k,{actions});
+      }).join('');
+      c.innerHTML=`<div class="cv-code-list"><div class="cv-line"><h2>促销码 <small>${effort.generated} 已生成 · ${effort.used} 已使用 · 上限 50</small></h2>${eligible&&codes.length<50?go('new-code','一键生成促销码'):''}</div>${promotionMoneyStrip(totals,true)}<p class="cv-detail-note">新模型订单按消费实付的 10% 计提；历史订单按原约定，月结后提现。展开一行可查看付费客户。</p>${!eligible?'<p>完成合同与实名核验后，可生成促销码。</p>':''}<div class="cv-dashboard-scroll"><table><thead><tr><th>促销码 / 折扣</th><th>客户净实付</th><th>消费实付</th><th>已记提成</th><th>付费用户</th><th>操作</th></tr></thead><tbody>${rows||'<tr><td colspan="6">还没有生成促销码。</td></tr>'}</tbody></table></div></div>`;return;
     }
     if(tab==='new-code'){
-      c.innerHTML='<h2>一键生成推广码</h2><p>系统自动发放一枚以 <strong>L</strong> 开头的 VIP 五折促销码（充 N 送 N），适用全部模型，生成后立即生效。如需特殊折扣，请走特批申请；特批码同样全模型通用。</p>'
+      c.innerHTML='<h2>一键生成促销码</h2><p>系统自动发放一枚以 <strong>L</strong> 开头的 VIP 五折促销码（充 N 送 N），适用全部模型，生成后立即生效。</p>'
         +(eligible&&codes.length<50
-          ? form('code','','一键生成推广码')
+          ? form('code','','一键生成促销码')
           : '<p>当前未具备生成条件。</p>')
-        +`<p class="cw-muted">${go('code-requests','走特批申请 →')}</p>`+go('codes','返回推广码');return;
+        +go('codes','返回促销码');return;
     }
-    if(tab==='code-requests'){c.innerHTML=codeRequestsPanel(eligible);return;}
+    if(tab==='code-requests'){tab='codes';return drawPersonalVIP(c,version);}
     if(tab==='inbox'){
       c.innerHTML='<p role="status">正在读取月账单…</p>';
       try{
@@ -360,8 +386,8 @@
     if(tab==='withdraw'){
       c.innerHTML=`<h2>核对提现申请</h2><div class="cv-profile"><p>申请金额 · 税前 <strong>${money(t.available_fen)}</strong></p><p>本人收款账户 <strong>尾号 ${esc(p.bank_last4||'—')}</strong></p></div><p>提交全部可提现佣金；审核后确认代扣税和税后金额，可在提现记录查看进度。</p><div class="cw-inline"><button class="cw-primary" data-withdraw ${!p.bank_verified||Number(t.available_fen)<=0?'disabled':''}>确认提交提现申请</button>${go('payouts','返回提现记录')}</div>`;return;
     }
-    if(tab==='bank'){c.innerHTML='<h2>本人收款账户</h2>'+form('bank',field('holder','本人姓名','text',`value="${esc(p.legal_name)}" maxlength="60"`)+field('bank','开户银行及支行','text','maxlength="120"')+field('number','银行卡号','text','inputmode="numeric" autocomplete="off" maxlength="32"')+'<label class="cw-check"><input type="checkbox" required><span>我已阅读<a href="/cw-terms.html#privacy" target="_blank" rel="noopener">资料处理说明</a>，单独同意为佣金结算处理本人银行卡信息。</span></label>','提交核验')+go('profile','返回资料');return;}
-    if(tab==='invites'){c.innerHTML='<h2>邀请伙伴</h2><p>伙伴独立申请与签约，邀请关系不产生佣金。</p>'+`<button data-copy="${esc(location.origin+'/promotion/vip.html?invite='+p.public_code)}">复制邀请链接</button>`+personalList(['伙伴编号','加入时间','状态'],(data.invited||[]).map(i=>`<tr><td>${esc(i.public_code)}</td><td>${when(i.created_at)}</td><td>${esc(labels[i.status])}</td></tr>`));}
+    if(tab==='bank'){c.innerHTML='<h2>本人收款账户</h2>'+form('bank',field('holder','本人姓名','text',`value="${esc(p.legal_name)}" maxlength="60"`)+field('bank','开户银行及支行','text','maxlength="120"')+field('number','银行卡号','text','inputmode="numeric" autocomplete="off" maxlength="32"')+'<label class="cw-check"><input type="checkbox" required><span>我已阅读<a href="/cw-terms.html#privacy" target="_blank" rel="noopener">资料处理说明</a>，单独同意为佣金结算处理本人银行卡信息。</span></label>','提交核验')+go('payouts','返回佣金与提现');return;}
+    if(tab==='invites'){c.innerHTML='<h2>邀请伙伴</h2><p>伙伴独立申请与签约，邀请关系不产生佣金。</p>'+`<button data-copy="${esc(location.origin+'/promotion/vip.html?invite='+p.public_code)}">复制邀请链接</button>`+personalList(['伙伴编号','加入时间','状态'],(data.invited||[]).map(i=>`<tr><td>${esc(i.public_code)}</td><td>${when(i.created_at)}</td><td>${esc(labels[i.status])}</td></tr>`))+`<p class="cv-detail-note"><a target="_parent" href="/#security">在账户设置中管理 VIP 资料与合同</a></p>`;}
   }
 
   async function draw() {
@@ -433,10 +459,10 @@
             <td>${status === '已生效' ? `<button data-copy="${esc(location.origin + payLink(k.code))}">复制推广链接</button><details><summary>推广二维码</summary><img class="cw-qr" src="/api/cw/codes/${k.id}/qr" alt="推广码 ${esc(k.code)} 的二维码" loading="lazy"></details>` : '—'}</td></tr>`;
         }).join(''))}
         ${eligible && data.codes.length < 50
-          ? `<div class="cw-one-click"><p>点击即可生成一枚 VIP 五折促销码：以 <strong>L</strong> 开头，充 N 送 N，适用全部模型，生成后立即生效。</p>${form('code','','一键生成推广码')}<p class="cw-muted">需要特殊折扣？<button data-tab="code-requests">走特批申请 →</button>（特批码同样全模型通用）</p></div>`
+          ? `<div class="cw-one-click"><p>点击即可生成一枚 VIP 五折促销码：以 <strong>L</strong> 开头，充 N 送 N，适用全部模型，生成后立即生效。</p>${form('code','','一键生成促销码')}</div>`
           : ''}`;
     }
-    if (tab === 'code-requests') { c.innerHTML = codeRequestsPanel(eligible); }
+    if (tab === 'code-requests') { tab = 'codes'; return draw(); }
     if (tab === 'events') {
       const events = await api(base + '/events?offset=' + offset + (filter ? '&code_id=' + filter : ''));
       if (version !== viewVersion) return;
@@ -749,6 +775,17 @@
       if(compactVIP&&b.dataset.metricView){vipMetricView=b.dataset.metricView;draw();return;}
       if(compactVIP&&b.hasAttribute('data-self-activity')){const select=document.querySelector('#cv-self-code');if(select?.value){activityCode={id:select.value,kind:select.selectedOptions[0].dataset.kind};tab='code-activity';draw();}return;}
       if(compactVIP&&b.hasAttribute('data-created-confirm')){tab='codes';personalPage=0;await load();return;}
+      if(compactVIP&&b.dataset.codeExpand){
+        const id=b.dataset.codeExpand;
+        if(expandedCodeId===id&&expandedCodeUsers[id]!==undefined&&expandedCodeUsers[id]!==null){expandedCodeId=null;await draw();return;}
+        expandedCodeId=id;
+        if(expandedCodeUsers[id]===undefined||expandedCodeUsers[id]===null){
+          expandedCodeUsers[id]=undefined;await draw();
+          try{const detail=await api(base+'/codes/'+encodeURIComponent(id)+'/detail');expandedCodeUsers[id]=detail.users||[];}
+          catch{expandedCodeUsers[id]=null;}
+        }
+        await draw();return;
+      }
       if(compactVIP&&b.dataset.codeDetail){
         $('#cw-content').innerHTML='<p role="status">正在读取促销码详情…</p>';
         try{activeCodeDetail=await api(base+'/codes/'+encodeURIComponent(b.dataset.codeDetail)+'/detail');tab='code-detail';await draw();}
@@ -1070,7 +1107,7 @@
         : action === 'promotion-trial' ? (body.enabled ? '已开通 7 天推广试用。' : '推广试用已撤回。')
         : action === 'reject' ? '申请已标记为未通过，原因已反馈给申请人。'
         : action === 'vip-sign-request' ? '签约申请已提交，请在合同页查看进度。'
-        : action === 'code' ? '推广码已生成并生效，可以复制推广链接。'
+        : action === 'code' ? '促销码已生成并生效，可以复制推广链接。'
         : action === 'code-request' ? '特批申请已提交，等待老板审批后由你的负责员工最终发码。'
         : action === 'vip-code-request-decision' ? (submit.value==='approved' ? (saved?.issued_code ? '已最终批准并生成推广码。' : '已批准，转交负责员工审批。') : '特批申请已退回。')
         : '已保存。';

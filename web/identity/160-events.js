@@ -224,8 +224,8 @@ document.addEventListener('change',e=>{
     redrawPasswordSettings();
     host.querySelector('#live-phone-password-settings input,#live-password-form input')?.focus();
    }
-   else if(action==='settings-view'){personalSettingsView=['password','phone','devices'].includes(b.dataset.settingsView)?b.dataset.settingsView:'overview';securityPage();}
-   else if(action==='settings-retry'){const kind=b.dataset.kind;if(['sessions','smsBinding'].includes(kind)){panelData[kind]=null;panelData['loading:'+kind]=false;delete panelData['error:'+kind];securityPage();}}
+   else if(action==='settings-view'){personalSettingsView=['password','phone','devices','vip-inbox','vip-profile'].includes(b.dataset.settingsView)?b.dataset.settingsView:'overview';securityPage();}
+   else if(action==='settings-retry'){const kind=b.dataset.kind;if(['sessions','smsBinding','cwMe','cwStatements'].includes(kind)){panelData[kind]=null;panelData['loading:'+kind]=false;delete panelData['error:'+kind];securityPage();}}
    else if(action==='sms-bind'){
     form('绑定短信登录手机号',smsFields(true),'live-sms-bind','验证并绑定');
    }

@@ -4,23 +4,31 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../../web/cw.js',import.meta.url),'utf8');
 const header=readFileSync(new URL('../../web/site-header.js',import.meta.url),'utf8');
+const identity=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const rowSource=header.slice(header.indexOf(' function profileRow('),header.indexOf(' window.SiteHeader='));
 const profileRow=vm.runInNewContext(rowSource+';profileRow',{esc:String});
 const drawSource=source.slice(source.indexOf('  let personalPage='),source.indexOf('\n  async function draw()'));
 function harness(status='active',options={}){
  const nodes=new Map();const node=key=>{if(!nodes.has(key))nodes.set(key,{innerHTML:'',textContent:'',dataset:{}});return nodes.get(key);};
- const data={partner:status?{status,legal_name:'测试伙伴',public_code:'VIP12345',bank_verified:true,bank_last4:'1234'}:null,totals:{available_fen:3200},codes:[],contracts:[],payouts:[],...options.data};
- const ctx=vm.createContext({data,base:"/api/cw",staff:false,params:new URLSearchParams('personal=1'),tab:'overview',innerWidth:1280,innerHeight:515,offset:0,viewVersion:1,location:{origin:'https://example.test'},window:{parent:null,SiteHeader:{profileRow}},parent:{postMessage(){}},document:{documentElement:{classList:{add(){}}},querySelector(){return null;},createElement:()=>({innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null})},$:node,esc:v=>String(v??''),money:v=>'¥'+(Number(v||0)/100).toFixed(2),when:v=>v||'—',labels:{requested:'待审核',paid:'已支付'},hasCurrentContract:cs=>cs.some(c=>Date.parse(c.expires_at)>Date.now()),hasPromotionTrial:()=>false,applicationProgress:()=>'<div class="cw-progress"></div>',table:(h,r)=>`<table>${h.join('|')}${r}</table>`,form:(a,h,l)=>`<form>${h}${l}</form>`,field:()=>'',discount:()=>'',promotionStatus:()=> '已生效',payLink:code=>'/?cw='+code,employeeInviteCode:'',referrer:'',api:options.api||(async()=>({events:[],has_more:false}))});
+ const data={partner:status?{status,legal_name:'测试伙伴',public_code:'VIP12345',bank_verified:true,bank_last4:'1234'}:null,totals:{available_fen:3200},codes:[],contracts:[],payouts:[],effort:{generated:0,used:0},...options.data};
+ const ctx=vm.createContext({data,base:"/api/cw",staff:false,params:new URLSearchParams('personal=1'),tab:'overview',innerWidth:1280,innerHeight:515,offset:0,viewVersion:1,expandedCodeId:null,expandedCodeUsers:{},location:{origin:'https://example.test'},window:{parent:null,SiteHeader:{profileRow}},parent:{postMessage(){}},document:{documentElement:{classList:{add(){}}},querySelector(){return null;},createElement:()=>({innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null})},$:node,esc:v=>String(v??''),money:v=>'¥'+(Number(v||0)/100).toFixed(2),when:v=>v||'—',labels:{requested:'待审核',paid:'已支付'},hasCurrentContract:cs=>cs.some(c=>Date.parse(c.expires_at)>Date.now()),hasPromotionTrial:()=>false,applicationProgress:()=>'<div class="cw-progress"></div>',table:(h,r)=>`<table>${h.join('|')}${r}</table>`,form:(a,h,l)=>`<form>${h}${l}</form>`,field:()=>'',discount:()=>'',promotionStatus:()=> '已生效',payLink:code=>'/?cw='+code,employeeInviteCode:'',referrer:'',api:options.api||(async()=>({events:[],has_more:false,items:[],users:[]}))});
  vm.runInContext(drawSource,ctx);
  return {ctx,nodes,data,async draw(tab){ctx.tab=tab;await vm.runInContext("drawPersonalVIP($('#cw-content'),viewVersion)",ctx);return node('#cw-content').innerHTML;}};
 }
-test('active partner has one five-section navigation, applicants have their progress and profile',async()=>{
- const active=harness();assert.match(await active.draw('profile'),/class="profile-row"[\s\S]*测试伙伴/);assert.match(active.nodes.get('#cw-nav').innerHTML,/概览.*推广码.*收件箱.*佣金与提现.*个人信息与合同/);
- for(const status of ['pending','confirmed','suspended','rejected']){const applicant=harness(status);await applicant.draw('profile');assert.match(applicant.nodes.get('#cw-nav').innerHTML,/申请进度.*申请资料/);assert.doesNotMatch(applicant.nodes.get('#cw-nav').innerHTML,/佣金与提现/);}
+test('active partner nav is overview / promo codes / payouts only',async()=>{
+ const active=harness();await active.draw('overview');
+ assert.match(active.nodes.get('#cw-nav').innerHTML,/概览.*促销码.*佣金与提现/);
+ assert.doesNotMatch(active.nodes.get('#cw-nav').innerHTML,/特批申请|收件箱|个人信息与合同|推广码/);
+ for(const status of ['pending','confirmed','suspended','rejected']){
+  const applicant=harness(status);await applicant.draw('overview');
+  assert.match(applicant.nodes.get('#cw-nav').innerHTML,/申请进度.*申请资料/);
+  assert.doesNotMatch(applicant.nodes.get('#cw-nav').innerHTML,/佣金与提现|收件箱/);
+ }
 });
 test('one-click promotion generation still requires eligibility; creation does not bypass verification',async()=>{
- const blocked=harness();assert.match(await blocked.draw('codes'),/完成合同与实名核验/);assert.doesNotMatch(await blocked.draw('new-code'),/一键生成推广码<\/form>/);
- const verified=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});assert.match(await verified.draw('codes'),/一键生成推广码/);assert.match(await verified.draw('new-code'),/一键生成推广码/);
+ const blocked=harness();assert.match(await blocked.draw('codes'),/完成合同与实名核验/);assert.doesNotMatch(await blocked.draw('new-code'),/一键生成促销码<\/form>/);
+ const verified=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});assert.match(await verified.draw('codes'),/一键生成促销码/);assert.match(await verified.draw('new-code'),/一键生成促销码/);
+ assert.doesNotMatch(await verified.draw('new-code'),/特批申请/);
 });
 test('withdrawal explains missing bank and does not show unknown tax as zero',async()=>{
  const h=harness('active',{data:{partner:{status:'active',bank_verified:false},payouts:[{status:'requested',gross_fen:3200,withholding_fen:0}]}});
@@ -33,7 +41,6 @@ test('late event results cannot overwrite another view and failures have a retry
  let resolve;const late=harness('active',{api:()=>new Promise(r=>resolve=r)});const pending=late.draw('events');assert.match(late.nodes.get('#cw-content').innerHTML,/正在读取/);late.ctx.viewVersion=2;await late.draw('profile');resolve({events:[],has_more:false});await pending;assert.match(late.nodes.get('#cw-content').innerHTML,/VIP 编号/);
  const failed=harness('active',{api:async()=>{throw Error('连接失败');}});assert.match(await failed.draw('events'),/连接失败.*重新读取/);
 });
-const identity=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const labelSource=identity.slice(identity.indexOf(' let personalVipState='),identity.indexOf(' const panelPage='));
 test('VIP status messages must come from the current same-origin VIP frame',()=>{
  let listener;const frame={contentWindow:{}};const label={textContent:''};const ctx=vm.createContext({me:{user:{id:'u1'}},host:{querySelector:s=>s.startsWith('iframe')?frame:label},location:{origin:'https://example.test'},window:{addEventListener:(_,fn)=>listener=fn}});vm.runInContext(labelSource,ctx);
@@ -45,10 +52,11 @@ test('overview separates personal usage and states new model cash commission cle
  const h=harness('active',{data:{activity:{promotion:{paid_fen:380000,used_fen:160000,commission_fen:16000},personal:{paid_fen:10000,used_fen:2500}}}});
  h.ctx.monthly={unread:1,latest_statement:{month:'2026-10',totals:{commission_fen:16000}}};
  const html=vm.runInContext('monthlyOverview(monthly)',h.ctx);assert.match(html,/¥3800.00/);assert.match(html,/¥1600.00/);assert.match(html,/已记提成/);assert.match(html,/2026-10 月账单/);assert.match(html,/每月 1 日/);assert.doesNotMatch(html,/待解锁|预计佣金/);assert.match(html,/消费实付 × 10%/);
+ assert.match(html,/#security/);assert.doesNotMatch(html,/data-tab="inbox"/);
  vm.runInContext("vipMetricView='personal'",h.ctx);const own=vm.runInContext('monthlyOverview(monthly)',h.ctx);assert.match(own,/本人充值实付.*¥100.00/);assert.match(own,/本人实际消费.*¥25.00/);assert.doesNotMatch(own,/¥3800.00|已记提成/);
  vm.runInContext("vipMetricView='promotion'",h.ctx);assert.match(vm.runInContext('monthlyOverview({})',h.ctx),/首份账单将在下月 1 日生成/);
 });
-test('inbox shows private PDF versions and does not allow a stale response to overwrite another page',async()=>{
+test('inbox still renders for account-settings reuse and does not allow a stale response to overwrite another page',async()=>{
  const item={id:'statement',month:'2026-10',revision:2,read_revision:1,totals:{paid_fen:10000,used_fen:4000,commission_fen:400},versions:[{revision:2},{revision:1}]};
  const h=harness('active',{api:async()=>({items:[item],has_more:false})});const html=await h.draw('inbox');assert.match(html,/未读 · 第 2 版/);assert.match(html,/\/statements\/statement\/pdf\?revision=2/);assert.match(html,/历史版本/);
  let resolve;const late=harness('active',{api:()=>new Promise(r=>resolve=r)});const pending=late.draw('inbox');late.ctx.viewVersion=2;await late.draw('profile');resolve({items:[item]});await pending;assert.match(late.nodes.get('#cw-content').innerHTML,/VIP 编号/);
@@ -61,8 +69,9 @@ test('contracts distinguish unavailable signing, real pending tasks and archived
 });
 
 test('promotion list uses scoped totals, hides self codes and keeps three independent metrics',async()=>{
- const h=harness('active',{data:{activity:{promotion:{paid_fen:10000,used_fen:3000,commission_fen:750},codes:[{code_id:'promo',paid_fen:10000,used_fen:3000,commission_fen:750}]},codes:[{id:'promo',code:'PROMO',name:'活动',paid_fen:99999},{id:'self',code:'SELF',is_self_code:true,paid_fen:90000}]}});
+ const h=harness('active',{data:{activity:{promotion:{paid_fen:10000,used_fen:3000,commission_fen:750},codes:[{code_id:'promo',paid_fen:10000,used_fen:3000,commission_fen:750}]},codes:[{id:'promo',code:'PROMO',name:'活动',paid_fen:99999,payer_count:1},{id:'self',code:'SELF',is_self_code:true,paid_fen:90000}],effort:{generated:1,used:1}}});
  const html=await h.draw('codes');assert.match(html,/客户实付.*¥100.00/);assert.match(html,/消费额度.*¥30.00/);assert.match(html,/已记提成.*¥7.50/);assert.doesNotMatch(html,/¥999.99|SELF|width:|未消费/);
+ assert.match(html,/1 已生成 · 1 已使用/);assert.match(html,/data-code-expand="promo"/);
  const empty=vm.runInContext('promotionMoneyStrip({})',h.ctx);assert.doesNotMatch(empty,/NaN|Infinity/);
 });
 test('creation receipt separates the management name from the customer payment code',async()=>{
@@ -70,19 +79,19 @@ test('creation receipt separates the management name from the customer payment c
  const html=await h.draw('code-created');assert.match(html,/我家大哥/);assert.match(html,/ABCDEFGH/);assert.match(html,/data-created-confirm/);assert.match(html,/付款前/);assert.match(html,/每月 1 日/);
 });
 
-test('VIP overview is a dense dashboard with ten codes and net paid after refunds',async()=>{
- const codes=Array.from({length:12},(_,i)=>({id:'code'+i,code:'CODE'+i,name:'促销码'+i,customer_price_percent:50,used_fen:'1000',unlocked_fen:'100',net_paid_fen:String(10000-i*100),refunded_fen:'0'}));
- const h=harness('active',{data:{activity:{promotion:{paid_fen:'120000',refunded_fen:'30000',net_paid_fen:'90000',used_fen:'20000',commission_fen:'2000'}},codes}});
+test('VIP overview tracks generated vs used codes and expandable payer rows',async()=>{
+ const codes=Array.from({length:12},(_,i)=>({id:'code'+i,code:'CODE'+i,name:'促销码'+i,customer_price_percent:50,used_fen:'1000',unlocked_fen:'100',paid_fen:String(i===0?10000:0),net_paid_fen:String(i===0?10000:0),refunded_fen:'0',payer_count:i===0?2:0}));
+ const h=harness('active',{data:{activity:{promotion:{paid_fen:'120000',refunded_fen:'30000',net_paid_fen:'90000',used_fen:'20000',commission_fen:'2000'}},codes,effort:{generated:12,used:1},totals:{available_fen:500}}});
  const html=await h.draw('overview');
- assert.match(html,/cv-dashboard/);assert.match(html,/Rev · 客户净实付/);assert.match(html,/¥900.00/);
- assert.equal((html.match(/data-code-detail=/g)||[]).length,10);assert.match(html,/cv-dashboard-scroll/);
+ assert.match(html,/cv-dashboard/);assert.match(html,/客户净实付/);assert.match(html,/¥900.00/);
+ assert.match(html,/已生成[\s\S]*12/);assert.match(html,/已使用[\s\S]*1/);
+ assert.equal((html.match(/data-code-expand=/g)||[]).length,12);
+ assert.doesNotMatch(html,/Rev ·|管理中促销码|data-code-detail=/);
 });
-test('single code detail shows the payer, token usage and funding source',async()=>{
- const h=harness('active');
- const detail={code:{name:'活动码',code:'ABCDEFGH'},totals:{net_paid_fen:'7000',paid_fen:'10000',refunded_fen:'3000',used_fen:'2000',unlocked_fen:'700',expected_fen:'800'},payments:[{paid_at:'2026-11-30T10:00:00Z',name:'张三',email:'client@example.test',image:'',amount_fen:'10000',refunded_fen:'3000',net_fen:'7000'}],usage:[{created_at:'2026-11-30T11:00:00Z',model_id:'deepseek-flash',input_tokens:'1200',output_tokens:'340',funding_label:'ABCDEFGH',face_fen:'2000',cash_fen:'1000'}]};
- vm.runInContext('activeCodeDetail='+JSON.stringify(detail),h.ctx);
- const html=await h.draw('code-detail');
- assert.match(html,/客户净实付.*¥70.00/);assert.match(html,/张三|client@example.test/);assert.match(html,/1,200 \/ 340/);assert.match(html,/ABCDEFGH/);assert.match(html,/¥70.00/);
+test('expanded code users aggregate recharge and consumption per customer',()=>{
+ const html=vm.runInContext("codeUsersMarkup([{name:'张三',email:'a@test',net_fen:'7000',used_fen:'2000'},{name:'李四',email:'b@test',net_fen:'3000',used_fen:'0'}])",harness().ctx);
+ assert.match(html,/张三[\s\S]*¥70.00[\s\S]*¥20.00/);assert.match(html,/李四[\s\S]*¥30.00/);
+ assert.match(vm.runInContext('codeUsersMarkup([])',harness().ctx),/还没有客户用此码付款/);
 });
 
 test('common customer entry uses the verified VIP flag and keeps company identities outside the public workspace',()=>{
@@ -103,4 +112,13 @@ test('common customer entry uses the verified VIP flag and keeps company identit
  context.me.user.vip=false;
  orgs.push({id:'customer-org',role:'owner'});
  assert.equal(target('workspace',true),'organization/customer-org');
+});
+
+test('personal sidebar no longer hosts 个人设置; VIP settings live under account menu',()=>{
+ assert.doesNotMatch(identity,/pc-settings-link/);
+ assert.match(identity,/账户设置/);
+ assert.match(identity,/vip-inbox/);
+ assert.match(identity,/vip-profile/);
+ assert.match(header,/月账单与 VIP 资料/);
+ assert.match(header,/user\.vip&&!user\.company_employee/);
 });

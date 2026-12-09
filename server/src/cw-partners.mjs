@@ -284,19 +284,31 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       SELECT c.code_id,sum(e.cash_fen) refunded_fen FROM cw_commissions c
       JOIN cw_commission_events e ON e.order_id=c.order_id AND e.kind='refund'
       WHERE c.partner_id=$1 GROUP BY c.code_id
+    ), payers AS (
+      SELECT o.discount_snapshot->'cw'->>'code_id' AS code_id,count(DISTINCT o.created_by)::int AS payer_count
+      FROM payment_orders o
+      WHERE o.status='paid' AND o.discount_snapshot->'cw'->>'code_id' IS NOT NULL
+      GROUP BY 1
     ) SELECT k.id,k.code,k.name,k.status,k.customer_price_percent,k.commission_bps,k.is_self_code,k.starts_at,k.ends_at,k.model_id,k.model_price_bps,
       coalesce(e.paid_fen,0)::text paid_fen,coalesce(e.used_fen,0)::text used_fen,
       coalesce(e.expected_fen,0)::text expected_fen,coalesce(e.unlocked_fen,0)::text unlocked_fen,
       coalesce(a.available_fen,0)::text available_fen,coalesce(r.payout_pending_fen,0)::text payout_pending_fen,
       coalesce(r.paid_out_fen,0)::text paid_out_fen,coalesce(f.refunded_fen,0)::text refunded_fen,
-      coalesce(m.paid_fen,0)::text month_paid_fen,coalesce(m.used_fen,0)::text month_used_fen
+      coalesce(m.paid_fen,0)::text month_paid_fen,coalesce(m.used_fen,0)::text month_used_fen,
+      coalesce(payers.payer_count,0) AS payer_count
     FROM cw_codes k LEFT JOIN earnings e ON e.code_id=k.id LEFT JOIN ready a ON a.code_id=k.id
       LEFT JOIN reserved r ON r.code_id=k.id LEFT JOIN refunds f ON f.code_id=k.id LEFT JOIN monthly m ON m.code_id=k.id
+      LEFT JOIN payers ON payers.code_id=k.id::text
     WHERE k.partner_id=$1 ORDER BY k.is_self_code DESC,k.created_at`, [p.id])).rows;
     for (const code of codes) {
       if (code.model_id) code.model_name = modelPackName(code.model_id);
       code.net_paid_fen = (BigInt(code.paid_fen) - BigInt(code.refunded_fen)).toString();
     }
+    const referralCodes = codes.filter((code) => !code.is_self_code);
+    const effort = {
+      generated: referralCodes.length,
+      used: referralCodes.filter((code) => BigInt(code.paid_fen) > 0n).length,
+    };
     const totals = Object.fromEntries(
       ['paid_fen','used_fen','expected_fen','unlocked_fen','available_fen','payout_pending_fen','paid_out_fen','refunded_fen']
         .map(key => [key, codes.reduce((sum, code) => sum + BigInt(code[key]), 0n).toString()]),
@@ -335,6 +347,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       owner_name:owner?.name||null,recharges,activation_progress:await vipActivationProgress(pool,p.id),activate_min_cash_fen:VIP_ACTIVATE_MIN_CASH_FEN,
       partner: publicPartner(p),
       totals,
+      effort,
       activity: await vipMetrics(pool,p.id,p.user_id),
       available_models: (saleModels.length ? saleModels : OFFICIAL_MODELS.map(m=>m.id))
         .map(mid=>({id:mid,name:OFFICIAL_MODELS.find(m=>m.id===mid)?.name||mid})),
@@ -405,11 +418,30 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
         ELSE '官价' END,'、') AS label) funding ON true
       WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
       ORDER BY c.created_at DESC,c.id DESC LIMIT 100`,[codeId])).rows;
+    // Independent paying customers under this code — recharge and consumption per user, no Key counts.
+    const users = (await pool.query(`SELECT coalesce(u.id::text,o.created_by::text) AS user_id,
+      coalesce(nullif(u.name,''),'客户') AS name,coalesce(u.email,'') AS email,
+      coalesce(to_jsonb(u)->>'image','') AS image,
+      sum(o.amount_fen)::text AS paid_fen,sum(o.refunded_fen)::text AS refunded_fen,
+      (sum(o.amount_fen)-sum(o.refunded_fen))::text AS net_fen,
+      coalesce(sum(used.cash_fen),0)::text AS used_fen
+      FROM payment_orders o
+      LEFT JOIN "user" u ON u.id=o.created_by
+      LEFT JOIN LATERAL (
+        SELECT sum(cc.cash_fen) AS cash_fen FROM credit_packs pk
+        JOIN credit_consumptions cc ON cc.pack_id=pk.id
+        WHERE pk.source_kind='payment' AND pk.source_id=o.id
+      ) used ON true
+      WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
+      GROUP BY 1,2,3,4
+      ORDER BY sum(o.amount_fen)-sum(o.refunded_fen) DESC, min(o.paid_at) DESC
+      LIMIT 100`,[codeId])).rows;
     res.set('Cache-Control','no-store').json({
       code:summary,
       totals:{...summary,net_paid_fen:(BigInt(summary.paid_fen)-BigInt(summary.refunded_fen)).toString()},
       payments,
       usage,
+      users,
     });
   });
   const saleModels = cfg.customerPaid?.enabled ? cfg.customerPaid.models : [];
