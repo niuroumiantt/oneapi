@@ -42,6 +42,10 @@ test('Recharge is 1:1 without a code and only a discount code creates gift credi
  assert.match(source,/充多少到账多少/);
  assert.match(source,/充 N 送 N/);
  assert.doesNotMatch(source,/VIP 身份已自动享受专属折扣/);
+ assert.doesNotMatch(source,/VIP 已自动折扣/);
+ assert.match(source,/选填 · 有码才有赠送/);
+ assert.match(source,/到账 <b>\$\{esc\(personalMoney\(received\)\)\}<\/b>（1:1）/);
+ assert.match(source,/if\(gift>0\)totals\.innerHTML=/);
  const estimate=source.slice(source.indexOf(' function refreshRechargeEstimate('),source.indexOf(' function personalRechargeCompact('));
  assert.match(estimate,/Math\.floor\(cash\*100\/percent\)/);
  assert.doesNotMatch(estimate,/face_fen:cash,appliedPromo:null/);
@@ -56,6 +60,8 @@ test('recharge estimate model chips stay compact for one-viewport layout',()=>{
  assert.match(css,/\.personal-billing \.pb-estimate-model \{[\s\S]*?grid-template-columns:auto minmax\(0,1fr\)/);
  assert.match(css,/\.pb-model-copy \{ min-width:0; \}/);
  assert.match(css,/\.pb-allocation-labels \{ display:none; \}/);
+ assert.doesNotMatch(css,/max-height:calc\(100dvh - 120px\)/);
+ assert.match(css,/min-height:min\(100%,calc\(100dvh - 140px\)\)/);
  assert.match(source,/pb-model-copy/);
  assert.match(source,/本次到账/);
  assert.doesNotMatch(source,/算力倍率 \$\{mult\}x/);

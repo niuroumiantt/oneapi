@@ -2712,42 +2712,43 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
  margin:0;padding:4px 8px;border-radius:4px;background:#fff1b8;color:#634b0a;font-size:11px;line-height:1.35;
 }
 
-/* Pack recharge into one desktop viewport. */
+/* Desktop recharge: keep density without capping the block into a short island. */
 @media(min-width:1101px) {
- html[data-site-theme] .pc-stage:has(#pb-recharge-estimate) { padding:8px 24px 12px; }
+ html[data-site-theme] .pc-stage:has(#pb-recharge-estimate) { padding:12px 28px 20px; }
  .personal-billing:has(#pb-recharge-estimate) {
   padding:0;line-height:1.35;
-  max-height:calc(100dvh - 120px);
-  overflow:auto;
+  min-height:min(100%,calc(100dvh - 140px));
+  overflow:visible;
  }
- .personal-billing:has(#pb-recharge-estimate) .pb-heading { margin-bottom:4px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-heading { margin-bottom:8px; }
  .personal-billing:has(#pb-recharge-estimate) .pb-heading h1 { font-size:22px;line-height:1.2; }
- .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:8px;gap:18px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:12px;gap:18px; }
  .personal-billing:has(#pb-recharge-estimate) .pb-tabs a { padding-bottom:4px; }
  .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-balance strong { font-size:24px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-credit { margin:6px 0; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-credit { margin:8px 0; }
  .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-credit-track { height:8px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .scope-summary { padding-block:6px;gap:6px 16px;font-size:12px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-explainer { margin:4px 0 0;font-size:11px;line-height:1.35; }
- .personal-billing:has(#pb-recharge-estimate) .pb-checkout { gap:14px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-promo { display:flex;align-items:center;gap:6px;margin:4px 0 0!important;white-space:nowrap; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .scope-summary { padding-block:8px;gap:6px 16px;font-size:12px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-explainer { margin:6px 0 0;font-size:11px;line-height:1.35; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-checkout { gap:16px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-promo { display:flex;align-items:center;gap:6px;margin:6px 0 0!important;white-space:nowrap; }
  .personal-billing:has(#pb-recharge-estimate) .pb-promo input { flex:1;min-width:0;width:0;margin:0;height:32px;min-height:32px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-muted { margin:4px 0;font-size:11px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-muted { margin:6px 0;font-size:11px; }
  .personal-billing:has(#pb-recharge-estimate) .pb-checkout label { margin-bottom:2px; }
  .personal-billing:has(#pb-recharge-estimate) .recharge-amount { height:40px; }
  .personal-billing:has(#pb-recharge-estimate) .recharge-amount input { font-size:22px; }
- .personal-billing:has(#pb-recharge-estimate) .recharge-presets { margin:6px 0; }
+ .personal-billing:has(#pb-recharge-estimate) .recharge-presets { margin:8px 0; }
  .personal-billing:has(#pb-recharge-estimate) .alipay-preset { min-height:30px;padding:4px 8px; }
  .personal-billing:has(#pb-recharge-estimate) .pb-payment-method { height:38px;min-height:38px;padding:6px 10px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-payee { margin:4px 0; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-payee { margin:6px 0; }
  .personal-billing:has(#pb-recharge-estimate) .pb-recharge-workspace {
-  align-items:start;
+  align-items:stretch;
   min-height:0;
+  row-gap:clamp(16px,3vh,36px);
  }
- .personal-billing .pb-estimate { margin-top:8px;padding-top:8px; }
+ .personal-billing .pb-estimate { margin-top:12px;padding-top:12px; }
  .personal-billing .pb-estimate-models {
   grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-  gap:6px;
+  gap:8px;
  }
  .pb-model-brand img { width:78px;height:20px; }
 }
