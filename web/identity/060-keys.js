@@ -110,11 +110,11 @@
   let keyContent='';
   if(issued){keyContent=`<div class="mc-success">${ico('check')}Key 已生成</div><div class="mc-secret-label"><label for="mc-secret-value">API Key</label><div class="mc-secret"><input id="mc-secret-value" type="password" readonly value="${esc(issued.secret)}" aria-label="${esc(title)}" autocomplete="off" spellcheck="false"><button type="button" data-live="connect-secret-toggle" aria-controls="mc-secret-value" aria-label="显示密钥" title="显示密钥" aria-pressed="false">${ico('eye')}</button><button type="button" data-live="copy-text" data-text="${esc(issued.secret)}" aria-label="复制 Key">${ico('copy')}</button></div></div><dl class="mc-issued-meta">${unified?'':`<div><dt>允许模型</dt><dd>${esc(model.name)}</dd></div>`}<div><dt>${unified?'共用消费上限':'消费上限'}</dt><dd>¥${Number(issued.key.limit_yuan).toFixed(2)}</dd></div></dl><p class="mc-note">完整 Key 仅在本页显示，离开前请复制保存。</p><button type="button" class="pm-primary mc-mobile-next" data-live="connect-step" data-step="config">查看设置方法${ico('arrow-right')}</button>`;}
   else if(!paid){keyContent=`<p class="mc-message">${unified?'当前尚无已开放模型，开放后可创建通用 Key。':access.action==='pilot-create'?'此模型目前仅开放限量测试，可生成只调用此型号的测试 Key。':'此模型尚未开放调用，开放后可在这里生成专属 Key。'}</p>${access.action==='pilot-create'?'<button type="button" class="pm-primary" data-live="pilot-create">生成测试 Key</button>':'<a class="mc-text-link" href="#personal/models">返回我的模型</a>'}`;}
-  else if(employeeApi&&available<=0n){keyContent='<p class="mc-message">公司可用额度不足，请联系老板调整额度。</p>';}
-  else if(balance<=0n){keyContent='<p class="mc-message">先补充账户额度，再生成 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值后继续</a>';}
-  else if(keys.length>=(p.key_limit??(employeeApi?5:10))){keyContent=`<p class="mc-message">已达 ${p.key_limit??(employeeApi?5:10)} 把有效 Key 上限。停用一把不再使用的 Key 后，可继续创建。</p><a class="pm-primary" href="#personal/keys">管理已有 Key</a>`;}
-  else if(available<=0n){keyContent='<p class="mc-message">账户额度已用完。充值后即可继续创建 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值</a><a class="mc-text-link" href="#personal/keys">管理已有 Key</a>';}
-  else{keyContent=`<form id="live-model-key" class="mc-form"><div class="mc-form-fields"><label>用途名称<input name="label" value="${esc(draft.label)}" required maxlength="50" autocomplete="off"></label><label>消费上限（元）<input name="limit_yuan" value="${esc(draft.limit)}" required inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" maxlength="9"></label></div><p class="mc-note">${employeeApi?'公司可用额度':'账户剩余额度'} ${personalMoney(p.unallocated_fen)}。${employeeApi?'所有 Key 共用此额度，上限不代表额外分配。':'每把 Key 的上限只是自己的消费封顶，可设为全额；各 Key 共用同一额度池，用完即一起停止。'}${unified?'所有模型共用此上限，按实际调用计费。':`此 Key 仅允许 ${esc(model.name)}。`}</p><div role="status" aria-live="polite"></div><button type="submit" class="pm-primary" ${personalConnectBusy||(unified&&!allowed.length)?'disabled':''}>${ico('key-round')}${personalConnectBusy?'正在生成…':unified?'一键生成通用 Key':'生成专属 Key'}</button>${unified?'<span class="mc-generate-note">可调用以上模型</span>':''}</form>`;}
+  else if(companyEmployeeUi()&&available<=0n){keyContent='<p class="mc-message">公司可用额度不足，请联系老板调整额度。</p>';}
+  else if(balance<=0n){keyContent=companyEmployeeUi()?'<p class="mc-message">公司可用额度不足，请联系老板调整额度。</p>':'<p class="mc-message">先补充账户额度，再生成 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值后继续</a>';}
+  else if(keys.length>=(p.key_limit??(companyEmployeeUi()?5:10))){keyContent=`<p class="mc-message">已达 ${p.key_limit??(companyEmployeeUi()?5:10)} 把有效 Key 上限。停用一把不再使用的 Key 后，可继续创建。</p><a class="pm-primary" href="#personal/keys">管理已有 Key</a>`;}
+  else if(available<=0n){keyContent=companyEmployeeUi()?'<p class="mc-message">公司可用额度已用完，请联系管理者。</p><a class="mc-text-link" href="#personal/keys">管理已有 Key</a>':'<p class="mc-message">账户额度已用完。充值后即可继续创建 Key。</p><a class="pm-primary" href="#billing/personal" data-live="connect-recharge">充值</a><a class="mc-text-link" href="#personal/keys">管理已有 Key</a>';}
+  else{keyContent=`<form id="live-model-key" class="mc-form"><div class="mc-form-fields"><label>用途名称<input name="label" value="${esc(draft.label)}" required maxlength="50" autocomplete="off"></label><label>消费上限（元）<input name="limit_yuan" value="${esc(draft.limit)}" required inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" maxlength="9"></label></div><p class="mc-note">${companyEmployeeUi()?'公司可用额度':'账户剩余额度'} ${personalMoney(p.unallocated_fen)}。${companyEmployeeUi()?'所有 Key 共用此额度，上限不代表额外分配。':'每把 Key 的上限只是自己的消费封顶，可设为全额；各 Key 共用同一额度池，用完即一起停止。'}${unified?'所有模型共用此上限，按实际调用计费。':`此 Key 仅允许 ${esc(model.name)}。`}</p><div role="status" aria-live="polite"></div><button type="submit" class="pm-primary" ${personalConnectBusy||(unified&&!allowed.length)?'disabled':''}>${ico('key-round')}${personalConnectBusy?'正在生成…':unified?'一键生成通用 Key':'生成专属 Key'}</button>${unified?'<span class="mc-generate-note">可调用以上模型</span>':''}</form>`;}
   return `<section class="personal-api personal-connect ${unified?'mc-unified':''}" data-step="${personalConnectStep}" aria-labelledby="mc-title"><header class="mc-heading"><div><a class="mc-back" href="${unified&&!fromLibrary?'#personal/keys':'#personal/models'}">${ico('arrow-left')}${unified&&!fromLibrary?'API 密钥':'我的模型'}</a><h1 id="mc-title">${esc(title)}</h1><p>${unified?(issued?'一把 Key，调用以下模型。':(fromLibrary?'可调用范围来自已选模型库。你可以在下方移除模型。':allowed.length<(p?.models||[]).length?'包含你选中的已开放模型，可继续移除或恢复全部。':'包含全部已开放模型，可移除不需要的型号。')):`只调用这个模型。<a class="mc-unified-link" href="#personal/connect/all" data-live="connect-unified">多模型共用？创建通用 Key ${ico('arrow-right')}</a>`}</p></div><a class="mc-manage" href="#personal/keys">管理 Key${ico('arrow-up-right')}</a></header><nav class="mc-tabs" aria-label="接入步骤"><button type="button" data-live="connect-step" data-step="key" aria-pressed="${personalConnectStep==='key'}">${unified?'通用 Key':'专属 Key'}</button><button type="button" data-live="connect-step" data-step="config" aria-pressed="${personalConnectStep==='config'}">设置方法</button></nav><div class="mc-layout"><section class="mc-key" aria-labelledby="mc-key-title"><div class="mc-section-title"><h2 id="mc-key-title">密钥与额度</h2><span>${paid?'可用额度 '+personalMoney(p.list_credit_fen):access.label}</span></div>${scope}${keyContent}</section>${personalConnectConfig(model,allowed)}</div></section>`;
  }
  async function createPersonalModelKey(id,label,limit,selectedModels){
@@ -124,8 +124,8 @@
   const credit=await api('/api/customer-credit/status');
   if(models.some(mid=>!credit.models?.some(m=>m.id===mid)))throw Error('所选模型的开放状态已变化，请刷新后重新选择。');
   if(!credit.enabled||!credit.models?.length||(id!=='all'&&!credit.models.some(m=>m.id===id)))throw Error('此模型当前未开放调用。');
-  if(wholeFen(credit.list_credit_fen||0)<=0n)throw Error(employeeApi?'公司可用额度不足，请联系老板调整额度。':'请先充值账户额度。');
-  const keyLimit=credit.key_limit??(employeeApi?5:10);
+  if(wholeFen(credit.list_credit_fen||0)<=0n)throw Error(companyEmployeeUi()?'公司可用额度不足，请联系老板调整额度。':'请先充值账户额度。');
+  const keyLimit=credit.key_limit??(companyEmployeeUi()?5:10);
   if((credit.keys||[]).filter(k=>!k.revoked_at).length>=keyLimit)throw Error(`已达 ${keyLimit} 把有效 Key 上限，请先停用一把再创建。`);
   const match=String(limit).match(/^(\d{1,6})(?:\.(\d{1,2}))?$/),fen=match?BigInt(match[1])*100n+BigInt((match[2]||'').padEnd(2,'0')):0n;
   if(fen<=0n||fen>wholeFen(credit.unallocated_fen||0))throw Error('消费上限须大于零，且不超过当前可分配额度。');
@@ -151,7 +151,7 @@
   const {used,limit,percent}=budget;
   if(limit===null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用公司额度</span>`;
   const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?'<small class="ak-meter-note">此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。</small>':''}</div>`;
+  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?`<small class="ak-meter-note">${companyEmployeeUi()?'此上限只约束本 Key；所有 Key 共用公司分配额度。':'此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。'}</small>`:''}</div>`;
  }
  const keyModelNames=key=>{
   // Pool-bound keys follow the live sell-pool allowlist at call time; prefer that for display.
@@ -161,10 +161,10 @@
  };
  function personalApiContent(){
   const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at);
-  const label=employeeApi?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
+  const employee=companyEmployeeUi(),label=employee?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
   const balance=balanceFen>0&&balanceFen<1?'小于 ¥0.01':personalMoney(p.list_credit_fen);
   const open=p.enabled!==false;
-  const keyLimit=p.key_limit??(employeeApi?5:10);
+  const keyLimit=p.key_limit??(employee?5:10);
   const canCall=balanceFen>0;
   const row=k=>{
    const budget=keyBudget(k),names=keyModelNames(k);
@@ -176,9 +176,9 @@
   const create=open?`<nav class="ak-create" aria-label="创建密钥"><a href="#personal/connect/all" data-live="connect-unified">创建通用 Key</a><a class="pm-primary" href="#personal/models">${ico('plus')} 创建 Key</a></nav>`:'';
   return `<section class="personal-api api-key-manager" aria-labelledby="api-title">
    <header class="ak-head"><h1 id="api-title">管理 Key</h1>${create}</header>
-   <section class="ak-account" aria-label="账户与 Key 概况"><div><span>${label}</span><b>${balance}</b>${employeeApi?'':'<a href="#billing/personal">充值 →</a>'}</div><div><span>有效 Key</span><b>${active.length} / ${keyLimit}</b></div></section>
-   ${!open?'<p class="ak-notice">付费调用暂未开放。你仍可查看已有 Key。</p>':!canCall?`<p class="ak-notice" role="status">${employeeApi?'公司可用额度已用完，请联系管理者。':'账户可用额度已用完。充值后，有效且未达上限的 Key 可继续调用。'}</p>`:''}
-   <p class="ak-shared">${employeeApi?'所有 Key 共用公司额度。':'所有 Key 共用账户额度，每把 Key 的消费上限单独设置。'}</p>
+   <section class="ak-account" aria-label="账户与 Key 概况"><div><span>${label}</span><b>${balance}</b>${employee?'':'<a href="#billing/personal">充值 →</a>'}</div><div><span>有效 Key</span><b>${active.length} / ${keyLimit}</b></div></section>
+   ${!open?'<p class="ak-notice">付费调用暂未开放。你仍可查看已有 Key。</p>':!canCall?`<p class="ak-notice" role="status">${employee?'公司可用额度已用完，请联系管理者。':'账户可用额度已用完。充值后，有效且未达上限的 Key 可继续调用。'}</p>`:''}
+   <p class="ak-shared">${employee?'所有 Key 共用公司额度。':'所有 Key 共用账户额度，每把 Key 的消费上限单独设置。'}</p>
    ${allKeys.length?`<div class="ak-library"><div class="ak-toolbar"><h2>我的 Key</h2><label>${ico('search')}<input type="search" data-key-search aria-label="按 Key 名称或尾号搜索" placeholder="搜索名称或尾号" autocomplete="off" maxlength="50"></label></div>${table(active,'有效 Key')}${!active.length?'<p class="ak-empty" data-key-empty-active>当前没有有效 Key。</p>':''}${stoppedFold}<p class="ak-empty" data-key-search-empty role="status" hidden>没有找到匹配的 Key。</p></div>`:`<div class="ak-library ak-empty"><h2>还没有 API Key</h2><p>${open?'创建 Key 后，可在这里查看模型范围、消费上限和用量。':'付费调用开放后，可在这里创建和管理 Key。'}</p></div>`}
   </section>`;
  }

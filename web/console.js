@@ -79,30 +79,23 @@
   for (const tab of host.querySelectorAll('[data-console-tab]')) tab.hidden = true;
   host.querySelector('[data-owner-team]').hidden = true;
   setAccountControls(Boolean(access?.business || access?.commerce || access?.finance || access?.owner || access?.technical));
-  const m = message();
-  m.hidden = false;
-  m.textContent = error.status === 401 ? '请使用公司身份登录。' : error.message;
   const query = new URLSearchParams({next:workspace==='business'?'employee':workspace==='commerce'||workspace==='finance'||workspace==='owner'?'owner':workspace});
   if (known[workspace]?.includes(section)) query.set('section',section);
+  // 401: go straight to company OIDC — no interstitial with 员工登录 / 切换 / 首次开通.
+  if (error.status === 401) {
+   location.replace('/api/staff/login?'+query);
+   return;
+  }
+  const m = message();
+  m.hidden = false;
+  m.textContent = error.message;
   const actions = document.createElement('div');
   actions.className = 'cs-signin-actions';
-  if (error.status === 401) {
-   const a = document.createElement('a');
-   a.href = '/api/staff/login?'+query;
-   a.textContent = {owner:'老板登录',commerce:'老板登录',finance:'老板登录',business:'员工登录',technical:'技术运维登录'}[workspace];
-   actions.append(a);
-  }
   query.set('relogin','1');
   const switchAccount = document.createElement('a');
   switchAccount.href = '/api/staff/login?'+query;
   switchAccount.textContent = '切换公司账号';
   actions.append(switchAccount);
-  if (workspace === 'business' && error.status === 401) {
-   const activate = document.createElement('a');
-   activate.href = '#staff?next=employee';
-   activate.textContent = '首次开通员工账号';
-   actions.append(activate);
-  }
   if (error.status===403 && bossTabs(workspace) && access?.business) {
    const employeeHome = document.createElement('a');
    employeeHome.href = '#console/business/home';
@@ -110,7 +103,7 @@
    actions.append(employeeHome);
   }
   m.append(actions);
-  live(error.status === 401 ? '未登录' : '无法进入当前工作台');
+  live('无法进入当前工作台');
  }
 
  function setAccountControls(visible) {

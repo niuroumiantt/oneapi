@@ -60,6 +60,11 @@
    if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
+   // Employees never shop: bounce recharge / support / compare into the personal workspace.
+   if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'||view.startsWith('billing/organization/'))){
+    location.replace('#personal');
+    return;
+   }
    if(['workspace','account','register','enterprise'].includes(view)){
     const query=new URLSearchParams(cwAuthQuery());
     if(query.has('cw_join')){

@@ -2,16 +2,16 @@
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
   if(staffCompany())return [['people','员工管理','users-round'],['usage','公司 API 用量','chart-no-axes-combined']].map(([id,label,icon])=>`<a href="#staff-team/${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${ico(icon)}<span>${label}</span></a>`).join('')+'<a href="#staff-account">返回老板账号</a>';
-  const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'';
+  const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
   const tab=(key,icon,label)=>org?`<button type="button" data-live="org-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`:`<button type="button" data-personal-tab data-live="personal-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`;
   const link=(key,href,icon,label)=>`<a href="${href}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</a>`;
   return tab('overview','layout-dashboard','概览')+tab('models','layers',org?'模型':'我的模型')+tab('keys','command',org?'密钥':'管理 Key')+tab('usage','chart-no-axes-combined',org?'用量':'API 密钥用量')+
    (org?tab('settings','settings','设置'):'')+
    (manager?tab('people','users-round','员工'):'')+
-   (!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):'')+
-   (org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持'))+
-   tab('compare','layers','API 对比');
+   (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
+   (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
+   (employee?'':tab('compare','layers','API 对比'));
  }
  let personalVipState=null;
  function personalVipLabel(){

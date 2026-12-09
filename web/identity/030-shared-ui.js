@@ -125,7 +125,7 @@
   return {title:'实付金额',balance:Number(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen??0)/100,note:'按实际付款累计 · 不同模型按各自折扣换算可用额度',daily:[],figures:[['累计已用',personalMoney(personalBilling?.total_spent_fen)],['30 天调用',(ok+bad).toLocaleString('zh-CN')],['成功率',ok+bad?(ok/(ok+bad)*100).toFixed(1)+'%':'—']],used:models.map(m=>m.model_id),attention:failedCalls(pilot?.recent_calls||[]),action:'recharge'};
  }
  function purchaseEntry(place='usage',compact=false){
-  if(employeeApi)return '';
+  if(companyEmployeeUi())return '';
   const org=panelOrg?.organization,manager=Boolean(panelOrg?.permissions?.manager);
   if(org&&!manager){
    if(compact)return '';

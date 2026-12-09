@@ -19,6 +19,7 @@ function overviewGiftNote(split){
  return when?`赠送 ${personalMoney(String(green))}，有效期至 ${when}`:`赠送 ${personalMoney(String(green))}，180 天内有效`;
 }
 function overviewCreditBarMarkup(split,available){
+ if(companyEmployeeUi())return '';
  const green=split?.green??0n,red=split?.red??available??0n,total=split?.max??(green+red);
  const pct=value=>total>0n?Math.max(0,Math.min(100,Number(value*100n/total))):0;
  const note=overviewGiftNote(split);
@@ -30,7 +31,8 @@ function overviewCreditBarMarkup(split,available){
 }
 function overviewBalanceBlock(available){
  const split=overviewSplit(),headline=split?split.green+split.red:available;
- return `<section class="pd-card pd-balance" aria-label="当前可用额度"><div class="pd-balance-top"><span>同一额度池 · 当前可用</span><b>${headline===null?'—':personalMoney(String(headline))}</b></div>
+ const label=companyEmployeeUi()?'公司分配 · 当前可用':'同一额度池 · 当前可用';
+ return `<section class="pd-card pd-balance" aria-label="当前可用额度"><div class="pd-balance-top"><span>${label}</span><b>${headline===null?'—':personalMoney(String(headline))}</b></div>
   ${overviewCreditBarMarkup(split,available)}</section>`;
 }
 function overviewRecentCalls(){
@@ -44,16 +46,19 @@ function overviewRecentCalls(){
   const fmt=n=>Number.isFinite(n)&&n>0?String(Number(n.toFixed(4))):'1';
   return charge!==credit?`${fmt(credit)}x → 实扣 ${fmt(charge)}x`:`${fmt(credit)}x`;
  };
- return `<section class="pd-card pd-calls" aria-labelledby="pd-calls-title"><div class="pd-card-head"><div><h2 id="pd-calls-title">最近调用</h2><p>只看和钱、工作量直接相关的几条</p></div><a href="#billing/personal/usage">看用量 ${ico('arrow-right')}</a></div>
+ return `<section class="pd-card pd-calls" aria-labelledby="pd-calls-title"><div class="pd-card-head"><div><h2 id="pd-calls-title">最近调用</h2><p>只看和钱、工作量直接相关的几条</p></div><a href="${companyEmployeeUi()?'#personal/usage':'#billing/personal/usage'}">看用量 ${ico('arrow-right')}</a></div>
   ${rows.length?`<div class="pd-table-scroll"><table class="pd-table"><thead><tr><th>时间</th><th>模型</th><th>输入 / 输出</th><th>扣费倍率</th><th>扣费</th><th>状态</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${shortTime(row.created_at)}</td><td>${esc(overviewModelName(row.model_id))}</td><td>${Number(row.input_tokens||0).toLocaleString('zh-CN')} / ${Number(row.output_tokens||0).toLocaleString('zh-CN')}</td><td>${esc(multiplier(row))}</td><td>${esc(money(row.charged_yuan))}</td><td><span class="pd-state-tag ${row.status==='settled'?'ok':row.status==='failed'?'bad':''}">${esc(labels[row.status]||row.status)}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="pd-empty">还没有调用记录。生成 Key 后，这里会显示最近几次调用。</p>'}</section>`;
 }
 function overviewQuickCards(available){
  const keys=paidCredit?.keys||[],active=keys.filter(k=>!k.revoked_at).length;
  const calls=(!personalCallsState?.key&&personalCallsState?.data?.items)||paidCredit?.calls||[],lastCall=calls[0];
  const pack=personalBilling?.packs?.[0],gift=pack&&overviewBig(pack.face_fen)>overviewBig(pack.cash_fen);
+ const employee=companyEmployeeUi();
  const rechargeText=pack?`${new Date(pack.created_at).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})} · ${gift?'折扣码到账，含赠送':'无码 1:1，全部实付'}`:'还没有充值记录';
+ const usageHref=employee?'#personal/usage':'#billing/personal/usage';
  const card=(title,value,detail,href)=>`<div class="pd-card pd-quick"><span class="pd-quick-title">${title}</span><b>${value}</b><p>${detail}</p><a href="${href}">${href.includes('billing')?'看账单':'看用量'} ${ico('arrow-right')}</a></div>`;
- return `<div class="pd-quick-grid">${card('API 密钥',`${active} 把 <small>/ 最多 ${OVERVIEW_MAX_KEYS} 把</small>`,`${keys.length-active} 把已停用 · 单 Key 上限不占总额度`,'#personal/keys')}${card('最近一次调用',lastCall?money(lastCall.charged_yuan):'—',lastCall?`${shortTime(lastCall.created_at)} · ${overviewModelName(lastCall.model_id)}`:'暂无调用','#billing/personal/usage')}${card('最近一次到账',pack?personalMoney(String(pack.face_fen)):'—',rechargeText,'#billing/personal')}</div>`;
+ const arrival=employee?'':card('最近一次到账',pack?personalMoney(String(pack.face_fen)):'—',rechargeText,'#billing/personal');
+ return `<div class="pd-quick-grid">${card('API 密钥',`${active} 把 <small>/ 最多 ${OVERVIEW_MAX_KEYS} 把</small>`,`${keys.length-active} 把已停用 · 单 Key 上限不占总额度`,'#personal/keys')}${card('最近一次调用',lastCall?money(lastCall.charged_yuan):'—',lastCall?`${shortTime(lastCall.created_at)} · ${overviewModelName(lastCall.model_id)}`:'暂无调用',usageHref)}${arrival}</div>`;
  function money(value){const n=Number(value||0);return n?'¥'+(n.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')):'—';}
  function shortTime(value){return new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
 }
@@ -125,15 +130,15 @@ function overviewNumbers(available){
  return {available,spent,requests,counted,quota,tokens,scopeNote:recent.length?'最近 100 笔':'按累计用量'};
 }
 function overviewMetrics(available){
- const n=overviewNumbers(available),money=value=>personalMoney(value);
+ const n=overviewNumbers(available),money=value=>personalMoney(value),employee=companyEmployeeUi();
  const split=overviewSplit()||{green:0n,red:available??0n,spent:0n,max:(available??0n)};
- // Always show the shared red/blue bar so overview matches recharge / billing.
- const accountExtra=`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`;
+ // Personal/VIP keep the gift/paid bar; employees only show a single company-allocated balance.
+ const accountExtra=employee?'':`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`;
  const keys=(paidCredit?.keys||[]).filter(k=>!k.revoked_at).length;
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),'同一额度池 · 官价额度']
- ],{label:'充值',href:'#billing/personal'},accountExtra)
+  ['当前余额',money(n.available),employee?'公司分配 · 同一额度池':'同一额度池 · 官价额度']
+ ],employee?null:{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
   ['有效 Key',`${keys} / ${OVERVIEW_MAX_KEYS}`,'管理 Key 可调整上限']
@@ -191,7 +196,7 @@ function personalHomeContent(){
     ${compactSections('home',[['trends','每日用量'],['activity','使用状态']])}
     ${overviewHeader(available)}
     ${overviewAnalyticsPanel()}
-    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span><a class="ph-link" href="#personal/connect/all" data-live="connect-unified">生成 Key</a> · <a class="ph-link" href="#billing/personal">充值</a></span></div>
+    <div class="pd-strip"><span class="pd-live"><i></i>${paidCredit?.enabled?'网关正常':'付费通道待开放'}</span><span>默认线路 <b>KerAPI</b></span><span>当前时段 <b>${personalPricePeriod==='peak'?'高峰':'空闲'}</b></span><span>所有模型共用 <b>同一额度池</b></span><span><a class="ph-link" href="#personal/connect/all" data-live="connect-unified">生成 Key</a>${companyEmployeeUi()?'':` · <a class="ph-link" href="#billing/personal">充值</a>`}</span></div>
   </section>`;
 }
 function overviewContent(){

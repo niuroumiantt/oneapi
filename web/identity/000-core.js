@@ -1,6 +1,8 @@
  'use strict';
  const staffCompany=()=>current==='staff-team'||current.startsWith('staff-team/');
  const employeeApi=window.EmployeeApiContext;
+ // Company staff shopping UI: no recharge / support / compare; balance is company-allocated.
+ const companyEmployeeUi=()=>Boolean(employeeApi||me?.user?.company_employee);
  const customerRoles={owner:'企业管理者',admin:'企业管理者',billing:'企业管理者',department_admin:'企业成员',member:'企业成员'};
  const staffRoles={platform_admin:'平台管理员',operations:'商务',supply:'商务',finance:'商务',support:'商务',pending:'未开通'};
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

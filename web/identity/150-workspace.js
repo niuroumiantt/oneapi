@@ -19,6 +19,7 @@
  }
  function personalRedirect(view){
   if(view==='upgrade'&&customerOrganizations().length)return workspaceTarget('workspace');
+  if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'))return 'personal';
   if(personalVisible()||view==='personal/vip')return '';
   const home=workspaceTarget('workspace'),manager=me.organizations.find(o=>home==='organization/'+o.id)?.is_manager;
   if(personalBillingRoute(view))return manager?'billing/'+home:home;

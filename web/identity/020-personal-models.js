@@ -75,9 +75,11 @@
   return `<div class="scope-summary${compact?' scope-compact':''}" aria-label="额度适用范围"><div class="scope-common"><span>通用额度</span><b>${personalScopeMoney(personalScopeAmount(common))}</b><small>所有模型共用同一额度池</small></div><div class="scope-special"><span>历史专属余额</span><b>${personalScopeMoney(special.reduce((n,r)=>n+personalScopeAmount(r),0n))}</b><small>旧订单保留，不再新售；调用按同一额度池扣费</small></div>${special.length?`<details class="scope-details"><summary>查看 ${special.length} 个模型的历史余额</summary><ul>${special.map(r=>`<li><span>${esc(r.name)}</span><b>${personalScopeMoney(personalScopeAmount(r))}</b><small>实付 ${personalMoney(r.paid_fen)}${personalScopeAmount({gift_fen:r.gift_code_fen})>0n?` · 赠送 ${personalMoney(r.gift_code_fen)}${r.next_gift_expires_at?' · 最近赠送到期 '+new Date(r.next_gift_expires_at).toLocaleDateString('zh-CN'):''}`:''}</small></li>`).join('')}</ul>${btn('按购买批次查看','model-pack-balances','type="button"','quiet')}</details>`:''}</div>`;
  }
  function personalModelBalance(id){
+  const model=paidCredit?.models?.find(model=>model.id===id),mult=Number(model?.credit_multiplier)>0?Number(model.credit_multiplier):1;
+  // Employees consume a shared company pool by multiplier — never show a per-model yuan tag.
+  if(companyEmployeeUi())return `<span class="mm-balance-inline"><small>同一额度池 · ${mult}x</small></span>`;
   const rows=personalScopeRows(personalBilling);if(!rows)return '<span class="scope-note">暂未加载</span>';
   const shared=personalScopeAmount(rows.find(r=>!r.model_id)),own=personalScopeAmount(rows.find(r=>r.model_id===id)),total=shared+own;
-  const model=paidCredit?.models?.find(model=>model.id===id),mult=Number(model?.credit_multiplier)>0?Number(model.credit_multiplier):1;
   const legacy=own>0n?' · 含历史专属余额 '+personalScopeMoney(own):'';
   return `<span class="mm-balance-inline"><b>${personalScopeMoney(total)}</b><small>${total>0?`同一额度池 · ${mult}x${legacy}`:'暂无额度'}</small></span>`;
  }
