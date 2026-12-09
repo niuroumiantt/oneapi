@@ -296,6 +296,8 @@ test('key manager shows a single account balance and keeps stopped keys in their
  assert.equal((html.match(/账户可用额度/g)||[]).length,1);
  assert.match(html,/按 Key 名称或尾号搜索/);
  assert.match(html,/data-live="key-detail"/);
+ assert.match(html,/<tr[^>]*id="key-test"[\s\S]*?data-live="paid-rename"/);
+ assert.doesNotMatch(html,/<details class="api-stopped">[\s\S]*data-live="paid-rename"/);
  assert.match(html,/<details class="api-stopped">[\s\S]*id="key-k2"[\s\S]*<\/details>/);
  assert.doesNotMatch(html,/<details class="api-stopped" open/);
  assert.match(html,/<tbody><tr[^>]*id="key-test"[\s\S]*?<\/tbody>/);
