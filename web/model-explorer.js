@@ -5,8 +5,19 @@
  const curated=['deepseek-flash','glm-5.3','glm-5.3-flash'];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const icon=n=>`<span data-icon="${n}" aria-hidden="true"></span>`;
- const brand=m=>String(m?.family||m?.id||'').startsWith('deepseek')||String(m?.id||'').startsWith('deepseek')?'deepseek':'zhipu';
- const brandLogo=m=>`<img src="assets/model-brands/${brand(m)}.svg" alt="${brand(m)==='deepseek'?'DeepSeek':'智谱 BigModel'}" width="143" height="29">`;
+ const brand=m=>{
+  const id=String(m?.id||''),family=String(m?.family||'');
+  if(family.startsWith('deepseek')||id.startsWith('deepseek'))return 'deepseek';
+  if(family==='moonshot'||id.startsWith('kimi'))return 'moonshot';
+  if(family.startsWith('glm')||id.startsWith('glm'))return 'zhipu';
+  return family||'model';
+ };
+ const brandAlt={deepseek:'DeepSeek',zhipu:'智谱 BigModel',moonshot:'Kimi · 月之暗面'};
+ const brandLogo=m=>{
+  const b=brand(m);
+  if(b==='deepseek'||b==='zhipu')return `<img src="assets/model-brands/${b}.svg" alt="${brandAlt[b]}" width="143" height="29">`;
+  return `<span class="mx-brand-text" aria-label="${esc(brandAlt[b]||m.name||b)}">${esc(brandAlt[b]||m.name||b)}</span>`;
+ };
  const profiles={
   'deepseek-flash':{label:'通用与代码',word:'Flash',lead:'日常写作、代码辅助与图像理解。',intro:'一个兼顾日常工作与开发任务的通用模型。按任务切换思考模式，从快速整理到多步分析。',scenes:[['写作与整理','整理会议记录、改写内容，提取长文中的重点。','把这份会议记录整理为决策、待办和负责人。'],['代码辅助','解释实现、检查边界条件，协助编写和修复代码。','检查这段代码的边界条件，给出最小修改与验证方法。'],['图像理解','读取截图和图表，结合文字问题提取信息。','提取截图中的关键字段，不确定的内容标记为待确认。']],limit:'支持理解图片，输出为文本；不生成图片。复杂任务请为思考和最终回答留足输出预算。'},
   'glm-5.3':{label:'复杂文本任务',word:'5.3',lead:'长文本分析、多步推理与工具协作。',intro:'面向复杂文本工作的旗舰型号。始终先思考再回答，适合把长文档、需求和多步任务放在一起处理。',scenes:[['长文分析','梳理多份文本的观点、假设和冲突，保留原文依据。','对比这两份方案，列出分歧、证据和还需要确认的问题。'],['开发规划','结合需求与现有实现，拆分修改步骤和验收条件。','阅读需求和代码，给出分阶段实施方案与验收清单。'],['工具协作','在应用提供的工具之间组织多步调用。','先检索相关记录，再汇总异常；缺失信息时不要猜测。']],limit:'仅接受文本。思考不可关闭，短回答也需要预留思考预算；长上下文上限不代表实际任务效果。'},
@@ -123,7 +134,7 @@
    return;
   }
   const p=profiles[m.id],b=window.SemiflyModelBackground[m.id];
-  document.getElementById('market-detail').innerHTML=`<div class="mx-showcase" data-brand="${brand(m)}" data-model="${m.id}"><div class="mx-workspace"><section class="mx-story"><div class="mx-story-copy"><div class="mx-vendor">${brandLogo(m)}<span>模型档案 / ${m.id.startsWith('deepseek')?'DEEPSEEK':'GLM'}</span></div><h2>${m.name}</h2><p class="mx-lead">${p.lead}</p><p class="mx-scale">${b.scale} <span>· ${m.context} 上下文 · ${m.maxOutput} 最大输出</span></p><button class="mx-use" data-action="model-personal" data-model-id="${m.id}">在工作台使用 <span aria-hidden="true">→</span></button><span class="mx-availability">${open(m)?'线路已接通':'可用性以工作台为准'}</span></div><div class="mx-brand-art" aria-hidden="true"><div class="mx-orbit mx-orbit-one"></div><div class="mx-orbit mx-orbit-two"></div><div class="mx-art-core">${brandLogo(m)}</div><span class="mx-art-node node-code">${icon('code-xml')}</span><span class="mx-art-node node-think">${icon('brain-circuit')}</span><span class="mx-art-node node-file">${icon(m.capabilities.input.includes('image')?'scan-eye':'pencil-line')}</span><span class="mx-art-spark">✦</span></div></section><nav class="mx-angles" aria-label="模型介绍角度">${sections.map(([id,label,glyph])=>`<button type="button" class="${id==='price'?'mx-price-tab':''}" data-mx-angle="${id}" aria-pressed="${angle===id}">${icon(glyph)}${label}</button>`).join('')}</nav>
+  document.getElementById('market-detail').innerHTML=`<div class="mx-showcase" data-brand="${brand(m)}" data-model="${m.id}"><div class="mx-workspace"><section class="mx-story"><div class="mx-story-copy"><div class="mx-vendor">${brandLogo(m)}<span>模型档案 / ${brand(m)==='deepseek'?'DEEPSEEK':brand(m)==='moonshot'?'KIMI':'GLM'}</span></div><h2>${m.name}</h2><p class="mx-lead">${p.lead}</p><p class="mx-scale">${b.scale} <span>· ${m.context} 上下文 · ${m.maxOutput} 最大输出</span></p><button class="mx-use" data-action="model-personal" data-model-id="${m.id}">在工作台使用 <span aria-hidden="true">→</span></button><span class="mx-availability">${open(m)?'线路已接通':'可用性以工作台为准'}</span></div><div class="mx-brand-art" aria-hidden="true"><div class="mx-orbit mx-orbit-one"></div><div class="mx-orbit mx-orbit-two"></div><div class="mx-art-core">${brandLogo(m)}</div><span class="mx-art-node node-code">${icon('code-xml')}</span><span class="mx-art-node node-think">${icon('brain-circuit')}</span><span class="mx-art-node node-file">${icon(m.capabilities.input.includes('image')?'scan-eye':'pencil-line')}</span><span class="mx-art-spark">✦</span></div></section><nav class="mx-angles" aria-label="模型介绍角度">${sections.map(([id,label,glyph])=>`<button type="button" class="${id==='price'?'mx-price-tab':''}" data-mx-angle="${id}" aria-pressed="${angle===id}">${icon(glyph)}${label}</button>`).join('')}</nav>
   <div class="mx-compact-nav"><select aria-label="选择模型栏目" data-mx-section>${sections.map(([id,label])=>`<option value="${id}" ${angle===id?'selected':''}>${label}</option>`).join('')}</select>
   <button type="button" data-mx-angle="price" aria-pressed="${angle==='price'}">${icon('receipt-text')}看价格</button></div>
   <div class="mx-reader" data-screen-local><div id="mx-pane" data-screen-local>${pane(m)}</div>

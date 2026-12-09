@@ -7,7 +7,7 @@ const flash={input:'1',cached:'0.02',output:'4'};
 // caps: what the model can do. `thinking`: 'switchable' = thinks by default and can be turned off, 'always' = cannot be turned off.
 // `input` lists only what the 功能对比 probes confirmed on our route (2026-11-11 run); `context` and `officialMaxOutput` are the
 // vendor's documented limits. deepseek-v4-pro has no route yet, so its caps are the vendor's documentation only.
-const DEEPSEEK_PRICE='https://api-docs.deepseek.com/zh-cn/quick_start/pricing/',GLM_PRICE='https://docs.bigmodel.cn/cn/guide/start/pricing';
+const DEEPSEEK_PRICE='https://api-docs.deepseek.com/zh-cn/quick_start/pricing/',GLM_PRICE='https://docs.bigmodel.cn/cn/guide/start/pricing',KIMI_PRICE='https://platform.kimi.com/docs/pricing/chat';
 // defaultMaxOutput: when the caller omits max_tokens. Most models stay at 4096 (small hold). Always-thinking GLM
 // models default to 8192 so thinking + answer fit more often (owner decision 2026-11-12, gateway item 7 / B5).
 export const GATEWAY_DEFAULT_OUTPUT=4096;
@@ -18,6 +18,7 @@ export const GATEWAY_DEFAULT_OUTPUT=4096;
 export const DEFAULT_CREDIT_MULTIPLIER=1;
 const deepseekFlashCaps={thinking:'switchable',efforts:['low','high','max'],input:['text','image'],output:['text'],tools:true,parallelTools:true,json:true,jsonSchema:true,cache:true,context:'1M',officialMaxOutput:'384K',defaultMaxOutput:GATEWAY_DEFAULT_OUTPUT};
 const glmCaps={thinking:'always',efforts:['low','high','max'],input:['text','image'],output:['text'],tools:true,parallelTools:true,json:true,jsonSchema:true,cache:false,context:'1M',officialMaxOutput:'128K',defaultMaxOutput:8192};
+const kimiCaps={thinking:'always',efforts:['low','high','max'],input:['text'],output:['text'],tools:true,parallelTools:true,json:true,jsonSchema:true,cache:true,context:'1M',officialMaxOutput:'128K',defaultMaxOutput:8192};
 export const defaultOutputTokens=model=>model.caps.defaultMaxOutput??GATEWAY_DEFAULT_OUTPUT;
 export const OFFICIAL_MODELS=[
  {id:'deepseek-flash',name:'DeepSeek Flash',family:'deepseek',upstream:'kerapi',upstreamModel:'deepseek-v4.1-flash',aliases:['deepseek-v4.1-flash'],rates:flash,peakPricing:true,tags:['对话创作','代码任务'],uses:['writing','coding','vision'],creditMultiplier:1,
@@ -31,7 +32,12 @@ export const OFFICIAL_MODELS=[
  {id:'glm-5.3-flash',name:'GLM-5.3-Flash',family:'glm',upstream:'kerapi',upstreamModel:'GLM-5.3-Flash',aliases:['GLM-5.3-Flash'],rates:{input:'0.8',cached:'0.23',output:'2.8'},peakPricing:false,tags:['轻量任务'],uses:['writing','vision','coding'],creditMultiplier:1,
   caps:glmCaps,verified:true,version:'以官方实际返回为准',priceSource:GLM_PRICE,subtitle:'智谱 GLM · 轻量、能看图',description:'智谱的轻量型号，价格最低，能看图。始终思考，思考强度最低可调到 low。'},
  {id:'glm-5.3-flashx',name:'GLM-5.3-FlashX',family:'glm',upstream:'kerapi',upstreamModel:'GLM-5.3-FlashX',aliases:['GLM-5.3-FlashX'],rates:{input:'2',cached:'0.57',output:'7'},peakPricing:false,tags:['轻量任务','代码任务'],uses:['writing','coding','vision'],creditMultiplier:1,
-  caps:glmCaps,verified:true,version:'以官方实际返回为准',priceSource:GLM_PRICE,subtitle:'智谱 GLM · 更快的轻量型号',description:'智谱主打速度的轻量型号，能看图。始终思考，思考强度最低可调到 low。'}
+  caps:glmCaps,verified:true,version:'以官方实际返回为准',priceSource:GLM_PRICE,subtitle:'智谱 GLM · 更快的轻量型号',description:'智谱主打速度的轻量型号，能看图。始终思考，思考强度最低可调到 low。'},
+ // Key 已挂载：广场与路由跟随活挂载；功能对比尚未跑完前 verified=false，仍按官网价计费。
+ {id:'glm-5.4',name:'GLM-5.4',family:'glm',upstream:'kerapi',upstreamModel:'GLM-5.4',aliases:['GLM-5.4','glm-5.4'],rates:{input:'8',cached:'2',output:'28'},peakPricing:false,tags:['文本任务','复杂推理','看图'],uses:['writing','reasoning','coding','vision'],creditMultiplier:1,
+  caps:{...glmCaps,cache:true},verified:false,version:'以官方实际返回为准',priceSource:GLM_PRICE,subtitle:'智谱 GLM · 新旗舰、能看图',description:'智谱最新旗舰型号，支持文本与图像输入。始终先思考再回答；能力按官方文档列出，功能对比待补。'},
+ {id:'kimi-k3.1-pro',name:'Kimi K3.1 Pro',family:'moonshot',upstream:'kerapi',upstreamModel:'kimi-k3.1-pro',aliases:['kimi-k3.1-pro','Kimi-K3.1-Pro'],rates:{input:'13',cached:'1.3',output:'68'},peakPricing:false,tags:['复杂推理','代码任务'],uses:['writing','reasoning','coding'],creditMultiplier:1,
+  caps:kimiCaps,verified:false,version:'以官方实际返回为准',priceSource:KIMI_PRICE,subtitle:'月之暗面 Kimi · 长上下文旗舰',description:'Kimi K3 系列旗舰，1M 上下文。始终思考，可调思考强度；能力按官方文档列出，功能对比待补。'}
 ];
 const lookup=new Map(OFFICIAL_MODELS.flatMap(m=>[[m.id,m],...m.aliases.map(a=>[a,m])]));
 export const findOfficialModel=name=>typeof name==='string'?lookup.get(name):undefined;

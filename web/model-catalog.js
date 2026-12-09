@@ -392,5 +392,132 @@ window.SemiflyModels=[
    },
    "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
   }
+ },
+ {
+  "id": "glm-5.4",
+  "family": "glm",
+  "name": "GLM-5.4",
+  "subtitle": "智谱 GLM · 新旗舰、能看图",
+  "badge": "暂未开放",
+  "description": "智谱最新旗舰型号，支持文本与图像输入。始终先思考再回答；能力按官方文档列出，功能对比待补。",
+  "tags": [
+   "始终思考",
+   "看图",
+   "工具调用",
+   "并行工具",
+   "JSON 输出",
+   "JSON Schema",
+   "缓存计价",
+   "上下文 1M"
+  ],
+  "uses": [
+   "writing",
+   "reasoning",
+   "coding",
+   "vision"
+  ],
+  "thinking": "always",
+  "upstreamId": "glm-5.4",
+  "version": "以官方实际返回为准",
+  "context": "1M",
+  "maxOutput": "128K",
+  "creditMultiplier": 1,
+  "verification": "线路尚未接通，未经实测",
+  "verified": false,
+  "capabilities": {
+   "thinking": "always",
+   "reasoning_efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "input": [
+    "text",
+    "image"
+   ],
+   "output": [
+    "text"
+   ],
+   "tool_calling": true,
+   "parallel_tool_calls": true,
+   "json_output": true,
+   "json_schema": true,
+   "prompt_cache": true,
+   "context_window": "1M",
+   "max_output_tokens": 32768,
+   "default_max_tokens": 8192,
+   "verified": false
+  },
+  "price": {
+   "kind": "standard",
+   "standard": {
+    "hit": 2,
+    "miss": 8,
+    "output": 28
+   },
+   "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+  }
+ },
+ {
+  "id": "kimi-k3.1-pro",
+  "family": "moonshot",
+  "name": "Kimi K3.1 Pro",
+  "subtitle": "月之暗面 Kimi · 长上下文旗舰",
+  "badge": "暂未开放",
+  "description": "Kimi K3 系列旗舰，1M 上下文。始终思考，可调思考强度；能力按官方文档列出，功能对比待补。",
+  "tags": [
+   "始终思考",
+   "工具调用",
+   "并行工具",
+   "JSON 输出",
+   "JSON Schema",
+   "缓存计价",
+   "上下文 1M"
+  ],
+  "uses": [
+   "writing",
+   "reasoning",
+   "coding"
+  ],
+  "thinking": "always",
+  "upstreamId": "kimi-k3.1-pro",
+  "version": "以官方实际返回为准",
+  "context": "1M",
+  "maxOutput": "128K",
+  "creditMultiplier": 1,
+  "verification": "线路尚未接通，未经实测",
+  "verified": false,
+  "capabilities": {
+   "thinking": "always",
+   "reasoning_efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "input": [
+    "text"
+   ],
+   "output": [
+    "text"
+   ],
+   "tool_calling": true,
+   "parallel_tool_calls": true,
+   "json_output": true,
+   "json_schema": true,
+   "prompt_cache": true,
+   "context_window": "1M",
+   "max_output_tokens": 32768,
+   "default_max_tokens": 8192,
+   "verified": false
+  },
+  "price": {
+   "kind": "standard",
+   "standard": {
+    "hit": 1.3,
+    "miss": 13,
+    "output": 68
+   },
+   "source": "https://platform.kimi.com/docs/pricing/chat"
+  }
  }
 ];

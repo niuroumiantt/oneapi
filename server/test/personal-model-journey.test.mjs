@@ -150,7 +150,7 @@ test('dedicated creation rechecks availability, credit, key count and cap before
   await assert.rejects(vm.runInContext(`createPersonalModelKey('deepseek-flash','label',${JSON.stringify(limit)})`,context));assert.equal(posts,0);
  }
 });
-test('model intent supports all six catalog entries and rejects stale or invalid persisted data',()=>{
+test('model intent supports every catalog entry and rejects stale or invalid persisted data',()=>{
  let stored=null;
  const context=vm.createContext({employeeApi:null,window:{SemiflyModels:catalog},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v}});
  vm.runInContext("const modelIntentKey='test';"+section(' function readModelIntent(){',' function modelIntentNote('),context);
@@ -184,7 +184,7 @@ test('my models remembers additions and removals per account without modifying k
  me.user.id='b';assert.deepEqual(ids(),[]);
  vm.runInContext("setPersonalModelChoice('deepseek-flash',false)",context);assert.deepEqual(ids(),[]);
  assert.equal(vm.runInContext("setPersonalModelChoice('unknown',true)",context),false);
- vm.runInContext('setAllPersonalModels(true)',context);assert.equal(ids().length,6);
+ vm.runInContext('setAllPersonalModels(true)',context);assert.equal(ids().length,catalog.length);
  vm.runInContext('setAllPersonalModels(false)',context);assert.deepEqual(ids(),[]);
  assert.deepEqual(paidCredit.keys[0].model_ids,['deepseek-flash']);
 });
