@@ -1,7 +1,7 @@
 /* Short-lived, account-scoped reads for navigation only. Mutations use fresh API reads. */
 (() => {
  'use strict';
- function create({read,owner,now=Date.now,ttl=15000}){
+ function create({read,owner,now=Date.now,ttl=60000}){
   const entries=new Map();
   let revision=0;
   function clear(){revision++;entries.clear();}

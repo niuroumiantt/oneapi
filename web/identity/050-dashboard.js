@@ -17,13 +17,22 @@
   syncPersonalUsageCharts();
   host.querySelectorAll('[data-personal-tab]').forEach(b=>{const active=b.dataset.tab===personalTab||(personalTab==='connect'&&b.dataset.tab===(current==='personal/connect/all'?'keys':'models'));b.classList.toggle('active',active);if(b.getAttribute('role')==='tab')b.setAttribute('aria-selected',String(active));else b.setAttribute('aria-current',active?'page':'false');});
  }
+ function paintPersonalAccount(){
+  const usage=personalBilling?.usage_by_model||[];
+  const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
+  const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
+  panelRedraw=null;
+  if(employeeApi){mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;}
+  mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+ }
  async function account(ticket,earlyBilling){
   if(employeeApi){
    panelOrg=null;teamUsage=null;personalTab=current==='personal'?'overview':current.split('/')[1];
    const credit=await api('/api/customer-credit/status');if(ticket!==generation)return;paidCredit=credit;me={user:{id:credit.user_id}};
    employeeCredit=employeeApi.status;personalBilling=employeeApi.billing(employeeCredit);personalPilot={enabled:false};
-   if(personalTab==='usage')await loadPersonalUsage(false);if(ticket!==generation)return;
-   mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;
+   // Paint first; usage fills inside the real layout instead of a blank route shell.
+   if(personalTab==='usage'){paintPersonalAccount();await loadPersonalUsage(false);if(ticket!==generation)return;}
+   paintPersonalAccount();return;
   }
   if(current!=='personal/vip'&&me.upgrade?.status==='approved'&&customerOrganizations().some(org=>org.id===me.upgrade.organization_id)){location.hash='organization/'+me.upgrade.organization_id;return;}
   panelOrg=null;teamUsage=null;
@@ -33,7 +42,12 @@
   // The comparison endpoint owns eligibility; do not wait for unrelated dashboard data.
   if(personalTab==='compare'){panelRedraw=null;mount(panelPage(null,'compare',comparePanel()));return;}
   const intent=readModelIntent();if(current.startsWith('personal/connect/'))personalSelected=current.slice('personal/connect/'.length);else if(intent?.scope==='personal')personalSelected=intent.id;
-  if(!accountReadPaths.every(path=>navigationData.fresh(path)))accountLoading(personalTab);
+  // Stale-while-revalidate: keep the real personal chrome when we already have data; never flash the short "正在加载…" shell between tabs.
+  const consoleAlive=Boolean(host?.querySelector('.personal-console[data-workspace-scope="personal"]'));
+  const warm=Boolean((paidCredit||personalBilling)&&consoleAlive);
+  if(warm)paintPersonalAccount();
+  else if(!accountReadPaths.every(path=>navigationData.fresh(path)))accountLoading(personalTab);
+  const usagePromise=personalTab==='usage'&&!creditActive()?loadPersonalUsage(false):null;
   const billingPromise=navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
   const [billing,pilot,employee,credit]=await Promise.all([
    billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
@@ -44,12 +58,9 @@
   if(ticket!==generation)return;
   personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=credit;
   if(personalUsageKey?.owner!==me.user.id)personalUsageKey=null;
-  if(personalTab==='usage'&&!creditActive())await loadPersonalUsage(false);
+  if(usagePromise)await usagePromise;
   if(ticket!==generation)return;
-  const usage=personalBilling?.usage_by_model||[];
-  const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
-  const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
-  panelRedraw=null;mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+  paintPersonalAccount();
   if(personalTab==='keys'&&openKeyFromUsage){
    const key=paidCredit?.keys?.find(k=>k.id===openKeyFromUsage);
    openKeyFromUsage='';

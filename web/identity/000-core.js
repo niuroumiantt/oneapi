@@ -19,7 +19,9 @@
  const accountReadPaths=['/api/billing/personal','/api/pilot/status','/api/employee-credit/status','/api/customer-credit/status'];
  const navigationRead=(path,prefetched)=>navigationData.get(path,prefetched);
  function accountLoading(tab){
-  const title={overview:'概览',models:'我的模型',keys:'管理 Key',usage:'用量',connect:'模型接入',billing:'充值与账单'}[tab]||'工作台';
+  // Prefer keeping the existing personal console over a mismatched blank shell.
+  if(host?.querySelector('.personal-console[data-workspace-scope="personal"]')&&(paidCredit||personalBilling))return;
+  const title={overview:'概览',models:'我的模型',keys:'管理 Key',usage:'API 密钥用量',connect:'模型接入',billing:'充值与账单'}[tab]||'工作台';
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');

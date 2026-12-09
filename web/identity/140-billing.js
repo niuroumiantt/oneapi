@@ -343,7 +343,9 @@
   const money=value=>{const cents=BigInt(value||0),negative=cents<0n,absolute=negative?-cents:cents;return `${negative?'-':''}¥${absolute/100n}.${String(absolute%100n).padStart(2,'0')}`;};
   const orgId=current.startsWith('billing/organization/')?current.slice('billing/organization/'.length):null;
   if(orgId){if(lastOrg?.organization?.id!==orgId)lastOrg=await api('/api/platform/organizations/'+encodeURIComponent(orgId));if(ticket!==generation)return;if(!lastOrg.permissions.manager){location.replace('#organization/'+orgId+'/overview');return;}}
-  if(!orgId&&!navigationData.fresh('/api/billing/personal'))accountLoading('billing');
+  // Keep the real billing layout while refreshing; only blank on cold entry.
+  if(!orgId&&personalBilling&&host?.querySelector('.personal-console'))personalBillingPage(ticket,personalBilling);
+  else if(!orgId&&!navigationData.fresh('/api/billing/personal'))accountLoading('billing');
   const prefetched=earlyBilling?await earlyBilling:null;if(prefetched?.error)throw prefetched.error;
   const cachedBilling=orgId&&lastOrgBilling?.id===orgId&&Date.now()-lastOrgBilling.at<orgFreshMs?lastOrgBilling.data:null;
   const data=cachedBilling||await (orgId?api('/api/billing/organizations/'+encodeURIComponent(orgId)):navigationRead('/api/billing/personal',prefetched?Promise.resolve(prefetched.data):null));if(ticket!==generation)return;
