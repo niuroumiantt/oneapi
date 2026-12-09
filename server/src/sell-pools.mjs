@@ -41,7 +41,8 @@ export async function routablePoolCatalog(db){
    JOIN supplier_lab_credentials c ON c.id=e.credential_id
    JOIN supplier_lab_suppliers s ON s.id=e.supplier_id
    LEFT JOIN suppliers p ON p.id=s.canonical_supplier_id
-   WHERE e.disabled_at IS NULL AND c.disabled_at IS NULL AND s.disabled_at IS NULL
+   WHERE e.disabled_at IS NULL AND e.catalog_stale_at IS NULL
+     AND c.disabled_at IS NULL AND s.disabled_at IS NULL
      AND e.kind='supplier'
      AND NOT EXISTS(SELECT 1 FROM suppliers x WHERE x.id=s.canonical_supplier_id AND x.status='blocked')
    ORDER BY coalesce(p.display_name,s.name),c.priority NULLS LAST,c.created_at DESC`)).rows;

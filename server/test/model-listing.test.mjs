@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listedIds } from '../src/model-listing.mjs';
+import { listedIds, syncMarketListingFromMounts, clearListedCache } from '../src/model-listing.mjs';
 
 function catalog(ids, total = ids.length) {
   return { ids, total, calls: 0, async query(sql) {
@@ -52,4 +52,40 @@ test('failed listing or count queries do not populate a successful cache entry',
     await listedIds(pool);
     assert.equal(calls, reads);
   }
+});
+
+test('syncMarketListingFromMounts lists live kerapi mounts and unlists stale-only models', async () => {
+  const state = {
+    deepseek_flash: true,
+    'glm-5.3-flashx': true,
+    updates: []
+  };
+  const pool = {
+    async query(sql, params) {
+      if (sql.includes('SELECT DISTINCT e.model_id')) {
+        // Live mounts: deepseek flash only — FlashX is stale/absent
+        return { rows: [{ upstream_model: 'deepseek-v4.1-flash' }] };
+      }
+      if (sql.includes('SELECT id, listed FROM model_catalog')) {
+        return { rows: [
+          { id: 'deepseek-flash', listed: false },
+          { id: 'glm-5.3-flashx', listed: true },
+          { id: 'glm-5.3', listed: false }
+        ] };
+      }
+      if (sql.startsWith('UPDATE model_catalog SET listed')) {
+        state.updates.push({ id: params[0], listed: params[1] });
+        return { rows: [] };
+      }
+      throw Error('unexpected sql: ' + sql.slice(0, 80));
+    }
+  };
+  clearListedCache(pool);
+  const result = await syncMarketListingFromMounts(pool);
+  assert.deepEqual(result.listed, ['deepseek-flash']);
+  assert.equal(result.changed, 2);
+  assert.deepEqual(state.updates, [
+    { id: 'deepseek-flash', listed: true },
+    { id: 'glm-5.3-flashx', listed: false }
+  ]);
 });

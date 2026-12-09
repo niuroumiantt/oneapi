@@ -12,6 +12,7 @@ import {syncKerapi} from './usage-reconciliation.mjs';
 import {vault} from './core.mjs';
 import { runKeyWatch, WATCH_INTERVAL_MS } from './key-watch.mjs';
 import { runOfficialPriceWatch, PRICE_WATCH_INTERVAL_MS } from './official-price-watch.mjs';
+import { syncMarketListingFromMounts } from './model-listing.mjs';
 import pg from 'pg';
 import { queueNextVipNotice } from './vip-notifications.mjs';
 import { config } from './core.mjs';
@@ -24,6 +25,8 @@ const {app,mail}=createApp(pool,cfg);await pool.query('SELECT 1');
 // Register this process and release calls a stopped one left open, before taking new calls (docs/14-gateway-settings.md C4, D6).
 const lifeline=async()=>{try{await heartbeat(pool);const r=await releaseInterruptedCalls(pool);if(r.released)console.log(JSON.stringify({event:'gateway_interrupted_calls_released',...r}));}catch(e){console.error('gateway_heartbeat_unavailable',String(e?.message||e).slice(0,200));}};
 await heartbeat(pool);await lifeline();const lifelineWorker=setInterval(lifeline,HEARTBEAT_MS);
+// 模型广场 listed 跟随上游 Key 活挂载；进程起来先对齐一次，不等 key-watch。
+try{const market=await syncMarketListingFromMounts(pool);console.log(JSON.stringify({event:'market_listing_sync',...market}));}catch(e){console.error('market_listing_sync_unavailable',String(e?.message||e).slice(0,200));}
 const server=app.listen(cfg.port,'0.0.0.0',()=>console.log(JSON.stringify({event:'identity_ready',port:cfg.port,mail_configured:mail.ready,source:cfg.source})));
 let sending=false;
 const worker=setInterval(async()=>{if(sending)return;sending=true;try{for(let i=0;i<5&&await queueNextVipNotice(pool,cfg,mail);i++);for(let i=0;i<5&&await mail.drain();i++);}catch{console.error('mail_worker_unavailable');}finally{sending=false;}},3000);

@@ -5,6 +5,7 @@ import { HttpError, audit, hash, id, text, transaction, vault } from './core.mjs
 import { syncSupplierModels } from './upstream.mjs';
 import { validateLabBaseUrl } from './supplier-url.mjs';
 import { calculateProbeCostYuan } from './compare-pricing.mjs';
+import { syncMarketListingFromMounts } from './model-listing.mjs';
 
 export const CASES = Object.freeze([
   { id: 'arithmetic', name: '事实与计算', prompt: '请只输出 17 乘以 23 的整数结果。', expected: '严格等于 391', maxTokens: 32, grade: output => output.trim() === '391' },
@@ -286,6 +287,8 @@ export function supplierLabRoutes(app, pool, requireStaff) {
       await audit(db,req.actor,'supplier_lab.models_discovered',null,credentialId,{discovery_id:result.id,model_count:modelIds.length,error_code:errorCode,stale_count:stale_endpoints.length});
       return {...result,stale_endpoints,stale_count:stale_endpoints.length};
     });
+    // Stale mounts drop out of routing immediately; sync 广场 listed 开关.
+    if(row.stale_count)await syncMarketListingFromMounts(pool).catch(()=>{});
     res.status(201).json(row);
   });
   // Disable attached models that catalog sync marked stale (upstream /models no longer lists them).
@@ -301,6 +304,7 @@ export function supplierLabRoutes(app, pool, requireStaff) {
       await audit(db,req.actor,'supplier_lab.stale_models_disabled',null,credentialId,{disabled:disabled.length,model_ids:disabled.map(x=>x.model_id)});
       return {credential_id:credentialId,disabled_count:disabled.length,disabled};
     });
+    if(result.disabled_count)await syncMarketListingFromMounts(pool).catch(()=>{});
     res.json(result);
   });
   // Bulk-attach discovered model ids as lab endpoints (rates null until priced).
@@ -337,6 +341,7 @@ export function supplierLabRoutes(app, pool, requireStaff) {
       await audit(db,req.actor,'supplier_lab.models_attached',null,credentialId,{attached:attached.length,skipped:skipped.length});
       return {credential_id:credentialId,attached,skipped_existing:skipped,attached_count:attached.length,skipped_count:skipped.length};
     });
+    if(result.attached_count)await syncMarketListingFromMounts(pool).catch(()=>{});
     res.status(201).json(result);
   });
   app.post('/api/staff/lab/runs', requireStaff, async (req, res) => {

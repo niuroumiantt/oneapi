@@ -13,21 +13,23 @@ function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=cat
  const context=vm.createContext({employeeApi:null,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
  return vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
-test('model market keeps unknown and unfeatured detail routes off the wrong model',()=>{
+test('model market hides unmounted models and keeps unknown routes off the wrong model',()=>{
  const nodes={'market-detail':{},'model-grid':{}};
  const window={SemiflyModels:catalog};
  const document={getElementById:id=>nodes[id]??null,querySelector:()=>null,addEventListener(){}};
  const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:false})});
  for(const path of ['model-background.js','model-explorer.js'])vm.runInContext(readFileSync(new URL('../../web/'+path,import.meta.url),'utf8'),context);
+ // FlashX / unknown not in live mounts → notice, do not open another model's page
+ const live=m=>m && ['deepseek-flash','glm-5.3','glm-5.3-flash'].includes(m.id);
  for(const id of ['glm-5.3-flashx','unknown-model']){
-  window.ModelExplorer.route(id,()=>true);
-  assert.match(nodes['market-detail'].innerHTML,/暂无公开详情/);
-  assert.doesNotMatch(nodes['market-detail'].innerHTML,/data-model-id/);
-  assert.doesNotMatch(nodes['model-grid'].innerHTML,/aria-current/);
+  window.ModelExplorer.route(id,live);
+  assert.match(nodes['market-detail'].innerHTML,/未接通上游|暂无公开模型详情/);
+  assert.doesNotMatch(nodes['market-detail'].innerHTML,/data-model-id="glm-5\.3-flashx"/);
+  assert.doesNotMatch(nodes['model-grid'].innerHTML,/glm-5\.3-flashx/);
  }
- window.ModelExplorer.route('glm-5.3',()=>true);
+ window.ModelExplorer.route('glm-5.3',live);
  assert.match(nodes['market-detail'].innerHTML,/data-model-id="glm-5\.3"/);
- window.ModelExplorer.route(null,()=>true);
+ window.ModelExplorer.route(null,live);
  assert.match(nodes['market-detail'].innerHTML,/data-model-id="deepseek-flash"/);
 });
 

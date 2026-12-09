@@ -11,6 +11,7 @@ import { validateLabBaseUrl } from './supplier-url.mjs';
 import { syncSupplierModels } from './upstream.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 import { IGNORES_MAX_TOKENS, forgetGuardCache, guardedModels, COST_BLOCK_MESSAGE } from './output-guard.mjs';
+import { syncMarketListingFromMounts } from './model-listing.mjs';
 
 export const WATCH_INTERVAL_MS = 30 * 60 * 1000;
 const LEVEL = { ignores_max_tokens: 'warning', auto_launched: 'info', needs_manual_launch: 'warning', upstream_removed: 'critical', key_missing_model: 'critical', key_check_failed: 'critical', key_list_failed: 'warning', duplicate_key: 'warning', catalog_not_upstream: 'info' };
@@ -147,6 +148,9 @@ async function runKeyWatchOnce(pool, { box, fetchImpl = fetch, mail = null, trig
   if (mailed) await pool.query('UPDATE upstream_watch_events SET notified_at=now() WHERE id=ANY($1::bigint[])', [notify.map(e => e.id)]);
  }
  summary.events = found.length; summary.new_events = fresh.length; summary.mailed = mailed;
+ // 过期 / 新挂载后，广场 listed 跟随活着的 Key 挂载自动开闭。
+ try { summary.market_listing = await syncMarketListingFromMounts(pool); }
+ catch (e) { summary.market_listing = { error: String(e?.message || e).slice(0, 200) }; }
  await pool.query('INSERT INTO upstream_watch_runs(trigger,started_at,finished_at,summary) VALUES($1,$2,now(),$3)', [trigger, started, summary]);
  return summary;
 }
