@@ -3,7 +3,7 @@
 #market-view .mx-heading{margin-bottom:32px}
 #market-view .mx-heading h1{font-size:40px;letter-spacing:-1.6px;font-weight:700;margin-bottom:8px}
 #market-view .mx-heading p{font-size:17px}
-#market-view #model-grid.mx-selector{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;border-bottom:1px solid var(--mx-line);margin-bottom:36px;align-content:start}
+#market-view #model-grid.mx-selector{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;border-bottom:1px solid var(--mx-line);margin-bottom:36px;align-content:start}
 .mx-choice{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;min-width:0;min-height:72px;transition:color .2s,background .2s,border-color .2s,transform .2s}
 .mx-choice+.mx-choice:before{display:none}
 #market-view .mx-choice strong{font-size:15px;letter-spacing:-.3px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
@@ -167,8 +167,9 @@ html body.catalog-active{height:100dvh;overflow:hidden}
 /* Brand-led model gallery: pale surfaces, original vendor marks, compact visual diagrams. */
 #market-view>.model-explorer{background:radial-gradient(ellipse at 8% 0%,#fff4eb90,transparent 45%),radial-gradient(ellipse at 94% 90%,#fff8f280,transparent 48%),#fffefb;padding:16px 28px}
 #market-browse{grid-template-rows:auto auto minmax(0,1fr);gap:12px}
-#market-view #model-grid.mx-selector{border:0;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-#market-view .mx-choice{border:1px solid #c5c0b1;border-radius:12px;background:#fffefb;padding:10px 12px;gap:6px;color:#201515;box-shadow:none;flex-direction:column;align-items:flex-start;min-height:78px}
+#market-view #model-grid.mx-selector{border:0;gap:10px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+#market-view .mx-choice{border:1px solid #c5c0b1;border-radius:12px;background:#fffefb;padding:12px 14px;gap:6px;color:#201515;box-shadow:none;flex-direction:column;align-items:flex-start;min-height:86px}
+.mx-brand-text{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;color:#5c564c;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .mx-choice+.mx-choice:before{display:none}
 #market-view .mx-choice[aria-current]{border-color:#ffb380;background:#fff8f2;box-shadow:inset 0 0 0 1px #ffd0b0;color:#ff4f00}
 #market-view .mx-choice:hover{border-color:#ffb380;transform:translateY(-1px)}
