@@ -234,18 +234,26 @@
     const detail=body===undefined?'<p role="status">正在读取客户…</p>':body===null?`<p class="cv-detail-note">暂时无法读取客户列表。<button type="button" data-code-expand="${esc(k.id)}">重试</button></p>`:codeUsersMarkup(body);
     return head+`<tr class="cv-code-expand" data-code-expand-for="${esc(k.id)}"><td colspan="6">${detail}</td></tr>`;
   }
+  function commissionPipeline(t={},m={}){
+    const unlocked=m.commission_fen??t.unlocked_fen??'0';
+    const expected=t.expected_fen??unlocked;
+    const available=t.available_fen??'0';
+    return {expected,unlocked,available};
+  }
   function vipDashboard(){
     const m=data.activity?.promotion||{},codes=(data.codes||[]).filter(k=>!k.is_self_code);
     const net=m.net_paid_fen??String(Number(m.paid_fen||0)-Number(m.refunded_fen||0));
     const effort=data.effort||{generated:codes.length,used:codes.filter(k=>Number(k.paid_fen||0)>0).length};
+    const pipe=commissionPipeline(data.totals||{},m);
     const metric=(label,value,sub)=>`<div><span>${label}</span><strong>${money(value)}</strong>${sub?`<small>${sub}</small>`:''}</div>`;
     const rows=codes.map(k=>promoCodeRow(k)).join('');
     return `<section class="cv-dashboard" aria-label="VIP 工作台概览">
-      <div class="cv-dashboard-metrics">${metric('客户净实付',net,'缴费减退款')}${metric('客户消费',m.used_fen,'消费实付')}${metric('我的提成',m.commission_fen??m.unlocked_fen,'已记提成')}<div><span>可提现</span><strong>${money(data.totals?.available_fen)}</strong><small>税前</small></div></div>
-      <div class="cv-effort" aria-label="促销码努力指标"><div><span>已生成</span><strong>${effort.generated}</strong><small>点生成次数</small></div><div><span>已使用</span><strong>${effort.used}</strong><small>有客户付款的码</small></div></div>
+      <div class="cv-dashboard-metrics">${metric('客户净实付',net,'缴费减退款')}${metric('客户消费',m.used_fen,'消费实付')}${metric('已记提成',pipe.unlocked,'客户消费 × 10%')}${metric('可提现',pipe.available,Number(pipe.available)>0?'税前可申请':'待客户月结后释放')}</div>
+      <div class="cv-effort" aria-label="促销码努力指标"><div><span>已生成</span><strong>${effort.generated}</strong><small>促销码枚数</small></div><div><span>已使用</span><strong>${effort.used}</strong><small>有客户付款的码</small></div></div>
+      <p class="cv-detail-note">提成三段：预计（客户充值）→ 已记（客户实际消费 × 10%）→ 可提现（财务完成该客户月结并对齐收款账单后释放）。已记不等于可提现。</p>
       <div class="cv-dashboard-codes"><div class="cv-line"><h2>促销码</h2><button data-tab="codes">管理促销码</button></div>
       <div class="cv-dashboard-scroll"><table><thead><tr><th>名称 / 码</th><th>客户实付</th><th>实际使用</th><th>已记提成</th><th>付费用户</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6">还没有生成促销码。</td></tr>'}</tbody></table></div>
-      <p class="cv-detail-note">一行一码，展开查看用该码付款的独立客户；不统计「发出」。</p></div></section>`;
+      <p class="cv-detail-note">一行一码，表内上下滚动查看；展开可看付费客户。</p></div></section>`;
   }
   function codeDetailView(d){
     const k=d.code,t=d.totals;
@@ -383,8 +391,15 @@
       return;
     }
     if(tab==='payouts'){
-      const canWithdraw=p.bank_verified&&Number(t.available_fen)>0;
-      c.innerHTML=`<div class="cv-line"><h2>可提现 <strong>${money(t.available_fen)}</strong><small> 税前</small></h2><button data-tab="withdraw" ${canWithdraw?'':'disabled'}>申请提现</button></div><p>每月账单列明消费对应的提成；可提现金额以核对结果为准。</p><div class="cv-bank-status"><span>收款账户：${p.bank_last4?'尾号 '+esc(p.bank_last4):'未填写'} · ${p.bank_verified?'已核验':'待核验'}</span>${go('bank',p.bank_last4?'查看 / 修改':'填写收款账户')}</div>${!p.bank_verified?'<p>下一步：填写本人收款账户，并联系负责员工核验。</p>':Number(t.available_fen)<=0?'<p>暂无可提现佣金，月结确认后会显示在这里。</p>':''}`+personalList(['申请时间','税前 / 代扣税','税后金额','状态'],(data.payouts||[]).map(r=>`<tr><td>${when(r.created_at)}</td><td>${money(r.gross_fen)} / ${r.status==='requested'?'待核定':money(r.withholding_fen)}</td><td>${r.status==='requested'?'审核后确定':money(Number(r.gross_fen)-Number(r.withholding_fen))}</td><td>${esc(labels[r.status]||r.status)}${r.paid_at?'<small>'+when(r.paid_at)+'</small>':''}</td></tr>`),false,innerWidth<700?1:innerHeight<600?2:3);return;
+      const pipe=commissionPipeline(t,data.activity?.promotion||{});
+      const canWithdraw=p.bank_verified&&Number(pipe.available)>0;
+      const payoutRows=(data.payouts||[]).map(r=>`<tr><td>${when(r.created_at)}</td><td>${money(r.gross_fen)} / ${r.status==='requested'?'待核定':money(r.withholding_fen)}</td><td>${r.status==='requested'?'审核后确定':money(Number(r.gross_fen)-Number(r.withholding_fen))}</td><td>${esc(labels[r.status]||r.status)}${r.paid_at?'<small>'+when(r.paid_at)+'</small>':''}</td></tr>`);
+      c.innerHTML=`<section class="cv-payout-panel"><div class="cv-line"><h2>佣金与提现</h2><button data-tab="withdraw" ${canWithdraw?'':'disabled'}>申请提现</button></div>
+        <div class="cv-dashboard-metrics cv-payout-metrics"><div><span>预计提成</span><strong>${money(pipe.expected)}</strong><small>客户充值 × 10%</small></div><div><span>已记提成</span><strong>${money(pipe.unlocked)}</strong><small>客户消费 × 10%</small></div><div><span>可提现</span><strong>${money(pipe.available)}</strong><small>税前</small></div></div>
+        <p class="cv-detail-note">已记提成会在客户实际消费时立刻累计；可提现要等财务完成「该客户自然月结 + 收款账单核对」后才释放。概览里的「已生成」是促销码枚数，不是金额。</p>
+        <div class="cv-bank-status"><span>收款账户：${p.bank_last4?'尾号 '+esc(p.bank_last4):'未填写'} · ${p.bank_verified?'已核验':'待核验'}</span>${go('bank',p.bank_last4?'查看 / 修改':'填写收款账户')}</div>
+        ${!p.bank_verified?'<p>下一步：填写本人收款账户，并联系负责员工核验。</p>':Number(pipe.available)<=0?'<p>当前可提现为 0：已记提成仍在等待客户月结释放。</p>':''}
+        <h3>提现记录</h3><div class="cv-dashboard-scroll cv-payout-scroll"><table><thead><tr><th>申请时间</th><th>税前 / 代扣税</th><th>税后金额</th><th>状态</th></tr></thead><tbody>${payoutRows.join('')||'<tr><td colspan="4">暂无记录</td></tr>'}</tbody></table></div></section>`;return;
     }
     if(tab==='withdraw'){
       c.innerHTML=`<h2>核对提现申请</h2><div class="cv-profile"><p>申请金额 · 税前 <strong>${money(t.available_fen)}</strong></p><p>本人收款账户 <strong>尾号 ${esc(p.bank_last4||'—')}</strong></p></div><p>提交全部可提现佣金；审核后确认代扣税和税后金额，可在提现记录查看进度。</p><div class="cw-inline"><button class="cw-primary" data-withdraw ${!p.bank_verified||Number(t.available_fen)<=0?'disabled':''}>确认提交提现申请</button>${go('payouts','返回提现记录')}</div>`;return;

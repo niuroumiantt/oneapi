@@ -86,6 +86,7 @@ test('VIP overview tracks generated vs used codes and expandable payer rows',asy
  const h=harness('active',{data:{activity:{promotion:{paid_fen:'120000',refunded_fen:'30000',net_paid_fen:'90000',used_fen:'20000',commission_fen:'2000'}},codes,effort:{generated:12,used:1},totals:{available_fen:500}}});
  const html=await h.draw('overview');
  assert.match(html,/cv-dashboard/);assert.match(html,/客户净实付/);assert.match(html,/¥900.00/);
+ assert.match(html,/已记提成/);assert.match(html,/可提现/);assert.match(html,/待客户月结后释放|税前可申请/);
  assert.match(html,/已生成[\s\S]*12/);assert.match(html,/已使用[\s\S]*1/);
  assert.equal((html.match(/data-code-expand=/g)||[]).length,12);
  assert.doesNotMatch(html,/Rev ·|管理中促销码|data-code-detail=/);
