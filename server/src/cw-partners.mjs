@@ -404,7 +404,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
   app.get('/api/cw/codes/:code/detail', requireCustomer, enabled, async (req, res) => {
     const p = await partner(pool, req.customer.id), codeId = id(req.params.code);
     const summary = (await pool.query(`SELECT k.*,coalesce(c.expected_fen,0)::text expected_fen,
-      coalesce(c.unlocked_fen,0)::text unlocked_fen,coalesce(c.used_cash_fen,0)::text used_fen,
+      coalesce(c.unlocked_fen,0)::text unlocked_fen,coalesce(c.used_fen,0)::text used_fen,
       coalesce(pay.paid_fen,0)::text paid_fen,coalesce(pay.refunded_fen,0)::text refunded_fen
       FROM cw_codes k
       LEFT JOIN (SELECT code_id,sum(used_cash_fen) used_fen,sum(expected_fen) expected_fen,
@@ -418,7 +418,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     if (!summary) throw new HttpError(404, '促销码不存在或不属于当前 VIP');
     const payments = (await pool.query(`SELECT o.amount_fen::text,o.refunded_fen::text,
       (o.amount_fen-o.refunded_fen)::text AS net_fen,o.paid_at,u.name,u.email,
-      coalesce(to_jsonb(u)->>'image','') AS image
+      coalesce(u.image,'') AS image
       FROM payment_orders o JOIN billing_accounts a ON a.id=o.account_id
       LEFT JOIN "user" u ON u.id=o.created_by
       WHERE o.discount_snapshot->'cw'->>'code_id'=$1::text AND o.status='paid'
@@ -438,7 +438,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     // Independent paying customers under this code — recharge and consumption per user, no Key counts.
     const users = (await pool.query(`SELECT coalesce(u.id::text,o.created_by::text) AS user_id,
       coalesce(nullif(u.name,''),'客户') AS name,coalesce(u.email,'') AS email,
-      coalesce(to_jsonb(u)->>'image','') AS image,
+      coalesce(u.image,'') AS image,
       sum(o.amount_fen)::text AS paid_fen,sum(o.refunded_fen)::text AS refunded_fen,
       (sum(o.amount_fen)-sum(o.refunded_fen))::text AS net_fen,
       coalesce(sum(used.cash_fen),0)::text AS used_fen
@@ -467,7 +467,10 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     // One-click only: the system issues an eight-letter, all-models code at the default
     // discount. Model-specific promo codes/packs were retired by owner decision 2026-12-01.
     if (b.model_id || b.model_price_bps) throw new HttpError(409, '模型专属优惠已停用，请使用全模型通用推广码');
-    const name = '通用推广码';
+    const name =
+      b.name == null || (typeof b.name === 'string' && !b.name.trim())
+        ? '通用推广码'
+        : text(b.name, '促销码名称', 40);
     // Preserve the legacy percent column for old readers. Special discounts go through approval.
     const percent = 50;
     const c = await transaction(pool, async (db) => {
@@ -493,6 +496,25 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
       return r;
     });
     res.status(201).json(c);
+  });
+  // Rename is VIP-only bookkeeping: customers still enter the eight-letter code at checkout.
+  app.post('/api/cw/codes/:code/name', requireCustomer, enabled, async (req, res) => {
+    const codeId = id(req.params.code),
+      name = text(req.body?.name, '促销码名称', 40);
+    const updated = await transaction(pool, async (db) => {
+      const p = await partner(db, req.customer.id, true);
+      const row = (
+        await db.query(
+          `UPDATE cw_codes SET name=$3 WHERE id=$1 AND partner_id=$2
+           RETURNING id,code,name,status,customer_price_percent,commission_bps,starts_at,ends_at,model_id,model_price_bps`,
+          [codeId, p.id, name],
+        )
+      ).rows[0];
+      if (!row) throw new HttpError(404, '促销码不存在或不属于当前 VIP');
+      await audit(db, req.actor, 'cw.code_renamed', null, row.id, { name });
+      return row;
+    });
+    res.json(updated);
   });
   // A VIP asks for a special code (custom models / discount). No code is issued until
   // the boss approves and then the VIP's own account manager approves. Submission emails

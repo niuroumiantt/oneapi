@@ -271,6 +271,15 @@ test('CW application, code cap, payment, usage, month close and payout lifecycle
         .count,
       '1',
     );
+    const detail = await call('/api/cw/codes/' + offer.id + '/detail', null, 'b');
+    assert.equal(detail.status, 200, JSON.stringify(detail.data));
+    assert.equal(detail.data.totals.paid_fen, '10000');
+    assert.equal(detail.data.users.length, 1);
+    assert.equal(detail.data.users[0].net_fen, '10000');
+    const renamed = await call('/api/cw/codes/' + offer.id + '/name', { name: '客户甲专用' }, 'b');
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+    assert.equal(renamed.data.name, '客户甲专用');
+    assert.equal((await call('/api/cw/codes/' + offer.id + '/name', { name: '客户甲专用' }, 'buyer')).status, 404);
   });
   await t.test(
     'cash checkout requires confirmed credit and rejects stale terms including idempotent retries',
@@ -976,6 +985,7 @@ test('administrator can grant and revoke a single formal VIP promotion trial', {
     const result = await call('/api/cw/codes', { name }, 'trialVip');
     assert.equal(result.status, 201, JSON.stringify(result.data));
     assert.equal(result.data.status, 'active');
+    assert.equal(result.data.name, name);
     assert.equal(result.data.ends_at, until);
     assert.equal(result.data.commission_bps, 1000);
     codes.push(result.data.code);

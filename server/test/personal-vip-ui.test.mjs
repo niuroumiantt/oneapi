@@ -72,8 +72,8 @@ test('contracts distinguish unavailable signing, real pending tasks and archived
 
 test('promotion list uses scoped totals, hides self codes and keeps three independent metrics',async()=>{
  const h=harness('active',{data:{activity:{promotion:{paid_fen:10000,used_fen:3000,commission_fen:750},codes:[{code_id:'promo',paid_fen:10000,used_fen:3000,commission_fen:750}]},codes:[{id:'promo',code:'PROMO',name:'活动',paid_fen:99999,payer_count:1},{id:'self',code:'SELF',is_self_code:true,paid_fen:90000}],effort:{generated:1,used:1}}});
- const html=await h.draw('codes');assert.match(html,/客户实付.*¥100.00/);assert.match(html,/消费额度.*¥30.00/);assert.match(html,/已记提成.*¥7.50/);assert.doesNotMatch(html,/¥999.99|SELF|width:|未消费/);
- assert.match(html,/1 已生成 · 1 已使用/);assert.match(html,/data-code-expand="promo"/);
+ const html=await h.draw('codes');assert.match(html,/客户实付.*¥100.00/);assert.match(html,/实际使用.*¥30.00/);assert.match(html,/已记提成.*¥7.50/);assert.doesNotMatch(html,/¥999.99|SELF|width:|未消费/);
+ assert.match(html,/1 已生成 · 1 已使用/);assert.match(html,/data-code-expand="promo"/);assert.match(html,/data-code-rename="promo"/);
  const empty=vm.runInContext('promotionMoneyStrip({})',h.ctx);assert.doesNotMatch(empty,/NaN|Infinity/);
 });
 test('creation receipt separates the management name from the customer payment code',async()=>{

@@ -2396,7 +2396,7 @@ document.addEventListener('change',e=>{
     if(ticket!==generation)return;
     rechargeReview={scope,orgId,channel,cashFen,promo,quote,ticket};
     dialog('核对充值金额',`<form class="live-form" id="live-recharge-confirm">
-      <p class="live-small">付款方式 · ${PAY_CHANNELS[channel].name}</p>${rechargeBreakdown(quote)}${quote.discount_snapshot?.model_pack?`<p class="live-small">模型优惠包 · ${esc(quote.discount_snapshot.model_pack.name)} · ${Number(quote.discount_snapshot.model_pack.price_bps)/1000} 折。仅限此模型，实付和赠送按购买比例扣减。</p>`:'<p class="live-small">通用额度 · 适用于账号已开放模型。</p>'}<p class="live-small">实付额度不设有效期，退款按本订单规则退剩余可退实付。若有赠送额度，到账后 180 天有效，退款时收回对应未用赠送。</p>
+      <p class="live-small">付款方式 · ${PAY_CHANNELS[channel].name}</p>${rechargeBreakdown(quote)}${quote.discount_snapshot?.model_pack?`<p class="live-small">模型优惠包 · ${esc(quote.discount_snapshot.model_pack.name)} · ${Number(quote.discount_snapshot.model_pack.price_bps)/1000} 折。仅限此模型，实付和赠送按购买比例扣减。</p>`:'<p class="live-small">通用额度 · 适用于账号已开放模型。</p>'}<p class="live-small">实付额度不设有效期。退款按本订单规则退可退实付；若有赠送额度，退款时收回赠送额度。赠送额度到账后 180 天有效，过期自动作废。</p>
       ${quote.discount_snapshot?.refund_policy?.non_refundable?`<label class="refund-terms"><input type="checkbox" name="accept_refund_terms" required><span>我已阅读并同意：${esc(quote.discount_snapshot.refund_policy.reason)}</span></label>`:''}
       <div id="live-dialog-message" role="status"></div>
       <div class="recharge-confirm-actions">
