@@ -4,7 +4,7 @@ let kind=args.get('kind')||'cw',code=args.get('code')||'',type='paid',page=0,siz
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>'¥'+Number(Number(v||0)/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:12});
 const now=new Date();$('#month').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit'}).format(now);
-const time=v=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v));
+const time=v=>{const d=new Date(v);const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(d);const g=t=>p.find(x=>x.type===t)?.value||'';return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;};
 async function get(url){const r=await fetch(url,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'暂时无法读取，请重试');return d;}
 function fit(){return Math.max(1,Math.min(12,Math.floor(($('#records').getBoundingClientRect().height-32)/(innerWidth<650?60:48))));}
 async function load(){if(!code)return;const version=++request;$('#records').innerHTML='<p role="status">正在读取明细…</p>';$('#prev').disabled=$('#next').disabled=true;size=fit();

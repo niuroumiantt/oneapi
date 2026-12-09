@@ -15,13 +15,15 @@
  const nativeSettingsScroll=el=>el.matches('.pc-stage:has(.personal-settings)');
  // VIP 工作台（含嵌入 iframe）：促销码表用上下滚动，不要「上一页 / 下一页」。
  const nativeVipScroll=el=>document.documentElement.classList.contains('cw-personal')||!!el.closest?.('.cv-dashboard-scroll,.cv-code-list,.cv-payout-scroll');
+ // 按码收支明细自带底部分页，表格区域原生滚动。
+ const nativeActivityScroll=()=>document.body?.classList?.contains('site-activity');
  // Gateway technical console: native scroll, not "上一页/下一页".
  const nativeGatewayScroll=()=>document.documentElement.classList.contains('gateway-console')||location.pathname.includes('/gateway/');
  // Lab embed (验真/对账/压测 iframe): same — mouse wheel only, no pager chrome.
  const nativeLabEmbedScroll=()=>document.documentElement.classList.contains('lab-embed')||!!document.body.classList?.contains('lab-embed');
  // The registration/login canvas scrolls natively; never convert it into paged "上一页/下一页" controls.
  const authScroll=el=>el.closest?.('.auth-dashboard')||el.querySelector?.('.live-auth-layout');
- const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeVipScroll(el)||nativeGatewayScroll()||nativeLabEmbedScroll()||authScroll(el);
+ const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeVipScroll(el)||nativeActivityScroll()||nativeGatewayScroll()||nativeLabEmbedScroll()||authScroll(el);
  const visible=el=>el.isConnected&&el.getClientRects().length&&!el.closest('[hidden],dialog:not([open]),.sp-controls');
  const px=n=>Math.max(0,Math.round(n))+'px';
  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -79,7 +81,10 @@
  }
  function fitPrimary(){
   const candidates=document.querySelectorAll('#identity-view>.live-main,.lp-main,.rt-main,.skills-page>#app,html.framed .shell>main,html.framed .layout>.main,.testing-manual .wrap,body[data-screen-document]>main,body.compare-page>main,body.cw-applicant>main');
-  for(const el of candidates){if(!visible(el))continue;const r=el.getBoundingClientRect();const footer=document.querySelector('.site-footer');const bottom=footer&&visible(footer)?footer.getBoundingClientRect().height:0;const size=Math.max(120,innerHeight-r.top-bottom);el.style.maxHeight=px(size);el.style.minHeight='0';el.style.overflow='auto';}
+  for(const el of candidates){
+   if(!visible(el)||el.closest?.('body.site-activity')||el.matches?.('body.site-activity>main'))continue;
+   const r=el.getBoundingClientRect();const footer=document.querySelector('.site-footer');const bottom=footer&&visible(footer)?footer.getBoundingClientRect().height:0;const size=Math.max(120,innerHeight-r.top-bottom);el.style.maxHeight=px(size);el.style.minHeight='0';el.style.overflow='auto';
+  }
  }
  function scan(){
   pending=0;documentChapters();compactNavigation();fitPrimary();
