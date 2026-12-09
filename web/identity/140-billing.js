@@ -100,10 +100,10 @@
     const mult=Number(credit_multiplier)>0?Number(credit_multiplier):1;
     const price=catalog.find(model=>model.id===id)?.price;
     const timed=price?.kind==='timed';
-    const tip=timed?'高峰：工作日 9:00–12:00、14:00–18:00（北京时间）':'同一额度池扣费';
-    const rate=mult===1?'官价':mult<1?`${Math.round(mult*100)} 折`:`${mult}x`;
+    const note=timed?'高峰：工作日 9:00–12:00、14:00–18:00（北京时间）':'同一额度池 · 按调用扣费';
+    const rate=mult===1?'按官价扣费':mult<1?`${Math.round(mult*100)} 折扣费`:`${mult}x 扣费`;
     const brand=id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="">':id.startsWith('kimi')||id.includes('moonshot')?'<span class="pb-model-brand-text">Kimi</span>':'';
-    return `<section class="pb-estimate-model" title="${esc(tip)}"><div class="pb-model-brand">${brand}</div><div class="pb-model-copy"><h3>${esc(name)}</h3><p>${mult}x · ${rate}${timed?' · 分时段':''}</p></div></section>`;
+    return `<section class="pb-estimate-model"><div class="pb-model-brand">${brand}</div><div class="pb-model-copy"><h3>${esc(name)}</h3><p>算力倍率 ${mult}x · ${rate}</p><small>${esc(note)}</small></div></section>`;
    }).join('');
    grid.dataset.layout=layout;
   }

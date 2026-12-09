@@ -2554,8 +2554,10 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .pb-estimate-track span:last-child{background:#c64036}
 .pb-estimate-models{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
-  gap:8px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px 16px;
+  width:100%;
+  align-items:stretch;
 }
 .pb-model-brand-text{display:inline-flex;align-items:center;min-height:16px;font-size:11px;font-weight:600;color:#5c564c}
 .pb-estimate-model { min-width:0; }
@@ -2575,7 +2577,7 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 @media(max-width:700px){
   .pb-recharge-workspace[data-compact-section="balance"] .pb-estimate,
   .pb-recharge-workspace[data-compact-section="estimate"] :is(.pb-account-summary,.pb-content){display:none}
-  .pb-estimate-models{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+  .pb-estimate-models{grid-template-columns:minmax(0,1fr);gap:8px}
 }
 
 .model-pack-subtotal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
@@ -2671,18 +2673,20 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .pb-allocation-model { margin-top:8px; }
 .pb-allocation-model .pb-allocation-track { height:8px; }
 
-.personal-billing .pb-estimate-models { gap:8px; }
+.personal-billing .pb-estimate-models { gap:10px 18px; }
 .personal-billing .pb-estimate-model {
- display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;
- border:1px solid var(--ph-line);border-radius:8px;padding:8px 10px;
- background:var(--personal-surface,#fff);
+ display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:start;
+ padding:8px 4px;border:0;border-radius:0;background:transparent;
 }
-.pb-model-brand { height:22px;display:flex;align-items:center;margin:0; }
+.pb-model-brand { height:22px;display:flex;align-items:center;margin:2px 0 0; }
 .pb-model-brand img { width:86px;height:22px;object-fit:contain;object-position:left; }
 .pb-model-copy { min-width:0; }
-.personal-billing .pb-estimate-model h3 { margin:0;font-size:13px;font-weight:600;line-height:1.25; }
+.personal-billing .pb-estimate-model h3 { margin:0;font-size:14px;font-weight:600;line-height:1.3; }
 .personal-billing .pb-estimate-model .pb-model-copy p {
- margin:2px 0 0;font-size:11px;color:var(--ph-muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ margin:3px 0 0;font-size:12px;color:var(--ph-ink);line-height:1.35;white-space:normal;
+}
+.personal-billing .pb-estimate-model .pb-model-copy small {
+ display:block;margin-top:3px;font-size:11px;color:var(--ph-muted);line-height:1.4;
 }
 .pb-model-quota { margin-bottom:8px; }
 .pb-model-quota>span { display:block;font-size:11px;line-height:1.3;color:var(--ph-muted); }
@@ -2747,8 +2751,8 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
  }
  .personal-billing .pb-estimate { margin-top:12px;padding-top:12px; }
  .personal-billing .pb-estimate-models {
-  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-  gap:8px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px 28px;
  }
  .pb-model-brand img { width:78px;height:20px; }
 }

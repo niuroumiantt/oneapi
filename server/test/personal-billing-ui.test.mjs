@@ -55,16 +55,19 @@ test('Recharge is 1:1 without a code and only a discount code creates gift credi
  assert.match(breakdown,/\['到账额度'/);
  assert.match(breakdown,/\['送'/);
 });
-test('recharge estimate model chips stay compact for one-viewport layout',()=>{
+test('recharge estimate models use a two-column readable list, not five cramped chips',()=>{
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
+ assert.match(css,/\.pb-estimate-models\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
  assert.match(css,/\.personal-billing \.pb-estimate-model \{[\s\S]*?grid-template-columns:auto minmax\(0,1fr\)/);
  assert.match(css,/\.pb-model-copy \{ min-width:0; \}/);
  assert.match(css,/\.pb-allocation-labels \{ display:none; \}/);
  assert.doesNotMatch(css,/max-height:calc\(100dvh - 120px\)/);
  assert.match(css,/min-height:min\(100%,calc\(100dvh - 140px\)\)/);
+ assert.doesNotMatch(css,/\.pb-estimate-models\{[\s\S]*?minmax\(160px,1fr\)/);
  assert.match(source,/pb-model-copy/);
  assert.match(source,/本次到账/);
- assert.doesNotMatch(source,/算力倍率 \$\{mult\}x/);
+ assert.match(source,/算力倍率 \$\{mult\}x/);
+ assert.match(source,/高峰：工作日/);
 });
 test('paid recharge resumes the selected model or universal Key instead of losing the model journey',()=>{
  const code=source.slice(source.indexOf(' function personalRechargeCompact('),source.indexOf(' async function personalBillingPage('));
