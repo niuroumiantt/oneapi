@@ -153,7 +153,12 @@
   const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
   return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?'<small class="ak-meter-note">此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。</small>':''}</div>`;
  }
- const keyModelNames=key=>(key.model_ids||[]).map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
+ const keyModelNames=key=>{
+  // Pool-bound keys follow the live sell-pool allowlist at call time; prefer that for display.
+  const poolIds=key?.sell_pool_id&&paidCredit?.sell_pool?.follows_pool?paidCredit.sell_pool.model_ids:null;
+  const ids=(poolIds?.length?poolIds:key.model_ids)||[];
+  return ids.map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
+ };
  function personalApiContent(){
   const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at);
   const label=employeeApi?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
