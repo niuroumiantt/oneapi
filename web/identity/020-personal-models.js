@@ -25,9 +25,13 @@
  const employeeCatalog=()=>(employeeCredit.models||[]).map(m=>{const base={hit:Number(m.cached_yuan),miss:Number(m.input_yuan),output:Number(m.output_yuan)},peak={hit:base.hit*m.peak_multiplier,miss:base.miss*m.peak_multiplier,output:base.output*m.peak_multiplier},mult=Number(m.credit_multiplier)>0?Number(m.credit_multiplier):1;return {id:m.id,family:m.family,name:m.name,subtitle:m.tags.join('、'),tags:m.capability_tags||m.tags,uses:m.uses,upstreamId:m.id,creditMultiplier:mult,price:m.peak_multiplier>1?{kind:'timed',offpeak:base,peak}:{kind:'standard',standard:base}};});
  function personalCatalog(){
   if(employeeApi||creditActive())return employeeCatalog();
-  const configured=paidCredit?.configured_model_ids;
   const catalog=window.SemiflyModels||[];
-  return configured?catalog.filter(model=>configured.includes(model.id)):catalog.filter(model=>['deepseek','glm'].includes(model.family));
+  // Same source as plaza / Key: server configured list, else live paid routes — never a separate family filter.
+  const configured=paidCredit?.configured_model_ids;
+  if(Array.isArray(configured)&&configured.length)return catalog.filter(model=>configured.includes(model.id));
+  const live=new Set((paidCredit?.models||[]).map(model=>model.id));
+  if(live.size)return catalog.filter(model=>live.has(model.id));
+  return catalog.filter(model=>model.verified);
  }
  const personalBaseRate=m=>m.price?.kind==='timed'?m.price[personalPricePeriod]:m.price?.standard;
  const personalDiscount=value=>window.SemiflyPrice?.discountedRate(value)||'待发布';
@@ -85,7 +89,7 @@
   if(!models.length){
    if(!selected)return `<p class="mm-empty">${personalCatalog().length?'全部模型都已加入。':'暂无备选模型。'}</p>`;
    const addHint=employeeApi?'加入':'加入模型库';
-   return `<div class="mm-empty mm-empty-guide" role="status"><div class="mm-empty-visual" aria-hidden="true"><span class="mm-empty-pill">${personalModelLibraryTitle(false)}</span><span class="mm-empty-arrows"><i></i><i></i><i></i></span><span class="mm-empty-pill mm-empty-pill-on">${ico('list-plus')}${personalModelLibraryTitle(true)}</span></div><p>从${personalModelLibraryTitle(false)}点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
+   return `<div class="mm-empty mm-empty-guide" role="status"><p>从右侧${personalModelLibraryTitle(false)}点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
   }
   const group=selected?'selected':'available';
   const size=employeeApi?models.length:window.innerWidth<=700?2:window.innerHeight<800?4:6;
@@ -106,7 +110,7 @@
   const addAll=`<button type="button" data-live="personal-model-add-all" title="将全部备选模型加入已选模型库" ${available.length?'':'disabled'}>${ico('list-plus')}全选</button>`;
   return `<section class="personal-models my-models${guideEmpty?' mm-needs-pick':''}" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
    ${employeeApi?'':compactSections('models',[['available',availableTitle],['selected',selectedTitle]])}
-   <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}${guideEmpty?`<div class="mm-flow-bridge" aria-hidden="true"><span class="mm-flow-bridge-arrow">${ico('arrow-left')}</span><small>加入</small></div>`:''}</section>
+   <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}</section>
    ${(available.length||!employeeApi)?`<section class="mm-section mm-available${guideEmpty?' mm-available-guide':''}" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title" tabindex="-1">${availableTitle} <span>${available.length}</span></h2>${employeeApi?'<span class="mm-selection-note">加入清单，或直接接入</span>':addAll}</div>${personalModelCollection(available,false)}</section>`:''}
    <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;

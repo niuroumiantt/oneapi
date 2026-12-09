@@ -1547,10 +1547,15 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .ak-status[data-tone=stopped]{color:var(--personal-muted,#536168)}
 
 .ak-meter{display:grid;gap:4px;max-width:180px;font-size:13px;font-variant-numeric:tabular-nums}
-.ak-meter-track{display:block;height:4px;border-radius:3px;background:var(--personal-line,#d8dfe4);overflow:hidden}
+.ak-meter-track{display:block;height:6px;border-radius:999px;background:var(--personal-line,#d8dfe4);overflow:hidden}
 .ak-meter-track i{display:block;height:100%;background:var(--personal-key-active,#20634e)}
 .ak-meter-track[data-tone=near] i{background:var(--personal-key-near,#825002)}
 .ak-meter-track[data-tone=full] i{background:var(--personal-key-full,#a22625)}
+.ak-meter-detail{max-width:none;gap:8px}
+.ak-meter-detail .ak-meter-track{height:10px}
+.ak-meter-note{display:block;font-size:12px;line-height:1.5;color:var(--personal-muted,#536168)}
+.ak-model-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.ak-model-chips li{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border:1px solid var(--personal-line,#d8dfe4);border-radius:999px;background:var(--personal-surface,#fff);font-size:12px;font-weight:500}
 .ak-action button,.ak-usage-filter button,.ak-detail-button{background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;min-height:36px}
 .ak-action button{gap:2px;padding:0;white-space:nowrap}
 .ak-action button:hover,.ak-usage-filter button:hover,.ak-detail-button:hover{text-decoration:underline;text-underline-offset:3px}
@@ -2112,23 +2117,7 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
   .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped :is(th,td) { padding-inline:6px; }
   .personal-console[data-workspace-scope="personal"] .my-models .mm-scoped .mm-actions { gap:4px; flex-wrap:wrap; }
   .personal-console[data-workspace-scope="personal"] .my-models.mm-needs-pick .mm-flow-bridge {
-    display:flex;
-    position:absolute;
-    left:50%;
-    top:clamp(120px,28%,220px);
-    transform:translate(-50%,-50%);
-    z-index:2;
-    flex-direction:column;
-    align-items:center;
-    gap:2px;
-    min-width:44px;
-    padding:8px 6px;
-    border:1px solid #e7ebf2;
-    border-radius:999px;
-    background:#fff;
-    box-shadow:0 6px 18px rgba(28,37,65,.08);
-    color:var(--personal-accent,#ff4f00);
-    pointer-events:none;
+    display:none;
   }
   .personal-console[data-workspace-scope="personal"] .my-models.mm-needs-pick .mm-flow-bridge-arrow {
     display:inline-flex;
@@ -2218,8 +2207,25 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
   background:var(--personal-hover);
 }
 .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions {
-  flex-wrap:nowrap;
-  gap:10px;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:6px;
+}
+.personal-console[data-workspace-scope="personal"] .my-models .mm-scoped td.mm-balance {
+  min-width:110px;
+  vertical-align:top;
+  padding-block:8px;
+}
+.personal-console[data-workspace-scope="personal"] .my-models .mm-scoped td.mm-balance b,
+.personal-console[data-workspace-scope="personal"] .my-models .mm-scoped td.mm-balance small {
+  position:static;
+  display:block;
+  line-height:1.35;
+}
+.personal-console[data-workspace-scope="personal"] .my-models .mm-scoped tr td {
+  height:auto;
+  min-height:48px;
+  vertical-align:middle;
 }
 .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions button {
   flex-shrink:0;
@@ -2379,6 +2385,13 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .personal-home .ov-metric-row a{display:inline-flex;align-items:center;gap:3px;flex:none;padding:5px 9px;border:1px solid var(--personal-line);border-radius:6px;color:var(--personal-selected-ink);font-size:11px;font-weight:600}
 .personal-home .ov-metric-row a:hover{background:var(--personal-hover)}
 .personal-home .ov-metric-row a .ui-icon{width:12px;height:12px}
+.personal-home .ov-metric-credit{margin-top:10px;padding-top:10px;border-top:1px solid var(--personal-line)}
+.personal-home .ov-metric-credit .credit-bar{height:18px}
+.personal-home .ov-metric-credit .credit-bar i{font-style:normal;font-size:11px;font-weight:600;line-height:18px;text-align:center;color:#fff;white-space:nowrap;overflow:hidden}
+.personal-home .ov-metric-credit .seg-green,.personal-home .ov-credit-legend .dot-green{background:#2563eb}
+.personal-home .ov-metric-credit .seg-red,.personal-home .ov-credit-legend .dot-red{background:#b83130}
+.personal-home .ov-credit-legend{margin-top:8px;gap:6px 14px}
+.personal-home .ov-credit-condition{margin:6px 0 0;font-size:11px;line-height:1.5;color:var(--personal-muted)}
 .personal-home .ov-analysis{min-width:0;margin-bottom:12px;padding:18px 20px;border:1px solid var(--personal-line);border-radius:12px;background:var(--personal-surface);box-shadow:0 6px 20px #17232b0b}
 .personal-home .ov-analysis-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .personal-home .ov-analysis-head h2{display:flex;align-items:center;gap:7px;margin:0;font-size:14px;font-weight:650;color:var(--personal-ink)}

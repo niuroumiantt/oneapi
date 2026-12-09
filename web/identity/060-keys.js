@@ -147,11 +147,11 @@
    :budget.percent>=100?['full','已达上限']:budget.percent>=80?['near','接近上限']:['active','有效'];
   return `<span class="ak-status" data-tone="${tone}">${label}</span>`;
  }
- function keyMeter(key,budget){
+ function keyMeter(key,budget,{detail=false}={}){
   const {used,limit,percent}=budget;
   if(limit===null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用公司额度</span>`;
   const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-  return `<div class="ak-meter"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span></div>`;
+  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?'<small class="ak-meter-note">此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。</small>':''}</div>`;
  }
  const keyModelNames=key=>(key.model_ids||[]).map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
  function personalApiContent(){
@@ -184,8 +184,8 @@
   showDialog(`<section class="ak-detail" data-key-detail="${esc(key.id)}" aria-labelledby="ak-detail-title">
    <header><h2 id="ak-detail-title" tabindex="-1">${esc(key.label)}</h2><p>尾号 <code>${esc(key.key_hint)}</code> ${keyStatus(key,budget)}</p></header>
    <section><h3>${ico('key-round')} Key 信息</h3><dl><div><dt>创建时间</dt><dd>${date(key.created_at)}</dd></div><div><dt>累计调用</dt><dd>${Number(key.calls||0).toLocaleString('zh-CN')} 次</dd></div>${key.revoked_at?`<div><dt>停用时间</dt><dd>${date(key.revoked_at)}</dd></div>`:''}</dl>${key.revoked_at?'':action('paid-rename','改名')}</section>
-   <section><h3>${ico('layers')} 可调用模型</h3>${names.length?`<ul>${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。</p>'}</section>
-   <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget)}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
+   <section><h3>${ico('layers')} 可调用模型 · ${names.length}</h3>${names.length?`<ul class="ak-model-chips">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
+   <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget,{detail:true})}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
    ${key.revoked_at?'':`<footer>${action('paid-revoke','停用 Key')}<small>停用后立即失效，历史用量仍可查看。</small></footer>`}
   </section>`);
   document.getElementById('ak-detail-title')?.focus();

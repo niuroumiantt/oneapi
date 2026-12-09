@@ -26,7 +26,10 @@ function smsConfig(env){
 }
 
 export function config(env=process.env){
- const personalCatalogModels=(env.CUSTOMER_PERSONAL_CATALOG_MODELS||'deepseek-flash,glm-5.3,glm-5.3-flash').split(',').map(id=>id.trim()).filter(Boolean);
+ // Unset = follow CUSTOMER_PAID_MODELS (plaza / Key / 备选库同一源). Explicit env list still narrows personal UI.
+ const personalCatalogModels=env.CUSTOMER_PERSONAL_CATALOG_MODELS==null||env.CUSTOMER_PERSONAL_CATALOG_MODELS===''
+  ? null
+  : env.CUSTOMER_PERSONAL_CATALOG_MODELS.split(',').map(id=>id.trim()).filter(Boolean);
  const priceEntries=(env.CUSTOMER_MODEL_USAGE_PRICES||'').split(',').map(entry=>entry.trim().split('='));
  const usagePrices=Object.fromEntries(priceEntries
   .filter(([id,bps])=>/^[a-z0-9][a-z0-9.-]*$/.test(id)&&/^\d{1,5}$/.test(bps||'')&&Number(bps)>0&&Number(bps)<=10000)

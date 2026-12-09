@@ -252,9 +252,13 @@ function refreshResetLinkCooldown(){
  const employeeCatalog=()=>(employeeCredit.models||[]).map(m=>{const base={hit:Number(m.cached_yuan),miss:Number(m.input_yuan),output:Number(m.output_yuan)},peak={hit:base.hit*m.peak_multiplier,miss:base.miss*m.peak_multiplier,output:base.output*m.peak_multiplier},mult=Number(m.credit_multiplier)>0?Number(m.credit_multiplier):1;return {id:m.id,family:m.family,name:m.name,subtitle:m.tags.join('、'),tags:m.capability_tags||m.tags,uses:m.uses,upstreamId:m.id,creditMultiplier:mult,price:m.peak_multiplier>1?{kind:'timed',offpeak:base,peak}:{kind:'standard',standard:base}};});
  function personalCatalog(){
   if(employeeApi||creditActive())return employeeCatalog();
-  const configured=paidCredit?.configured_model_ids;
   const catalog=window.SemiflyModels||[];
-  return configured?catalog.filter(model=>configured.includes(model.id)):catalog.filter(model=>['deepseek','glm'].includes(model.family));
+  // Same source as plaza / Key: server configured list, else live paid routes — never a separate family filter.
+  const configured=paidCredit?.configured_model_ids;
+  if(Array.isArray(configured)&&configured.length)return catalog.filter(model=>configured.includes(model.id));
+  const live=new Set((paidCredit?.models||[]).map(model=>model.id));
+  if(live.size)return catalog.filter(model=>live.has(model.id));
+  return catalog.filter(model=>model.verified);
  }
  const personalBaseRate=m=>m.price?.kind==='timed'?m.price[personalPricePeriod]:m.price?.standard;
  const personalDiscount=value=>window.SemiflyPrice?.discountedRate(value)||'待发布';
@@ -312,7 +316,7 @@ function refreshResetLinkCooldown(){
   if(!models.length){
    if(!selected)return `<p class="mm-empty">${personalCatalog().length?'全部模型都已加入。':'暂无备选模型。'}</p>`;
    const addHint=employeeApi?'加入':'加入模型库';
-   return `<div class="mm-empty mm-empty-guide" role="status"><div class="mm-empty-visual" aria-hidden="true"><span class="mm-empty-pill">${personalModelLibraryTitle(false)}</span><span class="mm-empty-arrows"><i></i><i></i><i></i></span><span class="mm-empty-pill mm-empty-pill-on">${ico('list-plus')}${personalModelLibraryTitle(true)}</span></div><p>从${personalModelLibraryTitle(false)}点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
+   return `<div class="mm-empty mm-empty-guide" role="status"><p>从右侧${personalModelLibraryTitle(false)}点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
   }
   const group=selected?'selected':'available';
   const size=employeeApi?models.length:window.innerWidth<=700?2:window.innerHeight<800?4:6;
@@ -333,7 +337,7 @@ function refreshResetLinkCooldown(){
   const addAll=`<button type="button" data-live="personal-model-add-all" title="将全部备选模型加入已选模型库" ${available.length?'':'disabled'}>${ico('list-plus')}全选</button>`;
   return `<section class="personal-models my-models${guideEmpty?' mm-needs-pick':''}" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
    ${employeeApi?'':compactSections('models',[['available',availableTitle],['selected',selectedTitle]])}
-   <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}${guideEmpty?`<div class="mm-flow-bridge" aria-hidden="true"><span class="mm-flow-bridge-arrow">${ico('arrow-left')}</span><small>加入</small></div>`:''}</section>
+   <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}</section>
    ${(available.length||!employeeApi)?`<section class="mm-section mm-available${guideEmpty?' mm-available-guide':''}" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title" tabindex="-1">${availableTitle} <span>${available.length}</span></h2>${employeeApi?'<span class="mm-selection-note">加入清单，或直接接入</span>':addAll}</div>${personalModelCollection(available,false)}</section>`:''}
    <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;
@@ -572,14 +576,35 @@ function overviewSplit(){
  const green=overviewBig(s.green_fen),red=overviewBig(s.red_fen),spent=overviewBig(s.spent_red_fen);
  return {green,red,spent,max:green+red+spent};
 }
-function overviewBalanceBlock(available){
- const split=overviewSplit(),green=split?.green??0n,red=split?.red??available??0n,total=split?.max??red,headline=split?green+red:available;
+function overviewGiftCondition(){
+ const packs=(personalBilling?.packs||[]).filter(p=>!p.gift_expired&&p.gift_expires_at&&overviewBig(p.bonus_fen||p.green_exact_fen||0)>0n)
+  .sort((a,b)=>new Date(a.gift_expires_at)-new Date(b.gift_expires_at));
+ const next=packs[0]?.gift_expires_at;
+ if(next){
+  const when=new Date(next).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
+  return `赠送到期 ${when} · 过期作废，实付长期有效`;
+ }
+ const scopes=personalBilling?.credit_scopes||[];
+ const common=scopes.find(r=>!r.model_id&&r.next_gift_expires_at);
+ if(common?.next_gift_expires_at){
+  const when=new Date(common.next_gift_expires_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
+  return `赠送到期 ${when} · 过期作废，实付长期有效`;
+ }
+ return '赠送额度 180 天有效 · 过期作废；实付长期有效，可退按原订单规则';
+}
+function overviewCreditBarMarkup(split,available){
+ const green=split?.green??0n,red=split?.red??available??0n,total=split?.max??(green+red);
  const pct=value=>total>0n?Math.max(0,Math.min(100,Number(value*100n/total))):0;
  const gw=pct(green),rw=pct(red);
+ const condition=overviewGiftCondition();
+ return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付 ${personalMoney(String(red))}">
+   <i class="seg-green" style="width:${gw}%">${gw>=16?`赠送 ${personalMoney(String(green))}`:''}</i><i class="seg-red" style="width:${rw}%">${rw>=16?`实付 ${personalMoney(String(red))}`:''}</i>
+  </div></div><div class="credit-bar-legend ov-credit-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))}</span></div><p class="ov-credit-condition">${esc(condition)}</p>`;
+}
+function overviewBalanceBlock(available){
+ const split=overviewSplit(),headline=split?split.green+split.red:available;
  return `<section class="pd-card pd-balance" aria-label="当前可用额度"><div class="pd-balance-top"><span>同一额度池 · 当前可用</span><b>${headline===null?'—':personalMoney(String(headline))}</b></div>
-  <div class="credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付 ${personalMoney(String(red))}">
-   <i class="seg-green" style="width:${gw}%">${gw>=18?personalMoney(String(green)):''}</i><i class="seg-red" style="width:${rw}%">${rw>=18?personalMoney(String(red)):''}</i>
-  </div></div><div class="credit-bar-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))} · 180 天有效</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))} · 长期有效</span></div></section>`;
+  ${overviewCreditBarMarkup(split,available)}</section>`;
 }
 function overviewRecentCalls(){
  const state=personalCallsState?.owner===me?.user?.id&&!personalCallsState.key?personalCallsState:null;
@@ -674,11 +699,13 @@ function overviewNumbers(available){
 }
 function overviewMetrics(available){
  const n=overviewNumbers(available),money=value=>personalMoney(value);
- const card=(icon,tone,title,items,action)=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}</section>`;
+ const split=overviewSplit();
+ const accountExtra=split&&(split.green>0n||split.red>0n)?`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`:'';
+ const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
   ['当前余额',money(n.available),'按官价额度显示'],
   ['历史消耗',money(n.spent),'按实付金额累计']
- ],{label:'充值',href:'#billing/personal'})
+ ],{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
   ['统计次数',n.counted.toLocaleString('zh-CN'),'已结算且 Token 完整']
@@ -1001,11 +1028,11 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
    :budget.percent>=100?['full','已达上限']:budget.percent>=80?['near','接近上限']:['active','有效'];
   return `<span class="ak-status" data-tone="${tone}">${label}</span>`;
  }
- function keyMeter(key,budget){
+ function keyMeter(key,budget,{detail=false}={}){
   const {used,limit,percent}=budget;
   if(limit===null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用公司额度</span>`;
   const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-  return `<div class="ak-meter"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span></div>`;
+  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?'<small class="ak-meter-note">此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。</small>':''}</div>`;
  }
  const keyModelNames=key=>(key.model_ids||[]).map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
  function personalApiContent(){
@@ -1038,8 +1065,8 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   showDialog(`<section class="ak-detail" data-key-detail="${esc(key.id)}" aria-labelledby="ak-detail-title">
    <header><h2 id="ak-detail-title" tabindex="-1">${esc(key.label)}</h2><p>尾号 <code>${esc(key.key_hint)}</code> ${keyStatus(key,budget)}</p></header>
    <section><h3>${ico('key-round')} Key 信息</h3><dl><div><dt>创建时间</dt><dd>${date(key.created_at)}</dd></div><div><dt>累计调用</dt><dd>${Number(key.calls||0).toLocaleString('zh-CN')} 次</dd></div>${key.revoked_at?`<div><dt>停用时间</dt><dd>${date(key.revoked_at)}</dd></div>`:''}</dl>${key.revoked_at?'':action('paid-rename','改名')}</section>
-   <section><h3>${ico('layers')} 可调用模型</h3>${names.length?`<ul>${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。</p>'}</section>
-   <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget)}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
+   <section><h3>${ico('layers')} 可调用模型 · ${names.length}</h3>${names.length?`<ul class="ak-model-chips">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
+   <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget,{detail:true})}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
    ${key.revoked_at?'':`<footer>${action('paid-revoke','停用 Key')}<small>停用后立即失效，历史用量仍可查看。</small></footer>`}
   </section>`);
   document.getElementById('ak-detail-title')?.focus();

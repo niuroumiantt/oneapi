@@ -15,7 +15,7 @@ export const paidRoutes=async(pool,cfg)=>{const [routes,blocked]=await Promise.a
 function customerCatalogModelIds(cfg,personal){
  const models=cfg.customerPaid?.models||[];
  const catalog=cfg.customerPaid?.personalCatalogModels;
- return personal&&catalog?models.filter(id=>catalog.includes(id)):models;
+ return personal&&Array.isArray(catalog)&&catalog.length?models.filter(id=>catalog.includes(id)):models;
 }
 export function customerUsagePrices(routes,cfg,{personal=false}={}){
  const visible=customerCatalogModelIds(cfg,personal);

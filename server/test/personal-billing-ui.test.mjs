@@ -39,15 +39,17 @@ test('Recharge is 1:1 without a code and only a discount code creates gift credi
  assert.doesNotMatch(pack,/vip_default:true/);
  assert.match(pack,/Recharge is 1:1 by default/);
  assert.match(pack,/charge N yuan, receive N yuan/);
- assert.match(source,/充多少到账多少。持有折扣码/);
+ assert.match(source,/充多少到账多少/);
+ assert.match(source,/充 N 送 N/);
  assert.doesNotMatch(source,/VIP 身份已自动享受专属折扣/);
  const estimate=source.slice(source.indexOf(' function refreshRechargeEstimate('),source.indexOf(' function personalRechargeCompact('));
  assert.match(estimate,/Math\.floor\(cash\*100\/percent\)/);
  assert.doesNotMatch(estimate,/face_fen:cash,appliedPromo:null/);
  assert.match(source,/const isGiftRecharge=/);
  const breakdown=source.slice(source.indexOf('const rechargeAmounts='),source.indexOf('const rechargeBreakdown='));
- assert.match(breakdown,/if\(!isGiftRecharge\(data\)\)return \[\['实付'/);
- assert.doesNotMatch(breakdown,/到账额度/);
+ assert.match(breakdown,/if\(!isGiftRecharge\(data\)\)return \[\['充值金额'/);
+ assert.match(breakdown,/\['到账额度'/);
+ assert.match(breakdown,/\['送'/);
 });
 test('timed model period selector spans the full card so the model name never wraps vertically',()=>{
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
