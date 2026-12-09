@@ -9,30 +9,22 @@ function overviewSplit(){
  const green=overviewBig(s.green_fen),red=overviewBig(s.red_fen),spent=overviewBig(s.spent_red_fen);
  return {green,red,spent,max:green+red+spent};
 }
-function overviewGiftCondition(){
+function overviewGiftNote(split){
+ const green=split?.green??0n;
+ if(green<=0n)return '';
  const packs=(personalBilling?.packs||[]).filter(p=>!p.gift_expired&&p.gift_expires_at&&overviewBig(p.bonus_fen||p.green_exact_fen||0)>0n)
   .sort((a,b)=>new Date(a.gift_expires_at)-new Date(b.gift_expires_at));
- const next=packs[0]?.gift_expires_at;
- if(next){
-  const when=new Date(next).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
-  return `赠送到期 ${when} · 过期作废，实付长期有效`;
- }
- const scopes=personalBilling?.credit_scopes||[];
- const common=scopes.find(r=>!r.model_id&&r.next_gift_expires_at);
- if(common?.next_gift_expires_at){
-  const when=new Date(common.next_gift_expires_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
-  return `赠送到期 ${when} · 过期作废，实付长期有效`;
- }
- return '赠送额度 180 天有效 · 过期作废；实付长期有效，可退按原订单规则';
+ const next=packs[0]?.gift_expires_at||(personalBilling?.credit_scopes||[]).find(r=>!r.model_id&&r.next_gift_expires_at)?.next_gift_expires_at;
+ const when=next?new Date(next).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'';
+ return when?`赠送 ${personalMoney(String(green))}，有效期至 ${when}`:`赠送 ${personalMoney(String(green))}，180 天内有效`;
 }
 function overviewCreditBarMarkup(split,available){
  const green=split?.green??0n,red=split?.red??available??0n,total=split?.max??(green+red);
  const pct=value=>total>0n?Math.max(0,Math.min(100,Number(value*100n/total))):0;
- const gw=pct(green),rw=pct(red);
- const condition=overviewGiftCondition();
- return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付 ${personalMoney(String(red))}">
-   <i class="seg-green" style="width:${gw}%">${gw>=16?`赠送 ${personalMoney(String(green))}`:''}</i><i class="seg-red" style="width:${rw}%">${rw>=16?`实付 ${personalMoney(String(red))}`:''}</i>
-  </div></div><div class="credit-bar-legend ov-credit-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))}</span></div><p class="ov-credit-condition">${esc(condition)}</p>`;
+ const note=overviewGiftNote(split);
+ return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="${note||`可用 ${personalMoney(String(green+red))}`}">
+   <i class="seg-green" style="width:${pct(green)}%"></i><i class="seg-red" style="width:${pct(red)}%"></i>
+  </div></div>${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
 }
 function overviewBalanceBlock(available){
  const split=overviewSplit(),headline=split?split.green+split.red:available;
@@ -136,8 +128,7 @@ function overviewMetrics(available){
  const accountExtra=split&&(split.green>0n||split.red>0n)?`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`:'';
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),'按官价额度显示'],
-  ['历史消耗',money(n.spent),'按实付金额累计']
+  ['当前余额',money(n.available),'按官价额度显示']
  ],{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],

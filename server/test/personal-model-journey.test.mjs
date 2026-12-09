@@ -14,7 +14,7 @@ function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=cat
  return vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
 test('model market hides unmounted models and keeps unknown routes off the wrong model',()=>{
- const nodes={'market-detail':{},'model-grid':{}};
+ const nodes={'market-detail':{},'model-grid':{},'mx-price-host':{}};
  const window={SemiflyModels:catalog};
  const document={getElementById:id=>nodes[id]??null,querySelector:()=>null,addEventListener(){}};
  const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:false})});
@@ -29,6 +29,8 @@ test('model market hides unmounted models and keeps unknown routes off the wrong
  }
  window.ModelExplorer.route('glm-5.3',live);
  assert.match(nodes['market-detail'].innerHTML,/data-model-id="glm-5\.3"/);
+ assert.match(nodes['market-detail'].innerHTML,/官方 API 价/);
+ assert.doesNotMatch(nodes['market-detail'].innerHTML,/你的消耗/);
  window.ModelExplorer.route(null,live);
  assert.match(nodes['market-detail'].innerHTML,/data-model-id="deepseek-flash"/);
 });
@@ -41,7 +43,7 @@ test('personal and embedded employee workspaces only link to public model profil
   vm.runInContext(background,context);
   const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
   assert.match(html,/<a href="#market\/glm-5\.3"/);
-  assert.match(html,/<td>GLM-5\.3-FlashX<\/td>/);
+  assert.match(html,/>GLM-5\.3-FlashX</);
   assert.doesNotMatch(html,/#market\/glm-5\.3-flashx/);
  }
  const entry=readFileSync(new URL('../../web/employee-api.html',import.meta.url),'utf8');
@@ -58,14 +60,14 @@ test('direct Key action is offered in the candidate library and capability tags 
  const selected=vm.runInContext('personalModelCollection(catalog,true)',context);
  assert.doesNotMatch(selected,/personal-model-use/);
  assert.match(selected,/personal-model-remove/);
- assert.match(html,/<div class="mm-tags"><span>图文<\/span><span>编程<\/span><\/div>/);
+ assert.match(html,/<span class="mm-tags"><span>图文<\/span><span>编程<\/span><\/span>/);
+ assert.match(html,/mm-row/);
+ assert.match(html,/mm-actions/);
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
- assert.match(css,/\.mm-tags\{display:flex;flex-wrap:nowrap;gap:6px\}/);
- assert.doesNotMatch(css,/\.mm-tags[^{}]*\{[^}]*flex-wrap:wrap/);
- assert.doesNotMatch(css,/\.mm-available th:nth-child\(2\) \{ width:56px; \}/);
- assert.match(css,/\.mm-available td:first-child a \{[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
- assert.doesNotMatch(css,/\.mm-available td:first-child a \{ overflow-wrap:anywhere; \}/);
- assert.match(css,/\.mm-available th:last-child \{ width:200px; \}/);
+ assert.match(css,/\.my-models\.mm-flow \.mm-columns/);
+ assert.match(css,/\.my-models \.mm-row/);
+ assert.match(css,/mm-flow-bridge/);
+ assert.match(css,/\.mm-row-meta \.mm-tags\{display:inline-flex;gap:4px;flex-wrap:nowrap\}/);
 });
 
 test('empty selected models show a right-to-left pick guide',()=>{

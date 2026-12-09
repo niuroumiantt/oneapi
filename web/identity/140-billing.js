@@ -76,9 +76,7 @@
   container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>充 <b>—</b> · 送 <b>—</b> · 到账 <b>—</b></p></div>
    <div class="pb-allocation-total" hidden></div>
    <div class="pb-estimate-models" hidden></div>
-   <div class="pb-estimate-foot" hidden><p></p><nav aria-label="模型额度分页" hidden>
-    <button type="button" data-live="recharge-estimate-page">上一页</button><span></span><button type="button" data-live="recharge-estimate-page">下一页</button>
-   </nav></div>
+   <div class="pb-estimate-foot" hidden><p></p></div>
    <p class="pb-estimate-status" role="status" hidden></p>`;
  }
  function rechargeEstimateMessage(container,message){
@@ -94,25 +92,20 @@
   container.classList.toggle('pb-has-promotion',promotion);
   const received=Number(quote.face_fen),paid=Number(quote.amount_fen),gift=Math.max(0,received-paid);
   const models=quote.models||[];
-  const size=3,pages=Math.max(1,Math.ceil(models.length/size));
-  rechargeEstimatePage=Math.min(rechargeEstimatePage,pages-1);
-  const visibleModels=models.slice(rechargeEstimatePage*size,(rechargeEstimatePage+1)*size);
   const grid=container.querySelector('.pb-estimate-models');
-  const period=personalPricePeriod==='peak'?'peak':'offpeak';
   const catalog=window.SemiflyModels||[];
   const peakHours='高峰：工作日 9:00–12:00、14:00–18:00（北京时间，法定节假日除外）；其余为空闲。';
-  const layout=JSON.stringify(visibleModels.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
+  const layout=JSON.stringify(models.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
   if(grid.dataset.layout!==layout){
-   grid.innerHTML=visibleModels.map(({id,name,credit_multiplier})=>{
+   grid.innerHTML=models.map(({id,name,credit_multiplier})=>{
     const mult=Number(credit_multiplier)>0?Number(credit_multiplier):1;
     const price=catalog.find(model=>model.id===id)?.price;
     const timed=price?.kind==='timed';
-    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>你的消耗 = 官方 Token 价 × ${mult}x，从同一额度池扣除。${timed?peakHours:''}</small></section>`;
+    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':id.startsWith('kimi')||id.includes('moonshot')?'<span class="pb-model-brand-text">Kimi</span>':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>${timed?peakHours:'同一额度池扣费。'}</small></section>`;
    }).join('');
    grid.dataset.layout=layout;
   }
-  grid.querySelectorAll('[data-recharge-period]').forEach(select=>{select.value=period;});
-  grid.hidden=!visibleModels.length;
+  grid.hidden=!models.length;
   const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
   setText(container.querySelector('h2'),'本次到账额度');
   const totals=container.querySelector('.pb-estimate-head p');
@@ -126,14 +119,6 @@
   foot.hidden=false;
   const note=promotion?`促销码已应用：充 ${personalMoney(paid)} 送 ${personalMoney(gift)}，到账 ${personalMoney(received)}，全部进入同一额度池。`:'未使用促销码：充多少到账多少，全部记为实付。';
   setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示 1:1 试算。':''));
-  const nav=foot.querySelector('nav');
-  nav.hidden=pages<=1;
-  setText(nav.querySelector('span'),`${rechargeEstimatePage+1} / ${pages}`);
-  const [previous,next]=nav.querySelectorAll('button');
-  previous.dataset.page=rechargeEstimatePage-1;
-  next.dataset.page=rechargeEstimatePage+1;
-  previous.disabled=rechargeEstimatePage===0;
-  next.disabled=rechargeEstimatePage+1===pages;
   rechargeEstimateMessage(container,'');
   const help=host.querySelector('#cw-offer-help');
   if(help){

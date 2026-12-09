@@ -306,7 +306,7 @@ function refreshResetLinkCooldown(){
   const shared=personalScopeAmount(rows.find(r=>!r.model_id)),own=personalScopeAmount(rows.find(r=>r.model_id===id)),total=shared+own;
   const model=paidCredit?.models?.find(model=>model.id===id),mult=Number(model?.credit_multiplier)>0?Number(model.credit_multiplier):1;
   const legacy=own>0n?' · 含历史专属余额 '+personalScopeMoney(own):'';
-  return `<b>${personalScopeMoney(total)}</b><small>${total>0?`同一额度池 · 算力倍率 ${mult}x${legacy}`:'暂无额度'}</small>`;
+  return `<span class="mm-balance-inline"><b>${personalScopeMoney(total)}</b><small>${total>0?`同一额度池 · ${mult}x${legacy}`:'暂无额度'}</small></span>`;
  }
  let personalCompactViews={home:'trends',models:'available',billing:'payment'};
  const personalModelPages={selected:0,available:0};
@@ -318,27 +318,27 @@ function refreshResetLinkCooldown(){
    const addHint=employeeApi?'加入':'加入模型库';
    return `<div class="mm-empty mm-empty-guide" role="status"><p>从右侧${personalModelLibraryTitle(false)}点「${addHint}」，放进这里后再一键生成 Key。</p></div>`;
   }
-  const group=selected?'selected':'available';
-  const size=employeeApi?models.length:window.innerWidth<=700?2:window.innerHeight<800?4:6;
-  const pages=Math.ceil(models.length/size),page=Math.min(personalModelPages[group],pages-1);
-  personalModelPages[group]=page;
   const useLabel=employeeApi?'一键接入':'生成单模型 Key',addLabel=employeeApi?'加入':'加入模型库';
-  return `<table class="mm-table${employeeApi?'':' mm-scoped'}" data-nosort aria-label="${personalModelLibraryTitle(selected)}"><thead><tr><th>模型</th><th>能力</th><th>开放状态</th><th>输入 / 输出</th>${employeeApi?'':'<th>该模型额度</th>'}<th><span class="mm-sr-only">操作</span></th></tr></thead><tbody>${models.slice(page*size,(page+1)*size).map(m=>{
+  return `<ul class="mm-list" aria-label="${personalModelLibraryTitle(selected)}">${models.map(m=>{
    const rate=personalBaseRate(m),access=personalModelAccess(m),tags=[m.capabilities?.input?.includes('image')?'图文':'文本',m.uses.includes('coding')?'编程':'推理'];
    const useAction=selected&&!employeeApi?'':access.action
     ? `<button type="button" class="mm-use" data-live="personal-model-use" data-id="${esc(m.id)}" aria-label="${useLabel} ${esc(m.name)}" title="为此模型生成独立 Key 并查看设置方法">${ico('key-round')}${useLabel}</button>`
     : employeeApi?'<span class="mm-wait">待开放</span>':'';
-   return `<tr><td>${Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name)}</td><td><div class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div></td><td class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</td><td class="mm-price"><span>${personalPrice(rate.miss)}</span><em>/</em><span>${personalPrice(rate.output)}</span></td>${employeeApi?'':`<td class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</td>`}<td><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></td></tr>`;
-  }).join('')}</tbody></table>${pages>1?`<nav class="pu-pages mm-pages" aria-label="${personalModelLibraryTitle(selected)}分页"><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="personal-model-page" data-group="${group}" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}`;
+   const name=Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name);
+   return `<li class="mm-row"><div class="mm-row-main"><div class="mm-row-title">${name}<span class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</span></div><div class="mm-row-meta"><span class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</span><span class="mm-price">${personalPrice(rate.miss)} / ${personalPrice(rate.output)}</span>${employeeApi?'':`<span class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</span>`}</div></div><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></li>`;
+  }).join('')}</ul>`;
  }
  function personalModelsContent(){
   const chosen=new Set(personalChosenModels()),catalog=personalCatalog(),selected=catalog.filter(m=>chosen.has(m.id)),available=catalog.filter(m=>!chosen.has(m.id)),callable=(paidCredit?.models||[]).filter(m=>chosen.has(m.id)),guideEmpty=!selected.length&&!!available.length;
   const [selectedTitle,availableTitle]=[personalModelLibraryTitle(true),personalModelLibraryTitle(false)];
   const addAll=`<button type="button" data-live="personal-model-add-all" title="将全部备选模型加入已选模型库" ${available.length?'':'disabled'}>${ico('list-plus')}全选</button>`;
-  return `<section class="personal-models my-models${guideEmpty?' mm-needs-pick':''}" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
+  return `<section class="personal-models my-models mm-flow${guideEmpty?' mm-needs-pick':''}" data-compact-section="${personalCompactViews.models}" aria-labelledby="pm-title"><header class="mm-heading"><div><h1 id="pm-title">我的模型</h1><p class="mm-intro">Key 决定可调用的模型；额度按模型分别核对。</p></div><nav class="mm-head-actions" aria-label="模型与密钥"><a href="#market">模型广场${ico('arrow-up-right')}</a><a href="#personal/keys" data-live="personal-model-manage">管理 Key${ico('arrow-right')}</a></nav></header>
    ${employeeApi?'':compactSections('models',[['available',availableTitle],['selected',selectedTitle]])}
+   <div class="mm-columns">
    <section class="mm-section mm-selected${guideEmpty?' mm-selected-empty':''}" aria-labelledby="mm-selected-title"><div class="mm-section-head"><div class="mm-selection-heading"><h2 id="mm-selected-title" tabindex="-1">${selectedTitle} <span>${selected.length}</span></h2>${selected.length?`<span class="mm-selection-note">${callable.length} 个可用于 Key${selected.length>callable.length?` · ${selected.length-callable.length} 个待开放`:''}</span>`:''}</div><div class="mm-section-actions">${employeeApi&&available.length?addAll:''}<button type="button" data-live="personal-model-clear" ${selected.length?'':'disabled'}>${ico('list-x')}清除</button><button type="button" class="mm-generate" data-live="connect-selected" ${callable.length&&paidCredit?.enabled?'':'disabled'}>${ico('key-round')}${employeeApi?'为已选模型生成 Key':'从模型库生成 Key'}</button></div></div>${personalModelCollection(selected,true)}</section>
+   <div class="mm-flow-bridge" aria-hidden="true"><span class="mm-flow-bridge-arrow">${ico('arrow-left')}</span><small>加入</small></div>
    ${(available.length||!employeeApi)?`<section class="mm-section mm-available${guideEmpty?' mm-available-guide':''}" aria-labelledby="mm-available-title"><div class="mm-section-head"><h2 id="mm-available-title" tabindex="-1">${availableTitle} <span>${available.length}</span></h2>${employeeApi?'<span class="mm-selection-note">加入清单，或直接接入</span>':addAll}</div>${personalModelCollection(available,false)}</section>`:''}
+   </div>
    <footer class="mm-foot"><span>官网价 · 元 / 百万 Token${employeeApi?'':'。所有模型共用同一额度池；结算占用与 Key 上限以调用时为准。'}</span><label>DeepSeek 时段<select data-personal-price-period aria-label="DeepSeek 价格时段"><option value="offpeak" ${personalPricePeriod==='offpeak'?'selected':''}>空闲</option><option value="peak" ${personalPricePeriod==='peak'?'selected':''}>高峰</option></select></label></footer>
   </section>`;
  }
@@ -576,30 +576,22 @@ function overviewSplit(){
  const green=overviewBig(s.green_fen),red=overviewBig(s.red_fen),spent=overviewBig(s.spent_red_fen);
  return {green,red,spent,max:green+red+spent};
 }
-function overviewGiftCondition(){
+function overviewGiftNote(split){
+ const green=split?.green??0n;
+ if(green<=0n)return '';
  const packs=(personalBilling?.packs||[]).filter(p=>!p.gift_expired&&p.gift_expires_at&&overviewBig(p.bonus_fen||p.green_exact_fen||0)>0n)
   .sort((a,b)=>new Date(a.gift_expires_at)-new Date(b.gift_expires_at));
- const next=packs[0]?.gift_expires_at;
- if(next){
-  const when=new Date(next).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
-  return `赠送到期 ${when} · 过期作废，实付长期有效`;
- }
- const scopes=personalBilling?.credit_scopes||[];
- const common=scopes.find(r=>!r.model_id&&r.next_gift_expires_at);
- if(common?.next_gift_expires_at){
-  const when=new Date(common.next_gift_expires_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
-  return `赠送到期 ${when} · 过期作废，实付长期有效`;
- }
- return '赠送额度 180 天有效 · 过期作废；实付长期有效，可退按原订单规则';
+ const next=packs[0]?.gift_expires_at||(personalBilling?.credit_scopes||[]).find(r=>!r.model_id&&r.next_gift_expires_at)?.next_gift_expires_at;
+ const when=next?new Date(next).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'';
+ return when?`赠送 ${personalMoney(String(green))}，有效期至 ${when}`:`赠送 ${personalMoney(String(green))}，180 天内有效`;
 }
 function overviewCreditBarMarkup(split,available){
  const green=split?.green??0n,red=split?.red??available??0n,total=split?.max??(green+red);
  const pct=value=>total>0n?Math.max(0,Math.min(100,Number(value*100n/total))):0;
- const gw=pct(green),rw=pct(red);
- const condition=overviewGiftCondition();
- return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付 ${personalMoney(String(red))}">
-   <i class="seg-green" style="width:${gw}%">${gw>=16?`赠送 ${personalMoney(String(green))}`:''}</i><i class="seg-red" style="width:${rw}%">${rw>=16?`实付 ${personalMoney(String(red))}`:''}</i>
-  </div></div><div class="credit-bar-legend ov-credit-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付 ${personalMoney(String(red))}</span></div><p class="ov-credit-condition">${esc(condition)}</p>`;
+ const note=overviewGiftNote(split);
+ return `<div class="ov-credit-bar credit-bar-outline"><div class="credit-bar" role="img" aria-label="${note||`可用 ${personalMoney(String(green+red))}`}">
+   <i class="seg-green" style="width:${pct(green)}%"></i><i class="seg-red" style="width:${pct(red)}%"></i>
+  </div></div>${note?`<p class="ov-credit-condition">${esc(note)}</p>`:''}`;
 }
 function overviewBalanceBlock(available){
  const split=overviewSplit(),headline=split?split.green+split.red:available;
@@ -703,8 +695,7 @@ function overviewMetrics(available){
  const accountExtra=split&&(split.green>0n||split.red>0n)?`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`:'';
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),'按官价额度显示'],
-  ['历史消耗',money(n.spent),'按实付金额累计']
+  ['当前余额',money(n.available),'按官价额度显示']
  ],{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
@@ -1804,9 +1795,7 @@ const rechargeAmounts=data=>{
   container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>充 <b>—</b> · 送 <b>—</b> · 到账 <b>—</b></p></div>
    <div class="pb-allocation-total" hidden></div>
    <div class="pb-estimate-models" hidden></div>
-   <div class="pb-estimate-foot" hidden><p></p><nav aria-label="模型额度分页" hidden>
-    <button type="button" data-live="recharge-estimate-page">上一页</button><span></span><button type="button" data-live="recharge-estimate-page">下一页</button>
-   </nav></div>
+   <div class="pb-estimate-foot" hidden><p></p></div>
    <p class="pb-estimate-status" role="status" hidden></p>`;
  }
  function rechargeEstimateMessage(container,message){
@@ -1822,25 +1811,20 @@ const rechargeAmounts=data=>{
   container.classList.toggle('pb-has-promotion',promotion);
   const received=Number(quote.face_fen),paid=Number(quote.amount_fen),gift=Math.max(0,received-paid);
   const models=quote.models||[];
-  const size=3,pages=Math.max(1,Math.ceil(models.length/size));
-  rechargeEstimatePage=Math.min(rechargeEstimatePage,pages-1);
-  const visibleModels=models.slice(rechargeEstimatePage*size,(rechargeEstimatePage+1)*size);
   const grid=container.querySelector('.pb-estimate-models');
-  const period=personalPricePeriod==='peak'?'peak':'offpeak';
   const catalog=window.SemiflyModels||[];
   const peakHours='高峰：工作日 9:00–12:00、14:00–18:00（北京时间，法定节假日除外）；其余为空闲。';
-  const layout=JSON.stringify(visibleModels.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
+  const layout=JSON.stringify(models.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
   if(grid.dataset.layout!==layout){
-   grid.innerHTML=visibleModels.map(({id,name,credit_multiplier})=>{
+   grid.innerHTML=models.map(({id,name,credit_multiplier})=>{
     const mult=Number(credit_multiplier)>0?Number(credit_multiplier):1;
     const price=catalog.find(model=>model.id===id)?.price;
     const timed=price?.kind==='timed';
-    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>你的消耗 = 官方 Token 价 × ${mult}x，从同一额度池扣除。${timed?peakHours:''}</small></section>`;
+    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':id.startsWith('kimi')||id.includes('moonshot')?'<span class="pb-model-brand-text">Kimi</span>':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>${timed?peakHours:'同一额度池扣费。'}</small></section>`;
    }).join('');
    grid.dataset.layout=layout;
   }
-  grid.querySelectorAll('[data-recharge-period]').forEach(select=>{select.value=period;});
-  grid.hidden=!visibleModels.length;
+  grid.hidden=!models.length;
   const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
   setText(container.querySelector('h2'),'本次到账额度');
   const totals=container.querySelector('.pb-estimate-head p');
@@ -1854,14 +1838,6 @@ const rechargeAmounts=data=>{
   foot.hidden=false;
   const note=promotion?`促销码已应用：充 ${personalMoney(paid)} 送 ${personalMoney(gift)}，到账 ${personalMoney(received)}，全部进入同一额度池。`:'未使用促销码：充多少到账多少，全部记为实付。';
   setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示 1:1 试算。':''));
-  const nav=foot.querySelector('nav');
-  nav.hidden=pages<=1;
-  setText(nav.querySelector('span'),`${rechargeEstimatePage+1} / ${pages}`);
-  const [previous,next]=nav.querySelectorAll('button');
-  previous.dataset.page=rechargeEstimatePage-1;
-  next.dataset.page=rechargeEstimatePage+1;
-  previous.disabled=rechargeEstimatePage===0;
-  next.disabled=rechargeEstimatePage+1===pages;
   rechargeEstimateMessage(container,'');
   const help=host.querySelector('#cw-offer-help');
   if(help){

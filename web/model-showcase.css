@@ -398,8 +398,8 @@ html body.catalog-active{height:100dvh;overflow:hidden}
 #market-view .mx-rate-table th { font-size: 12px; font-weight: 600; }
 #market-view .mx-rate-table th:first-child { text-align: left; }
 #market-view .mx-rate-table td { font-size: clamp(15px, 1.3vw, 22px); font-weight: 650; }
-#market-view .mx-rate-table thead th:nth-child(2) { color: #939084; font-weight: 500; }
-#market-view .mx-rate-table td:nth-child(3) { font-size: clamp(14px, 1.15vw, 19px); color: #ff4f00; }
+#market-view .mx-rate-table thead th:nth-child(2),
+#market-view .mx-rate-table td:nth-child(2) { color: #201515; font-weight: 650; }
 #market-view .mx-credit-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: #ffe8de; color: #ff4f00; font-size: 12px; line-height: 1.6; }
 .mx-recharge { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #market-view .mx-recharge p { margin: 0; font-size: 12px; line-height: 1.5; color: #5c564c; }

@@ -58,21 +58,18 @@
   return {rates,selected,creditMult:creditMultiplier(m)};
  }
  function pricePanel(m){
-  const {rates:r,selected,creditMult}=pricing(m),obs=observation(m);
+  const {rates:r,selected}=pricing(m),obs=observation(m);
   const atPeak=m.price.kind==='timed'&&selected==='peak';
-  // Our price multiplier: effective charge = official price x this rate.
-  const charge=r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Number(v)*creditMult]));
-  const charged=charge(r);
   const observed=atPeak?obs?.peak_rates:obs?.rates;
   const checked=observed&&obs.checked_at?new Date(obs.checked_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):null;
   const freshness=observed?(obs.status==='fresh'?'官网已核对':'快照已过期，请核对官网'):atPeak?'高峰价暂为目录参考价 · 官网自动核对暂不可用':'目录参考价 · 官网自动核对暂不可用';
   return `<aside class="mx-price" aria-label="官方 API 价格">
    <header><div class="mx-price-heading">${icon('receipt-text')}<div><h3>官方 API 价格</h3><span>元 / 百万 Token</span></div></div><span class="mx-price-brand">${brandLogo(m)}</span></header>
    <table class="mx-rate-table" data-nosort>
-    <thead><tr><th scope="col">计费项</th><th scope="col">官方 API 价</th><th scope="col">你的消耗</th></tr></thead>
-    <tbody>${rateItems.map(([label,key])=>`<tr><th scope="row">${label}</th><td>${money(r[key])}</td><td>${money(charged[key])}</td></tr>`).join('')}</tbody>
+    <thead><tr><th scope="col">计费项</th><th scope="col">官方 API 价</th></tr></thead>
+    <tbody>${rateItems.map(([label,key])=>`<tr><th scope="row">${label}</th><td>${money(r[key])}</td></tr>`).join('')}</tbody>
    </table>
-   <p class="mx-credit-note">算力倍率 ${creditMult}x${creditMult===1?'（按官价计费）':creditMult<1?`（约 ${Math.round(creditMult*100)} 折）`:'（高于官价）'} · 你的消耗 = 官价 × 倍率，从同一额度池扣除</p>
+   <p class="mx-credit-note">广场展示官网价。充值优惠与扣费说明见工作台。</p>
    <div class="mx-recharge"><p><strong>限时促销</strong></p><a href="#billing/personal">查看充值优惠 <span aria-hidden="true">→</span></a></div>
    ${m.price.kind==='timed'?`<div class="mx-period" aria-label="计价时段">${[['auto','当前时段'],['offpeak','空闲时段'],['peak','高峰时段']].map(([id,label])=>`<button data-mx-period="${id}" aria-pressed="${period===id}">${label}</button>`).join('')}</div><p class="mx-period-note">${period==='auto'?(selected?`北京时间 · 当前${selected==='peak'?'高峰':'空闲'}时段`:'当前时段未确认，暂列空闲参考价'):'正在查看'+(period==='peak'?'高峰':'空闲')+'时段价格'}</p>`:'<p class="mx-period-note">标准 API 价格 · 不分高峰 / 空闲</p>'}<div class="mx-price-source"><a href="${esc(m.price.source)}" target="_blank" rel="noopener noreferrer">官方计费文档 ↗</a><button data-mx-refresh ${loading?'disabled':''}>${loading?'刷新中…':'刷新价格'}</button></div><p class="mx-freshness">${freshness}${checked?`<br>最近核对 ${esc(checked)} · 北京时间`:''}</p></aside>`;
  }
@@ -111,8 +108,8 @@
   return `<dl class="mx-specs">${[['官方上下文',m.context],['官方最大输出',m.maxOutput],['思考模式',m.thinking==='switchable'?'默认开启，可关闭':m.thinking==='always'?'始终开启':'—'],['平台输入',Array.isArray(c.input)?c.input.join('、'):'—'],['工具调用',c.tool_calling?'支持':'待确认']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v||'—')}</dd></div>`).join('')}</dl><p class="mx-boundary">本页为目录简版；详细场景文案仅对主力型号提供。</p>`;
  }
  function paneBillingLite(m){
-  const {rates:r,creditMult}=pricing(m);
-  return `<div class="mx-billing"><section><h3>按实际 Token 用量计费</h3><p>你的消耗 = 官价 × 算力倍率 ${creditMult}x${m.price?.kind==='timed'?'（DeepSeek 另计高峰）':''}，从同一额度池扣除。</p><p>输入未命中 ${money(r.miss)} · 缓存 ${money(r.hit)} · 输出 ${money(r.output)}（元 / 百万 Token）。</p></section></div>`;
+  const {rates:r}=pricing(m);
+  return `<div class="mx-billing"><section><h3>按实际 Token 用量计费</h3><p>广场展示官网价${m.price?.kind==='timed'?'（DeepSeek 另计高峰）':''}；优惠与扣费说明见工作台。</p><p>输入未命中 ${money(r.miss)} · 缓存 ${money(r.hit)} · 输出 ${money(r.output)}（元 / 百万 Token）。</p></section></div>`;
  }
  function draw(){
   const list=catalog();
