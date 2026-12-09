@@ -43,8 +43,41 @@ export async function readPersonalUsage(pool,owner,period='month',{allocated=fal
   add(models.get(row.model_id),row);add(keys.get(row.key_id),row);add(totals,row);
  }
  if(allocated)for(const row of [totals,...models.values(),...keys.values()])row.cash_fen=String(BigInt(row.cash_fen)/10000000000n);
- const order=(a,b)=>BigInt(a.cash_fen)===BigInt(b.cash_fen)?a.name.localeCompare(b.name):BigInt(a.cash_fen)>BigInt(b.cash_fen)?-1:1;
- return {period,totals,models:[...models.values()].sort(order),keys:[...keys.values()].sort(order)};
+ const order=(a,b)=>BigInt(a.cash_fen)===BigInt(b.cash_fen)?(a.name||a.label||'').localeCompare(b.name||b.label||''):BigInt(a.cash_fen)>BigInt(b.cash_fen)?-1:1;
+ let sources=[];
+ if(!allocated){
+  const funding=await pool.query(`
+   WITH bounds AS (
+    SELECT CASE $2::text
+     WHEN 'month' THEN date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'
+     WHEN 'week' THEN now()-interval '7 days'
+     ELSE '-infinity'::timestamptz END AS start_at
+   )
+   SELECT coalesce(funding.label,'官价') AS label,
+    count(*)::text AS calls,
+    coalesce(sum(c.input_tokens),0)::text AS input_tokens,
+    coalesce(sum(c.output_tokens),0)::text AS output_tokens,
+    coalesce(sum(cash.cash_fen),0)::text AS cash_fen
+   ${usageSource(false)}
+   CROSS JOIN bounds
+   LEFT JOIN LATERAL (
+    SELECT sum(cc.cash_fen) AS cash_fen FROM credit_consumptions cc
+    WHERE cc.call_id=c.id AND c.status='settled'
+   ) cash ON true
+   LEFT JOIN LATERAL (
+    SELECT ${FUNDING_LABEL} AS label
+    FROM credit_consumptions cc JOIN credit_packs p ON p.id=cc.pack_id
+    LEFT JOIN payment_orders o ON p.source_kind='payment' AND o.id=p.source_id
+    ${FUNDING_LABEL_JOINS}
+    WHERE cc.call_id=c.id
+   ) funding ON true
+   WHERE a.owner_id=$1 AND k.purpose='api' AND c.created_at>=bounds.start_at
+   GROUP BY 1
+  `,[owner,period]);
+  sources=funding.rows.map(row=>({label:row.label,calls:row.calls,input_tokens:row.input_tokens,output_tokens:row.output_tokens,cash_fen:row.cash_fen}))
+   .sort((a,b)=>BigInt(a.cash_fen)===BigInt(b.cash_fen)?a.label.localeCompare(b.label):BigInt(a.cash_fen)>BigInt(b.cash_fen)?-1:1);
+ }
+ return {period,totals,models:[...models.values()].sort(order),keys:[...keys.values()].sort(order),sources};
 }
 export function personalUsageRoutes(app,pool,requireCustomer){
  app.get('/api/customer-credit/usage/chart',requireCustomer,async(req,res)=>{

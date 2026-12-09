@@ -8,14 +8,15 @@ test('usage merges model and key totals without losing integer precision or revo
   {key_id:'a',model_id:'glm-5.3',label:'Key A',key_hint:'A',calls:'1',input_tokens:'4',output_tokens:'2',cash_fen:'10',unsettled_calls:'0'},
   {key_id:'b',model_id:'deepseek-flash',label:'Key B',key_hint:'B',revoked_at:'2026-11-01',calls:'2',input_tokens:'3',output_tokens:'1',cash_fen:'5',unsettled_calls:'0'}
  ];
- const result=await readPersonalUsage({query:async(sql,args)=>{assert.deepEqual(args,['owner','all']);assert.match(sql,/a.owner_id=\$1/);assert.match(sql,/k.purpose='api'/);assert.match(sql,/c.status='settled'/);assert.doesNotMatch(sql,/LIMIT 100|revoked_at IS NULL/);return {rows};}},'owner','all');
+ const result=await readPersonalUsage({query:async(sql,args)=>{assert.deepEqual(args,['owner','all']);assert.match(sql,/a.owner_id=\$1/);assert.match(sql,/k.purpose='api'/);if(/discount_snapshot|funding\.label|string_agg/.test(sql))return {rows:[{label:'官价',calls:'104',input_tokens:'9007199254741000',output_tokens:'13',cash_fen:'35'}]};assert.match(sql,/c.status='settled'/);assert.doesNotMatch(sql,/LIMIT 100|revoked_at IS NULL/);return {rows};}},'owner','all');
  assert.equal(result.totals.input_tokens,'9007199254741000');assert.equal(result.totals.cash_fen,'35');assert.equal(result.totals.calls,'104');
  assert.equal(result.keys[0].cash_fen,'30');assert.equal(result.models[0].cash_fen,'25');assert.equal(result.keys[1].revoked_at,'2026-11-01');
+ assert.equal(result.sources[0].label,'官价');assert.equal(result.sources[0].calls,'104');
 });
 test('usage validates the period before querying and renders empty totals explicitly',async()=>{
  let queried=false;const db={query:async()=>{queried=true;return {rows:[]};}};
  await assert.rejects(readPersonalUsage(db,'owner','invalid'));assert.equal(queried,false);
- const result=await readPersonalUsage(db,'owner');assert.equal(result.totals.cash_fen,'0');assert.deepEqual(result.models,[]);assert.deepEqual(result.keys,[]);
+ const result=await readPersonalUsage(db,'owner');assert.equal(result.totals.cash_fen,'0');assert.deepEqual(result.models,[]);assert.deepEqual(result.keys,[]);assert.deepEqual(result.sources,[]);
 });
 
 test('SQL usage covers full history, cash across packs, time ranges and account isolation',{skip:!process.env.TEST_DATABASE_URL},async()=>{

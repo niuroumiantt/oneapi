@@ -1680,44 +1680,57 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 @media(max-width:700px){
  .mc-generate-note{margin-left:8px;font-size:11px}
 }
-/* Usage: one table, grouped by model or key. */
-.personal-console:has(.personal-usage) .pc-stage{padding:20px 24px 28px}
-.personal-usage{max-width:none;width:100%}
+/* Usage: top dashboard strip, full-width dense tables below. */
+.personal-console:has(.personal-usage) .pc-stage{padding:16px 20px 24px}
+.personal-usage{max-width:none;width:100%;display:flex;flex-direction:column;gap:0}
 .personal-usage:has(.pu-call-table){max-width:none}
-.pu-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:20px}
-.personal-usage .pu-heading h1{margin:0;font-size:25px;line-height:36px;font-weight:600}
-.personal-usage .pu-heading select{width:124px;min-height:36px;height:36px;font-size:13px}
-.pu-summary{display:flex;align-items:baseline;gap:32px;padding-bottom:24px;font-size:13px;color:var(--ph-muted);font-variant-numeric:tabular-nums}
-.pu-summary b{color:var(--ph-ink);font-size:18px;font-weight:500;margin-inline:8px}
-.pu-tabs{display:flex;gap:24px;border-bottom:1px solid var(--ph-line);margin-bottom:12px}
-.pu-tabs button{padding:8px 0 12px;min-height:40px;border:0;border-bottom:2px solid transparent;background:transparent;font:500 13px/1.5 var(--ui-font);color:var(--ph-muted);cursor:pointer}
+.pu-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.personal-usage .pu-heading h1{margin:0;font-size:22px;line-height:1.3;font-weight:600}
+.personal-usage .pu-heading select{width:124px;min-height:32px;height:32px;font-size:13px}
+.pu-dash{display:flex;flex-direction:column;gap:10px;padding:10px 0 14px;margin-bottom:4px;border-bottom:1px solid var(--ph-line)}
+.pu-metrics{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end;font-variant-numeric:tabular-nums}
+.pu-metric{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pu-metric span{font-size:11px;color:var(--ph-muted);line-height:1.2}
+.pu-metric strong{font-size:18px;font-weight:600;color:var(--ph-ink);line-height:1.2}
+.pu-sources{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:12px}
+.pu-sources-label{color:var(--ph-muted);font-size:11px;margin-right:2px}
+.pu-source{display:inline-flex;align-items:baseline;gap:8px;max-width:100%;padding:3px 8px;border:1px solid var(--ph-line);border-radius:5px;background:#fafbfc;white-space:nowrap}
+.pu-source b{font-weight:550;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pu-source i{font-style:normal;color:var(--ph-muted);font-variant-numeric:tabular-nums}
+.pu-tabs{display:flex;gap:20px;border-bottom:1px solid var(--ph-line);margin:0 0 10px}
+.pu-tabs button{padding:6px 0 10px;min-height:34px;border:0;border-bottom:2px solid transparent;background:transparent;font:500 13px/1.4 var(--ui-font);color:var(--ph-muted);cursor:pointer}
 .pu-tabs button[aria-pressed=true]{border-bottom-color:var(--ph-ink);color:var(--ph-ink)}
-.personal-usage .pu-table{width:100%;min-width:0;white-space:normal;table-layout:fixed;border-collapse:collapse;font-size:13px}
-.personal-usage .pu-table th{height:36px;padding:8px 12px;font-size:12px;font-weight:400;background:#f7f8fa;color:var(--ph-muted)}
-.personal-usage .pu-table :is(th,td){white-space:normal;text-align:right;font-variant-numeric:tabular-nums}
-.personal-usage .pu-table :is(th,td):first-child{text-align:left;width:40%}
-.personal-usage .pu-table td{height:56px;padding:8px 12px;border-bottom:1px solid var(--ph-line)}
-.pu-table strong{font-weight:500;overflow-wrap:anywhere}.pu-table small{display:block;font-size:11px;color:var(--ph-muted);margin-top:4px}
-.pu-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px}
+.pu-group-scroll,.pu-call-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.personal-usage .pu-table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:13px}
+.personal-usage .pu-group-table{min-width:720px}
+.personal-usage .pu-table th{height:30px;padding:4px 10px;font-size:11px;font-weight:500;background:#f7f8fa;color:var(--ph-muted)}
+.personal-usage .pu-table :is(th,td){white-space:nowrap;text-align:left;vertical-align:middle;overflow:hidden;text-overflow:ellipsis}
+.personal-usage .pu-table .pu-num{text-align:right;font-variant-numeric:tabular-nums}
+.personal-usage .pu-table :is(th,td):first-child{width:28%}
+.personal-usage .pu-table td{height:36px;padding:4px 10px;border-bottom:1px solid var(--ph-line)}
+.pu-table strong{font-weight:550}.pu-muted{color:var(--ph-muted);font-weight:400}
+.pu-key-link{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0}
+.pu-key-link .pu-muted{overflow:hidden;text-overflow:ellipsis}
+.pu-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px}
 .pu-foot p{font-size:11px;line-height:1.5;color:var(--ph-muted);margin:0}
 .pu-pages{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:12px;color:var(--ph-muted)}
 .pu-pages button{display:flex;align-items:center;justify-content:center;min-height:28px;width:28px;background:transparent;border:1px solid var(--ph-line);border-radius:4px;cursor:pointer;color:var(--ph-ink)}
 .pu-pages button:disabled{opacity:.4;cursor:default}
 .pu-pages label{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
 .pu-pages select{min-height:28px;padding:2px 6px;border:1px solid var(--ph-line);border-radius:4px;background:transparent;color:var(--ph-ink);font:inherit}
-.pu-empty{padding:48px 0;color:var(--ph-muted);font-size:13px}.pu-empty h2{font-size:16px;color:var(--ph-ink);margin:0 0 8px}.pu-empty p{margin:0 0 16px}
+.pu-empty{padding:36px 0;color:var(--ph-muted);font-size:13px}.pu-empty h2{font-size:16px;color:var(--ph-ink);margin:0 0 8px}.pu-empty p{margin:0 0 16px}
 .pu-empty a,.pu-empty button{display:inline-flex;align-items:center;gap:6px;color:var(--ph-ink);min-height:32px;background:none;border:0;padding:0;font-size:13px;cursor:pointer}
 @media(max-height:760px){
- .pu-heading{margin-bottom:12px}.pu-summary{padding-bottom:14px}.personal-usage .pu-table td{height:46px;padding-block:6px}.pu-foot{margin-top:12px}
+ .pu-heading{margin-bottom:8px}.pu-dash{padding-bottom:10px}.personal-usage .pu-table td{height:32px;padding-block:2px}.pu-foot{margin-top:8px}.pu-metric strong{font-size:16px}
 }
 @media(max-width:700px){
- .personal-usage .pu-heading h1{font-size:22px}.pu-heading{margin-bottom:12px}
- .pu-summary{gap:18px;font-size:11px;padding-bottom:12px;flex-wrap:wrap}.pu-summary b{font-size:15px;margin-inline:4px}
- .personal-usage .pu-table th{font-size:10px;padding:6px 4px;height:30px;white-space:nowrap}
- .personal-usage .pu-table td{font-size:11px;padding:6px 4px;height:46px}
- .personal-usage .pu-table :is(th,td):first-child{width:37%}.pu-table small{font-size:10px;margin-top:2px}
- .pu-tabs{gap:24px;margin-bottom:8px}.pu-tabs button{padding-bottom:8px;min-height:34px}
- .pu-foot{gap:8px;margin-top:10px}.pu-foot p{font-size:10px}
+ .personal-usage .pu-heading h1{font-size:20px}.pu-heading{margin-bottom:8px}
+ .pu-metrics{gap:8px 16px}.pu-metric strong{font-size:15px}.pu-source b{max-width:140px}
+ .personal-usage .pu-table th{font-size:10px;padding:4px 6px;height:28px}
+ .personal-usage .pu-table td{font-size:11px;padding:3px 6px;height:32px}
+ .personal-usage .pu-table :is(th,td):first-child{width:34%}
+ .pu-tabs{gap:16px;margin-bottom:8px}.pu-tabs button{padding-bottom:8px;min-height:32px}
+ .pu-foot{gap:8px;margin-top:8px}.pu-foot p{font-size:10px}
 }
 
 /* Personal settings: account facts and security actions, details on demand. */
@@ -1870,35 +1883,19 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 @media(max-height:760px){.personal-support .pu-heading{margin-bottom:12px}.personal-support .pu-tabs{margin-bottom:16px}.personal-support .support-form{gap:12px}.personal-support .support-list>button{min-height:64px;padding:12px 0}}
 @media(max-width:700px){.support-fields{grid-template-columns:110px minmax(0,1fr);gap:12px}.personal-support .pu-tabs{gap:22px}.support-submit{gap:12px}.support-submit span{font-size:11px}.personal-support .support-list>button{gap:10px}.support-list strong{font-size:13px}.personal-support .support-subject{font-size:14px}.support-answer p{font-size:13px}.personal-support .ps-muted{margin:6px 0 12px}.personal-support .pu-heading a{font-size:11px}}
 @media(max-height:700px){.personal-support .pu-heading{margin-bottom:8px}.personal-support .pu-tabs{margin-bottom:12px}.personal-support .support-form{gap:8px}.personal-support .support-form textarea{height:80px;min-height:80px}.personal-support .support-form :is(input,select){height:36px;min-height:36px}.personal-support .ps-back{margin-bottom:4px}}
-.pu-call-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.personal-usage .pu-call-table{
-  width:100%;min-width:1080px;table-layout:auto;border-collapse:collapse;font-size:12px;
-}
-.personal-usage .pu-call-table :is(th,td){
-  height:36px;padding:6px 10px;white-space:nowrap;vertical-align:middle;text-align:left;
-  border-bottom:1px solid var(--ph-line);overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;
-}
-.personal-usage .pu-call-table th{height:32px;font-size:11px;font-weight:500;color:var(--ph-muted);background:#f7f8fa}
-.personal-usage .pu-call-table td:nth-child(4),
-.personal-usage .pu-call-table td:nth-child(6),
-.personal-usage .pu-call-table td:nth-child(7){text-align:right;font-variant-numeric:tabular-nums}
-.personal-usage .pu-call-table .pu-call-time,
-.personal-usage .pu-call-table .pu-call-model,
-.personal-usage .pu-call-table .pu-call-tokens,
-.personal-usage .pu-call-table .pu-call-fund{display:flex;align-items:baseline;gap:6px;min-width:0}
-.personal-usage .pu-call-table .pu-call-time span,
-.personal-usage .pu-call-table .pu-call-model span{color:var(--ph-muted);font-weight:400}
-.personal-usage .pu-call-table .pu-call-fund{max-width:220px}
-.personal-usage .pu-call-table strong{font-weight:600;overflow-wrap:normal}
+.personal-usage .pu-call-table{width:100%;min-width:980px;table-layout:auto;font-size:12px}
+.personal-usage .pu-call-table :is(th,td){height:32px;padding:3px 8px}
+.personal-usage .pu-call-table th{height:28px}
+.personal-usage .pu-call-table .pu-fund{max-width:200px}
 .personal-usage .pu-call-table+.pu-pages,
-.pu-call-scroll+.pu-pages{justify-content:flex-end;margin-top:12px}
+.pu-call-scroll+.pu-pages{justify-content:flex-end;margin-top:10px}
 .personal-usage:has(.pu-call-table) .pu-foot{margin-bottom:0}
 @media(max-width:700px){
-  .personal-usage .pu-call-table{min-width:760px;font-size:11px}
-  .personal-usage .pu-call-table :is(th,td){padding:5px 8px;height:34px}
+  .personal-usage .pu-call-table{min-width:860px;font-size:11px}
+  .personal-usage .pu-call-table :is(th,td){padding:3px 6px;height:30px}
   .pu-call-scroll+.pu-pages{margin-top:8px}
 }
-@media(max-height:700px){.personal-usage:has(.pu-call-table) .pu-heading{margin-bottom:8px}.personal-usage:has(.pu-call-table) .pu-summary{padding-bottom:8px}.personal-usage:has(.pu-call-table) .pu-foot{margin-top:8px}}
+@media(max-height:700px){.personal-usage:has(.pu-call-table) .pu-heading{margin-bottom:6px}.personal-usage:has(.pu-call-table) .pu-dash{padding-bottom:8px}.personal-usage:has(.pu-call-table) .pu-foot{margin-top:6px}}
 .pb-payment-methods{display:grid;grid-template-columns:1fr 1fr;gap:12px}.personal-billing .pb-payment-method{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:10px 14px;background:#fff;border:1px solid var(--ph-line);border-radius:6px;font-size:14px;color:var(--ph-ink);cursor:pointer}.personal-billing .pb-payment-method[aria-pressed=true]{border-color:var(--ph-ink);background:#f7f8fa}.pb-alipay-logo{width:24px;height:24px;object-fit:contain}.pb-wechat-logo{width:100px;height:28px;object-fit:contain}.pb-payment-check{width:14px;height:16px;display:flex;align-items:center}.pb-payment-check .icon{width:14px;height:14px}.personal-billing .pb-payment-method:focus-visible{outline:2px solid #637a9c;outline-offset:3px}
 @media(max-width:700px){.pb-payment-methods{gap:8px}.personal-billing .pb-payment-method{min-height:38px;padding:6px 10px;font-size:12px;gap:6px}.pb-alipay-logo{width:22px;height:22px}.pb-wechat-logo{width:88px;height:24px}}
 #pb-channel-label{display:block;font-size:13px;line-height:20px;margin-bottom:8px}
@@ -2095,21 +2092,6 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
   height: clamp(104px, 23vh, 260px);
 }
 @media (min-width: 1001px) {
-  .personal-console[data-workspace-scope="personal"] .personal-usage {
-    display:grid;
-    grid-template-columns:minmax(190px, 1fr) minmax(0, 3fr);
-    gap:0 var(--workspace-gap);
-  }
-  .personal-console[data-workspace-scope="personal"] .personal-usage .pu-heading { grid-column:1/-1; }
-  .personal-console[data-workspace-scope="personal"] .personal-usage .pu-summary {
-    grid-row:2/4;
-    flex-direction:column;
-    align-items:flex-start;
-    gap:12px;
-    border-right:1px solid var(--personal-line);
-    padding:12px 16px 0 0;
-  }
-  .personal-console[data-workspace-scope="personal"] .personal-usage :is(.pu-tabs,.pu-results,.pu-foot) { grid-column:2; }
   .personal-console[data-workspace-scope="personal"] .pb-recharge-workspace {
     display:grid;
     grid-template-columns:minmax(250px, 1fr) minmax(0, 2fr);
@@ -2801,4 +2783,4 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .pu-key-link{display:inline-flex;align-items:center;gap:5px;color:var(--ph-ink);text-decoration:none;cursor:pointer}
 .pu-key-link svg{width:14px;height:14px;color:var(--ph-muted)}
 .pu-key-link:hover strong{color:#6d28d9;text-decoration:underline;text-underline-offset:3px}
-.personal-usage .pu-table td>a.pu-key-link+small{display:block}
+.personal-usage .pu-table .pu-key-link small{display:inline}
