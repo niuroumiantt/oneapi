@@ -1589,9 +1589,10 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
  .ak-head{align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}
  .api-key-manager .ak-table,.api-key-manager .ak-table tbody{display:block}
  .api-key-manager .ak-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
- .api-key-manager .ak-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 14px;border-bottom:1px solid var(--personal-line,var(--ph-line))}
- .api-key-manager .ak-table :is(th,td){padding:0;border:0;max-width:none}
- .ak-model{grid-column:1/-1}
+ .api-key-manager .ak-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px;border-bottom:1px solid var(--personal-line,var(--ph-line))}
+ .api-key-manager .ak-table :is(th,td){padding:0;border:0;max-width:none;height:auto}
+ .ak-name{flex-wrap:wrap}
+ .ak-model{grid-column:1/-1;white-space:normal}
  .ak-budget,.ak-action{align-content:center}
 }
 
