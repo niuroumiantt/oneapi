@@ -137,12 +137,15 @@ async function uniqueCode(db) {
   }
   throw new HttpError(503, '暂时无法分配推广码，请重试');
 }
-/** Default VIP Program code window: prefer contract/trial expiry, else 10 years. */
+/** Default VIP Program code window: prefer future contract/trial expiry, else 10 years. */
 async function promotionEndsAt(db, partner) {
   const { expires_at: expiresAt } = (
     await db.query(
       `SELECT coalesce(
-         greatest($2::timestamptz, max(expires_at)),
+         greatest(
+           CASE WHEN $2::timestamptz > statement_timestamp() THEN $2::timestamptz END,
+           max(expires_at)
+         ),
          statement_timestamp() + interval '10 years'
        ) AS expires_at
          FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,

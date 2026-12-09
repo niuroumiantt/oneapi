@@ -1003,7 +1003,9 @@ test('administrator can grant and revoke a single formal VIP promotion trial', {
   assert.equal(expired.rowCount, 1);
   // Trial expiry no longer blocks minting or redeem for active VIP (code ends_at still valid).
   assert.equal((await call('/api/cw/offers/' + code)).status, 200);
-  assert.equal((await call('/api/cw/codes', { name:'Expired' }, 'trialVip')).status, 201);
+  const afterTrial = await call('/api/cw/codes', { name:'Expired' }, 'trialVip');
+  assert.equal(afterTrial.status, 201, JSON.stringify(afterTrial.data));
+  assert.ok(Date.parse(afterTrial.data.ends_at) > Date.now() + 365 * 24 * 3600 * 1000);
   assert.equal((await staff(trial, grant)).status, 200);
   assert.equal((await call('/api/cw/offers/' + code)).status, 200);
   const revoked = await staff(trial, { enabled: false, reason: 'Test revoke' });
