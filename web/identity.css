@@ -2536,47 +2536,44 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .pb-estimate {
   grid-column:1/-1;
   min-width:0;
-  margin-top:clamp(10px,3vh,28px);
-  padding:clamp(12px,2vh,20px) 0 0;
+  margin-top:10px;
+  padding:10px 0 0;
   border-top:1px solid var(--ph-line);
 }
 .pb-estimate :is(h2,p){margin:0}
 .pb-estimate [hidden]{display:none}
 .pb-estimate :is(.pb-estimate-head b,.pb-estimate-model strong){font-variant-numeric:tabular-nums}
-.pb-estimate h2{font-size:16px;font-weight:600}
+.pb-estimate h2{font-size:14px;font-weight:600}
 .pb-estimate>p,.pb-estimate-head p,.pb-estimate-foot{color:var(--ph-muted);font-size:12px}
 .pb-estimate-head,.pb-estimate-foot{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}
 .pb-estimate-head b{color:var(--ph-ink);white-space:nowrap}
-.pb-estimate-track{display:flex;height:8px;margin:12px 0 14px;border-radius:10px;overflow:hidden;background:var(--ph-line)}
+.pb-estimate-track{display:flex;height:6px;margin:8px 0;border-radius:10px;overflow:hidden;background:var(--ph-line)}
 .pb-estimate-track span:first-child{background:#3171b6}
 .pb-estimate-track span:last-child{background:#c64036}
-.pb-estimate-models{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:clamp(10px,2vw,20px)}
-.pb-model-brand-text{display:inline-flex;align-items:center;min-height:18px;font-size:12px;font-weight:600;color:#5c564c}
+.pb-estimate-models{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:8px;
+}
+.pb-model-brand-text{display:inline-flex;align-items:center;min-height:16px;font-size:11px;font-weight:600;color:#5c564c}
 .pb-estimate-model { min-width:0; }
-.pb-estimate-model + .pb-estimate-model { border-left:1px solid var(--ph-line);padding-left:clamp(8px,2vw,24px); }
-.pb-estimate-model h3 { margin:0 0 4px;font-size:14px;overflow-wrap:anywhere; }
-.pb-estimate-model strong { display:block;font-size:clamp(18px,2vw,26px);font-weight:650; }
-.pb-estimate-period { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 10px;color:var(--ph-muted);font-size:12px; }
-.pb-estimate-period select { min-height:30px;margin-left:4px;padding:2px 5px;border:1px solid var(--ph-line);border-radius:4px;background:var(--personal-surface,#fff);color:var(--ph-ink);font:inherit; }
-.personal-billing .pb-estimate-rates table { width:100%;min-width:0;margin-inline:0;border-collapse:collapse;margin-top:8px;font-size:12px;font-variant-numeric:tabular-nums; }
-.personal-billing .pb-estimate-rates :is(th,td) { height:auto;min-height:0;padding:5px 0 5px 6px;text-align:right;border-bottom:1px solid var(--ph-line); }
+.pb-estimate-model h3 { margin:0;font-size:13px;overflow-wrap:anywhere; }
+.pb-estimate-model strong { display:block;font-size:clamp(16px,1.8vw,22px);font-weight:650; }
+.pb-estimate-period { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;color:var(--ph-muted);font-size:12px; }
+.pb-estimate-period select { min-height:28px;margin-left:4px;padding:2px 5px;border:1px solid var(--ph-line);border-radius:4px;background:var(--personal-surface,#fff);color:var(--ph-ink);font:inherit; }
+.personal-billing .pb-estimate-rates table { width:100%;min-width:0;margin-inline:0;border-collapse:collapse;margin-top:6px;font-size:12px;font-variant-numeric:tabular-nums; }
+.personal-billing .pb-estimate-rates :is(th,td) { height:auto;min-height:0;padding:4px 0 4px 6px;text-align:right;border-bottom:1px solid var(--ph-line); }
 .pb-estimate-rates th:first-child { padding-left:0;text-align:left; }
 .pb-estimate-rates th { font-weight:500;color:var(--ph-muted); }
 .pb-estimate-rates td.pb-promo-rate { color:var(--personal-selected-ink,#8c360d);font-weight:650; }
-.pb-estimate-foot{margin-top:10px}
+.pb-estimate-foot{margin-top:6px}
 .pb-estimate-foot nav{display:flex;align-items:center;gap:10px;margin-left:auto}
 .pb-estimate-foot button{border:1px solid var(--ph-line);border-radius:4px;padding:4px 7px;color:var(--ph-ink);background:transparent;cursor:pointer}
 .pb-estimate-foot button:disabled{opacity:.45;cursor:default}
-@media(min-width:701px) and (max-height:800px){
-  .pb-estimate{margin-top:10px;padding-top:10px}
-  .pb-estimate-track{margin-block:8px}
-  .pb-estimate-foot{margin-top:8px}
-}
 @media(max-width:700px){
   .pb-recharge-workspace[data-compact-section="balance"] .pb-estimate,
   .pb-recharge-workspace[data-compact-section="estimate"] :is(.pb-account-summary,.pb-content){display:none}
-  .pb-estimate-models{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-  .pb-estimate-model + .pb-estimate-model{padding:12px 0 0;border-left:0;border-top:1px solid var(--ph-line)}
+  .pb-estimate-models{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
 }
 
 .model-pack-subtotal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
@@ -2645,212 +2642,121 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
  .pb-stable .pb-estimate{margin-top:6px;padding-top:6px}
 }
 
-/* Recharge model panels use a single ruled table; promotions appear after validation. */
-.personal-billing .pb-estimate { padding-top:24px;margin-top:24px; }
-.personal-billing .pb-estimate-head,.personal-billing .pb-estimate-period { margin-bottom:18px; }
-.personal-billing .pb-estimate-model .pb-estimate-period { display:block;margin:0 0 12px;line-height:1.6; }
-.personal-billing .pb-estimate-model .pb-estimate-period label { display:flex;align-items:center;gap:6px;margin-bottom:4px; }
-.personal-billing .pb-estimate-model .pb-estimate-period select { margin-left:0; }
-.personal-billing .pb-estimate-model .pb-estimate-period small { display:block;color:var(--ph-muted);font-size:11px;line-height:1.6; }
-.personal-billing .pb-estimate-models { gap:18px; }
-.personal-billing .pb-estimate-model,
-.personal-billing .pb-estimate-model + .pb-estimate-model {
- border:1px solid var(--ph-line);border-radius:12px;padding:20px;
- background:color-mix(in srgb,var(--personal-selection,#e9edf8) 45%,var(--personal-surface,#fff));
+/* Recharge estimate: one viewport, one totals line + slim bar, compact model chips. */
+.personal-billing .pb-estimate { padding-top:10px;margin-top:10px; }
+.personal-billing .pb-estimate-head { align-items:baseline;flex-wrap:wrap;gap:8px 14px;margin-bottom:6px; }
+.personal-billing .pb-estimate-head p { font-size:14px;line-height:1.4;color:var(--ph-ink); }
+.personal-billing .pb-estimate-head p b { font-size:18px;font-weight:700;font-variant-numeric:tabular-nums; }
+.pb-allocation-total {
+ margin:0 0 10px;padding:0;border:0;border-radius:0;background:transparent;
 }
-.pb-model-brand { height:44px;display:flex;align-items:center;margin-bottom:12px; }
-.pb-model-brand img { width:160px;height:38px;object-fit:contain;object-position:left; }
-.personal-billing .pb-estimate-model h3 { font-size:18px;margin:0 0 20px; }
-.pb-model-quota { margin-bottom:16px; }
-.pb-model-quota>span { color:var(--ph-muted);font-size:12px; }
-.pb-quota-value { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px; }
-.personal-billing .pb-model-quota strong { font-size:21px;white-space:nowrap; }
+.pb-allocation-labels { display:none; }
+.pb-allocation-track { display:flex;overflow:hidden;height:8px;border-radius:999px;background:var(--ph-line); }
+.pb-allocation-track>span { display:block;height:100%; }
+.pb-allocation-gift { background:var(--personal-credit-gift,#3478d4); }
+.pb-allocation-paid { background:var(--personal-credit-paid,#d83a36); }
+.pb-allocation-legend {
+ display:flex;justify-content:space-between;gap:8px;margin-top:4px;
+ font-size:11px;color:var(--ph-muted);
+}
+.pb-allocation-gift-dot::before,
+.pb-allocation-paid-dot::before {
+ content:"";display:inline-block;width:7px;height:7px;margin-right:4px;
+ border-radius:50%;vertical-align:middle;
+}
+.pb-allocation-gift-dot::before { background:var(--personal-credit-gift,#3478d4); }
+.pb-allocation-paid-dot::before { background:var(--personal-credit-paid,#d83a36); }
+.pb-allocation-model { margin-top:8px; }
+.pb-allocation-model .pb-allocation-track { height:8px; }
+
+.personal-billing .pb-estimate-models { gap:8px; }
+.personal-billing .pb-estimate-model {
+ display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;
+ border:1px solid var(--ph-line);border-radius:8px;padding:8px 10px;
+ background:var(--personal-surface,#fff);
+}
+.pb-model-brand { height:22px;display:flex;align-items:center;margin:0; }
+.pb-model-brand img { width:86px;height:22px;object-fit:contain;object-position:left; }
+.pb-model-copy { min-width:0; }
+.personal-billing .pb-estimate-model h3 { margin:0;font-size:13px;font-weight:600;line-height:1.25; }
+.personal-billing .pb-estimate-model .pb-model-copy p {
+ margin:2px 0 0;font-size:11px;color:var(--ph-muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pb-model-quota { margin-bottom:8px; }
+.pb-model-quota>span { display:block;font-size:11px;line-height:1.3;color:var(--ph-muted); }
+.pb-quota-value { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px; }
+.personal-billing .pb-model-quota strong { font-size:18px;white-space:nowrap; }
 .pb-discount {
- display:inline-block;padding:3px 8px;border:1px solid var(--personal-selected-ink,#94360d);
- border-radius:5px;background:var(--personal-selection,#fff4eb);
- color:var(--personal-selected-ink,#94360d);font-size:12px;font-weight:650;white-space:nowrap;
+ display:inline-block;padding:2px 6px;border:1px solid var(--personal-selected-ink,#94360d);
+ border-radius:4px;background:var(--personal-selection,#fff4eb);
+ color:var(--personal-selected-ink,#94360d);font-size:11px;font-weight:650;white-space:nowrap;
 }
 .personal-billing .pb-estimate-rates { border:1px solid var(--ph-line);border-radius:8px;overflow:hidden; }
 .personal-billing .pb-estimate-rates table { margin:0;min-width:0;border-collapse:collapse;table-layout:fixed;background:transparent; }
 html[data-site-theme] .personal-billing .pb-estimate-rates :is(th,td) {
  width:auto;background:transparent;border:0;border-bottom:1px solid var(--ph-line);
- padding:12px 8px;text-align:center;vertical-align:middle;font-size:12px;
+ padding:8px 6px;text-align:center;vertical-align:middle;font-size:12px;
 }
 html[data-site-theme] .personal-billing .pb-estimate-rates tr>:first-child { text-align:left;color:var(--ph-muted); }
 html[data-site-theme] .personal-billing .pb-estimate-rates tr>:not(:first-child) { border-left:1px solid var(--ph-line); }
 html[data-site-theme] .personal-billing .pb-estimate-rates thead th { background:color-mix(in srgb,var(--ph-line) 35%,transparent);font-weight:600; }
-html[data-site-theme] .personal-billing .pb-estimate-rates tbody td { font-size:16px;font-variant-numeric:tabular-nums; }
+html[data-site-theme] .personal-billing .pb-estimate-rates tbody td { font-size:14px;font-variant-numeric:tabular-nums; }
 html[data-site-theme] .personal-billing .pb-estimate-rates tr:last-child td,
 html[data-site-theme] .personal-billing .pb-estimate-rates tbody tr:last-child th { border-bottom:0; }
 html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { background:var(--personal-selection,#fff4eb);color:var(--personal-selected-ink,#94360d); }
 .pb-price-ratio { display:block;margin-top:4px;font-size:11px;font-weight:400; }
-.personal-billing .pb-estimate-foot { margin-top:18px; }
-@media(max-width:1100px) and (min-width:701px) {
- .personal-billing .pb-estimate-model,.personal-billing .pb-estimate-model + .pb-estimate-model { padding:12px; }
- .personal-billing .pb-estimate-models { gap:10px; }
-}
-@media(max-width:700px) {
- .personal-billing .pb-estimate-model,.personal-billing .pb-estimate-model + .pb-estimate-model { padding:18px; }
- .pb-model-brand img { width:170px;height:40px; }
-}
-
-/* Left: gift / equivalent benefit. Right: the actual recharge payment. */
-.personal-billing .pb-estimate-head { align-items:baseline;flex-wrap:wrap;gap:12px; }
-.personal-billing .pb-estimate-head p { font-size:16px;line-height:1.8;color:var(--ph-ink); }
-.personal-billing .pb-estimate-head p b { font-size:24px;font-weight:700;font-variant-numeric:tabular-nums; }
-.pb-allocation-total { margin:0 0 24px;padding:16px 20px;border:1px solid var(--ph-line);border-radius:10px;background:color-mix(in srgb,var(--personal-selection,#e9edf8) 40%,transparent); }
-.pb-allocation-labels { display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;font-size:12px;color:var(--ph-muted); }
-.pb-allocation-labels>span:last-child { text-align:right; }
-.pb-allocation-labels b { display:block;margin-top:3px;font-size:16px;color:var(--ph-ink);font-variant-numeric:tabular-nums; }
-.pb-allocation-total .pb-allocation-labels b { font-size:22px; }
-.pb-allocation-track { display:flex;overflow:hidden;height:14px;border-radius:4px;background:var(--ph-line); }
-.pb-allocation-track>span { display:block;height:100%; }
-.pb-allocation-gift { background:var(--personal-credit-gift,#3478d4); }
-.pb-allocation-paid { background:var(--personal-credit-paid,#d83a36); }
-.pb-allocation-model { margin-top:16px; }
-.pb-allocation-model .pb-allocation-track { height:10px; }
-@media(max-width:700px) {
- .personal-billing .pb-estimate-head p { font-size:12px; }
- .personal-billing .pb-estimate-head p b { font-size:18px; }
- .pb-allocation-total { padding:14px; }
-}
-
-/* Desktop checkout and comparison fit together in one viewport. */
-@media(min-width:1101px) {
- .personal-billing:has(#pb-recharge-estimate) .pb-heading { margin-bottom:6px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:12px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-checkout { gap:24px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-promo { display:flex;align-items:center;gap:6px;margin:8px 0 0!important;white-space:nowrap; }
- .personal-billing:has(#pb-recharge-estimate) .pb-promo input { flex:1;min-width:0;width:0;margin:0;height:34px;min-height:34px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-muted { margin:6px 0;font-size:11px; }
- .personal-billing:has(#pb-recharge-estimate) .recharge-amount { height:42px; }
- .personal-billing:has(#pb-recharge-estimate) .recharge-amount input { font-size:24px; }
- .personal-billing:has(#pb-recharge-estimate) .recharge-presets { margin:8px 0; }
- .personal-billing:has(#pb-recharge-estimate) .alipay-preset { min-height:32px;padding:5px 8px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-payment-method { min-height:42px;padding:7px 12px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-payee { margin:6px 0; }
- .personal-billing .pb-estimate { margin-top:12px;padding-top:12px; }
- .personal-billing .pb-estimate-head { margin-bottom:8px; }
- .personal-billing .pb-estimate-head p { font-size:12px;line-height:1.4; }
- .personal-billing .pb-estimate-head p b { font-size:18px; }
- .pb-allocation-total { padding:8px 12px;margin-bottom:8px; }
- .pb-allocation-total .pb-allocation-labels b { display:inline;margin-left:8px;font-size:18px; }
- .personal-billing .pb-estimate-period { margin-bottom:8px; }
- .personal-billing .pb-estimate-model,.personal-billing .pb-estimate-model + .pb-estimate-model { padding:12px 16px; }
- .pb-model-brand { height:32px;margin-bottom:6px; }
- .pb-model-brand img { width:145px;height:32px; }
- .personal-billing .pb-estimate-model h3 { font-size:16px;margin-bottom:8px; }
- .pb-model-quota { margin-bottom:8px; }
- .pb-quota-value { margin-top:2px; }
- .personal-billing .pb-model-quota strong { font-size:19px; }
- .pb-allocation-model { margin-top:8px; }
- .pb-allocation-labels { margin-bottom:5px;font-size:11px; }
- .pb-allocation-labels b { display:inline;margin-left:5px;font-size:13px; }
- html[data-site-theme] .personal-billing .pb-estimate-rates :is(th,td) { padding:7px 6px; }
- html[data-site-theme] .personal-billing .pb-estimate-rates tbody td { font-size:14px; }
- .personal-billing .pb-estimate-foot { margin-top:8px;font-size:11px; }
-}
-@media(min-width:1101px) {
- html[data-site-theme] .pc-stage:has(#pb-recharge-estimate) { padding:10px 24px; }
- .personal-billing:has(#pb-recharge-estimate) { padding:0; }
- .personal-billing .pb-estimate-model { display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-content:start;align-items:center; }
- .personal-billing .pb-estimate-model h3 { margin:0;text-align:left;font-size:14px;min-width:0; }
- .pb-model-brand { margin:0; }
- .pb-model-brand img { width:125px; }
- .personal-billing .pb-estimate-model .pb-estimate-period { grid-column:1/-1;min-width:0; }
- .personal-billing .pb-model-quota,.personal-billing .pb-estimate-rates { grid-column:1/-1; }
- .personal-billing .pb-model-quota { margin-top:8px; }
- html[data-site-theme] .personal-billing .pb-estimate-rates :is(th,td) { padding:5px 6px; }
-}
-@media(min-width:1101px) {
- .personal-billing:has(#pb-recharge-estimate) { line-height:1.4; }
- .personal-billing:has(#pb-recharge-estimate) .pb-checkout label { margin-bottom:4px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-payment-method { height:40px; }
- .personal-billing .pb-estimate-period select { height:30px;min-height:30px; }
- .personal-billing .pb-estimate-rates :is(th,td) { line-height:1.4; }
- .personal-billing .pb-estimate-rates tr { height:auto; }
-}
-@media(min-width:1101px) and (max-height:850px) {
- .personal-billing .pb-estimate { margin-top:8px;padding-top:8px;gap:8px; }
- .pb-allocation-total { padding:6px 10px;margin-bottom:6px; }
- .personal-billing .pb-estimate-period { gap:10px; }
- .personal-billing .pb-estimate-model,.personal-billing .pb-estimate-model + .pb-estimate-model { padding:8px 12px; }
- .pb-model-quota>span { display:none; }
- .personal-billing .pb-model-quota { margin-top:4px;margin-bottom:6px; }
- .pb-allocation-model { margin-top:4px; }
- html[data-site-theme] .personal-billing .pb-estimate-rates :is(th,td) { padding:4px 6px;line-height:1.2;font-size:12px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-heading h1 { font-size:22px;line-height:28px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:6px; }
- .personal-billing:has(#pb-recharge-estimate) .pb-promo { margin-top:4px!important; }
- .personal-billing:has(#pb-recharge-estimate) .pb-muted { margin:4px 0; }
- .personal-billing .pb-estimate-foot { margin-top:4px; }
- .personal-billing .pb-estimate-models { gap:10px; }
-}
-
-/* Keep the scope of model credit and shared-balance note explicit. */
-.personal-billing .pb-model-quota>span { display:block;font-size:11px;line-height:1.3; }
+.personal-billing .pb-estimate-foot { margin-top:6px; }
 .personal-billing .pb-estimate-foot>p {
- padding:6px 10px;border-radius:4px;background:#fff1b8;color:#634b0a;line-height:1.4;
-}
-@media(min-width:1101px) and (max-height:850px) {
- .personal-billing .pb-estimate-model,.personal-billing .pb-estimate-model + .pb-estimate-model { padding-block:6px; }
- .personal-billing .pb-estimate-foot>p { padding-block:4px; }
+ margin:0;padding:4px 8px;border-radius:4px;background:#fff1b8;color:#634b0a;font-size:11px;line-height:1.35;
 }
 
+/* Pack recharge into one desktop viewport. */
 @media(min-width:1101px) {
+ html[data-site-theme] .pc-stage:has(#pb-recharge-estimate) { padding:8px 24px 12px; }
  .personal-billing:has(#pb-recharge-estimate) {
-  min-height:100%;
-  display:flex;
-  flex-direction:column;
+  padding:0;line-height:1.35;
+  max-height:calc(100dvh - 120px);
+  overflow:auto;
  }
+ .personal-billing:has(#pb-recharge-estimate) .pb-heading { margin-bottom:4px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-heading h1 { font-size:22px;line-height:1.2; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:8px;gap:18px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-tabs a { padding-bottom:4px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-balance strong { font-size:24px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-credit { margin:6px 0; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-credit-track { height:8px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .scope-summary { padding-block:6px;gap:6px 16px;font-size:12px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-account-summary .pb-explainer { margin:4px 0 0;font-size:11px;line-height:1.35; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-checkout { gap:14px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-promo { display:flex;align-items:center;gap:6px;margin:4px 0 0!important;white-space:nowrap; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-promo input { flex:1;min-width:0;width:0;margin:0;height:32px;min-height:32px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-muted { margin:4px 0;font-size:11px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-checkout label { margin-bottom:2px; }
+ .personal-billing:has(#pb-recharge-estimate) .recharge-amount { height:40px; }
+ .personal-billing:has(#pb-recharge-estimate) .recharge-amount input { font-size:22px; }
+ .personal-billing:has(#pb-recharge-estimate) .recharge-presets { margin:6px 0; }
+ .personal-billing:has(#pb-recharge-estimate) .alipay-preset { min-height:30px;padding:4px 8px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-payment-method { height:38px;min-height:38px;padding:6px 10px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-payee { margin:4px 0; }
  .personal-billing:has(#pb-recharge-estimate) .pb-recharge-workspace {
-  flex:1 1 auto;
-  min-height:min(70vh,calc(100dvh - 200px));
-  grid-template-rows:auto 1fr;
-  align-items:stretch;
- }
- .personal-billing .pb-estimate {
-  align-self:stretch;
-  display:flex;
-  flex-direction:column;
-  gap:clamp(10px,1.8vh,20px);
-  min-height:100%;
-  margin-top:clamp(16px,3vh,36px);
- }
- .personal-billing .pb-estimate-models {
-  margin-top:auto;
-  align-content:end;
-  gap:clamp(14px,2.5vh,28px);
- }
- .personal-billing .pb-estimate-foot {
-  margin-top:clamp(8px,1.5vh,16px);
-  padding-top:6px;
- }
-}
-
-@media(min-width:701px) and (max-width:1100px) {
- .personal-billing:has(#pb-recharge-estimate) .pb-recharge-workspace {
-  display:flex;
-  flex-direction:column;
-  gap:clamp(12px,2vh,24px);
-  min-height:min(68vh,calc(100dvh - 180px));
- }
- .personal-billing:has(#pb-recharge-estimate) .pb-recharge-workspace > .pb-view {
-  display:flex;
-  flex-direction:column;
-  flex:1 1 auto;
+  align-items:start;
   min-height:0;
  }
- .personal-billing .pb-estimate {
-  display:flex;
-  flex-direction:column;
-  margin-top:auto;
-  padding-top:clamp(12px,2vh,20px);
- }
+ .personal-billing .pb-estimate { margin-top:8px;padding-top:8px; }
  .personal-billing .pb-estimate-models {
-  margin-top:clamp(10px,2vh,18px);
-  gap:clamp(12px,2vw,20px);
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:6px;
  }
+ .pb-model-brand img { width:78px;height:20px; }
+}
+
+@media(min-width:1101px) and (max-height:820px) {
+ .personal-billing:has(#pb-recharge-estimate) .pb-heading h1 { font-size:20px; }
+ .personal-billing:has(#pb-recharge-estimate) .pb-tabs { margin-bottom:4px; }
+ .personal-billing .pb-estimate-head p b { font-size:16px; }
+ .personal-billing .pb-estimate-model { padding:6px 8px; }
+ .pb-allocation-track { height:6px; }
+ .personal-billing .pb-estimate-foot>p { padding:3px 6px; }
 }
 
 /* API key management: clickable key names from usage, stopped-key records, focus highlight */

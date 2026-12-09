@@ -51,10 +51,14 @@ test('Recharge is 1:1 without a code and only a discount code creates gift credi
  assert.match(breakdown,/\['到账额度'/);
  assert.match(breakdown,/\['送'/);
 });
-test('timed model period selector spans the full card so the model name never wraps vertically',()=>{
+test('recharge estimate model chips stay compact for one-viewport layout',()=>{
  const css=readFileSync(new URL('../../web/identity.css',import.meta.url),'utf8');
- assert.match(css,/\.personal-billing \.pb-estimate-model \.pb-estimate-period \{ grid-column:1\/-1;min-width:0; \}/);
- assert.match(css,/\.personal-billing \.pb-estimate-model h3 \{ margin:0;text-align:left;font-size:14px;min-width:0; \}/);
+ assert.match(css,/\.personal-billing \.pb-estimate-model \{[\s\S]*?grid-template-columns:auto minmax\(0,1fr\)/);
+ assert.match(css,/\.pb-model-copy \{ min-width:0; \}/);
+ assert.match(css,/\.pb-allocation-labels \{ display:none; \}/);
+ assert.match(source,/pb-model-copy/);
+ assert.match(source,/本次到账/);
+ assert.doesNotMatch(source,/算力倍率 \$\{mult\}x/);
 });
 test('paid recharge resumes the selected model or universal Key instead of losing the model journey',()=>{
  const code=source.slice(source.indexOf(' function personalRechargeCompact('),source.indexOf(' async function personalBillingPage('));

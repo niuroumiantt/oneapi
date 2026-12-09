@@ -62,18 +62,18 @@
  // Recharge is 1:1 unless a valid discount code is entered (owner decision 2026-12-01).
  // VIP status no longer auto-applies a discount; model-specific promo packs were retired.
  const personalPromoHelp=()=>cwInputCode?cwOfferHelp():'未输入促销码：充多少到账多少。输入五折促销码后按「充 N 送 N」到账。';
- function rechargeAllocationBar(paid,total,{model=false,gift=true}={}){
+ function rechargeAllocationBar(paid,total,{gift=true}={}){
+  // Single slim track under the totals — numbers live only in the head line to avoid a second label bar.
   if(!gift){
    const value=personalMoney(paid);
-   return `<div class="pb-allocation-labels"><span>充值金额<b>${value}</b></span><span>到账额度<b>${value}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充值 ${value}，到账额度 ${value}"><span class="pb-allocation-paid" style="width:100%"></span></div>`;
+   return `<div class="pb-allocation-track" role="img" aria-label="充值 ${value}，到账额度 ${value}"><span class="pb-allocation-paid" style="width:100%"></span></div>`;
   }
   const extra=Math.max(0,total-paid),giftWidth=total>0?Math.min(100,extra/total*100):0;
-  const label=model?'优惠折合增加':'送';
-  return `<div class="pb-allocation-labels"><span>${label}<b>${personalMoney(extra)}</b></span><span>充<b>${personalMoney(paid)}</b></span></div><div class="pb-allocation-track" role="img" aria-label="充 ${personalMoney(paid)} 送 ${personalMoney(extra)}"><span class="pb-allocation-gift" style="width:${giftWidth}%"></span><span class="pb-allocation-paid" style="width:${100-giftWidth}%"></span></div>`;
+  return `<div class="pb-allocation-track" role="img" aria-label="充 ${personalMoney(paid)} 送 ${personalMoney(extra)}"><span class="pb-allocation-gift" style="width:${giftWidth}%"></span><span class="pb-allocation-paid" style="width:${100-giftWidth}%"></span></div><div class="pb-allocation-legend" aria-hidden="true"><span class="pb-allocation-gift-dot">送</span><span class="pb-allocation-paid-dot">充</span></div>`;
  }
  function initRechargeEstimate(container){
   if(container.firstElementChild)return;
-  container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账额度</h2><p hidden>充 <b>—</b> · 送 <b>—</b> · 到账 <b>—</b></p></div>
+  container.innerHTML=`<div class="pb-estimate-head"><h2>本次到账</h2><p hidden>充 <b>—</b> + 送 <b>—</b> = <b>—</b></p></div>
    <div class="pb-allocation-total" hidden></div>
    <div class="pb-estimate-models" hidden></div>
    <div class="pb-estimate-foot" hidden><p></p></div>
@@ -94,31 +94,33 @@
   const models=quote.models||[];
   const grid=container.querySelector('.pb-estimate-models');
   const catalog=window.SemiflyModels||[];
-  const peakHours='高峰：工作日 9:00–12:00、14:00–18:00（北京时间，法定节假日除外）；其余为空闲。';
   const layout=JSON.stringify(models.map(({id,name,credit_multiplier})=>[id,name,credit_multiplier]));
   if(grid.dataset.layout!==layout){
    grid.innerHTML=models.map(({id,name,credit_multiplier})=>{
     const mult=Number(credit_multiplier)>0?Number(credit_multiplier):1;
     const price=catalog.find(model=>model.id===id)?.price;
     const timed=price?.kind==='timed';
-    return `<section class="pb-estimate-model"><div class="pb-model-brand">${id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="DeepSeek">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="智谱 BigModel">':id.startsWith('kimi')||id.includes('moonshot')?'<span class="pb-model-brand-text">Kimi</span>':''}</div><h3>${esc(name)}</h3><p><b>算力倍率 ${mult}x</b> · ${mult===1?'按官价扣费':mult<1?`约 ${Math.round(mult*100)} 折`:'高于官价'}</p><small>${timed?peakHours:'同一额度池扣费。'}</small></section>`;
+    const tip=timed?'高峰：工作日 9:00–12:00、14:00–18:00（北京时间）':'同一额度池扣费';
+    const rate=mult===1?'官价':mult<1?`${Math.round(mult*100)} 折`:`${mult}x`;
+    const brand=id.startsWith('deepseek')?'<img src="assets/model-brands/deepseek.svg" alt="">':id.startsWith('glm')?'<img src="assets/model-brands/zhipu.svg" alt="">':id.startsWith('kimi')||id.includes('moonshot')?'<span class="pb-model-brand-text">Kimi</span>':'';
+    return `<section class="pb-estimate-model" title="${esc(tip)}"><div class="pb-model-brand">${brand}</div><div class="pb-model-copy"><h3>${esc(name)}</h3><p>${mult}x · ${rate}${timed?' · 分时段':''}</p></div></section>`;
    }).join('');
    grid.dataset.layout=layout;
   }
   grid.hidden=!models.length;
   const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
-  setText(container.querySelector('h2'),'本次到账额度');
+  setText(container.querySelector('h2'),'本次到账');
   const totals=container.querySelector('.pb-estimate-head p');
   totals.hidden=false;
   const allocation=container.querySelector('.pb-allocation-total');
   allocation.hidden=false;
-  // Left is gift, right is actually paid, matching the overview balance bar.
-  allocation.innerHTML=rechargeAllocationBar(paid,received);
+  // Left gift / right paid — same colors as overview; numbers stay in the head line only.
+  allocation.innerHTML=rechargeAllocationBar(paid,received,{gift:gift>0});
   totals.querySelectorAll('b').forEach((element,index)=>setText(element,personalMoney([paid,gift,received][index])));
   const foot=container.querySelector('.pb-estimate-foot');
   foot.hidden=false;
-  const note=promotion?`促销码已应用：充 ${personalMoney(paid)} 送 ${personalMoney(gift)}，到账 ${personalMoney(received)}，全部进入同一额度池。`:'未使用促销码：充多少到账多少，全部记为实付。';
-  setText(foot.querySelector('p'),note+(quote.previewError?' '+quote.previewError+'，当前显示 1:1 试算。':''));
+  const note=promotion?`促销已计入 · 全部进同一额度池`:'未用促销码 · 充多少到账多少 · 同一额度池';
+  setText(foot.querySelector('p'),note+(quote.previewError?' · '+quote.previewError+'，现按 1:1 试算':''));
   rechargeEstimateMessage(container,'');
   const help=host.querySelector('#cw-offer-help');
   if(help){
