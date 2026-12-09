@@ -1,31 +1,33 @@
-/* Shared roles locked to cream-orange (semifly-tokens.css). */
+/* Shared roles locked to cream-orange.
+   IMPORTANT: use concrete hex here. site-theme.css maps --bg/--accent → --personal-*;
+   if personal-* also var(--bg)/var(--accent), the cycle resolves empty → white text on no fill. */
 html[data-site-theme]{
- --personal-canvas:var(--bg,#fffefb);
+ --personal-canvas:#fffefb;
  --personal-silver:#d9d4c8;
- --personal-surface:var(--card,#ffffff);
- --personal-ink:var(--ink,#201515);
- --personal-muted:var(--muted,#939084);
- --personal-line:var(--line,#c5c0b1);
- --personal-accent:var(--accent,#ff4f00);
- --personal-accent-hover:var(--accent-hover,#e64700);
- --personal-selection:var(--accent-soft,#ffe8de);
+ --personal-surface:#ffffff;
+ --personal-ink:#201515;
+ --personal-muted:#939084;
+ --personal-line:#c5c0b1;
+ --personal-accent:#ff4f00;
+ --personal-accent-hover:#e64700;
+ --personal-selection:#ffe8de;
  --personal-credit-paid:#d83a36;
  --personal-credit-gift:#0b6bcb;
  --personal-chart-deepseek:#9edee9;
  --personal-chart-glm:#aebcf0;
  --personal-chart-flash:#ffc166;
- --personal-action-text:#fff;
- --personal-nav-selection:var(--accent-soft,#ffe8de);
- --personal-nav-selection-text:var(--accent,#ff4f00);
- --personal-rail:var(--surface,#fffdf9);
+ --personal-action-text:#fffefb;
+ --personal-nav-selection:#ffe8de;
+ --personal-nav-selection-text:#ff4f00;
+ --personal-rail:#fffdf9;
  --personal-hover:#f3efe6;
- --personal-selected-ink:var(--accent,#ff4f00);
- --personal-focus:var(--accent,#ff4f00);
+ --personal-selected-ink:#ff4f00;
+ --personal-focus:#ff4f00;
  --personal-disabled:#e4e0d6;
  --personal-disabled-line:#d2cdc2;
- --personal-disabled-ink:#8a857a;
- --personal-mark:var(--accent-soft,#ffe8de);
- --personal-mark-ink:var(--ink,#201515);
+ --personal-disabled-ink:#5c564c;
+ --personal-mark:#ffe8de;
+ --personal-mark-ink:#201515;
  --personal-scroll:#b5b2aa;
  --personal-track:#eceae3;
  --personal-table-head:#eceae3;
@@ -80,7 +82,19 @@ html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.mm-table t
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.mm-table td,.personal-api td,.pb-table td){border-color:var(--personal-line)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.mm-table tbody tr,.personal-api tbody tr):hover{background:var(--personal-row-hover)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-tags span{border-color:var(--personal-line);background:var(--personal-surface)}
-html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-actions .mm-use{background:var(--personal-secondary);color:var(--personal-ink)}
+/* Row actions: never white-on-cream. Prefer ink on secondary; orange fill keeps cream text. */
+html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-actions .mm-use,
+html[data-site-theme] .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions .mm-use{
+ background:var(--personal-accent);border-color:var(--personal-accent);color:var(--personal-action-text)
+}
+html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-actions .mm-use:hover,
+html[data-site-theme] .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions .mm-use:hover{
+ background:var(--personal-accent-hover);border-color:var(--personal-accent-hover);color:var(--personal-action-text)
+}
+html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-actions .mm-add,
+html[data-site-theme] .personal-console[data-workspace-scope="personal"] .my-models .mm-available .mm-actions .mm-add{
+ background:var(--personal-surface);border-color:var(--personal-line);color:var(--personal-ink)
+}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.personal-api select,.personal-billing input,.personal-billing select,.mc-form input,.mc-config-field){background:var(--personal-surface);border-color:var(--personal-line);color:var(--personal-ink)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.pb-tabs a[aria-current],.pu-tabs button[aria-pressed="true"],.mc-tabs button[aria-pressed="true"]){color:var(--personal-accent);border-color:var(--personal-accent)}
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .alipay-preset.active{background:var(--personal-selection);border-color:var(--personal-accent);color:var(--personal-selected-ink)}
@@ -100,7 +114,6 @@ html[data-site-theme] :is(.personal-console,.employee-api-stage) .pd-tooltip :is
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .pd-loading div{background:repeating-linear-gradient(to top,var(--personal-disabled) 0,var(--personal-disabled) 1px,transparent 1px,transparent 30px)}
 
 html[data-site-theme] :is(.personal-console,.employee-api-stage) :is(.mm-table td,.mm-price,.mm-price em,.mm-tags){color:var(--personal-muted)}
-html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-actions .mm-use:hover{background:var(--personal-hover)}
 
 /* Colored capability labels remain readable without depending on hue alone. */
 html[data-site-theme] :is(.personal-console,.employee-api-stage) .mm-tags span:first-child{background:var(--personal-tag-1);border-color:var(--personal-tag-1-border);color:var(--personal-tag-1-ink)}

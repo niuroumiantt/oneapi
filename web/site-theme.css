@@ -74,6 +74,20 @@ html[data-site-theme] :is(.primary,.live-button.primary,.cw-primary,.m-hero-cta,
   border-color: var(--personal-accent-hover);
   color: var(--personal-action-text);
 }
+/* Quiet / secondary controls on cream: ink text, never inherited white. */
+html[data-site-theme] :is(.live-button.quiet,.live-auth-help .live-button,.live-auth-switch .live-button,.live-tabs .live-button:not(.selected)) {
+  background: var(--personal-surface);
+  border-color: var(--personal-line);
+  color: var(--personal-ink);
+}
+html[data-site-theme] :is(.live-button.quiet,.live-auth-help .live-button,.live-auth-switch .live-button):hover {
+  background: var(--personal-hover);
+  color: var(--personal-ink);
+}
+html[data-site-theme] .live-tabs .live-button.selected {
+  color: var(--personal-selected-ink);
+  background: var(--personal-surface);
+}
 html[data-site-theme] :is(.doc-pager a,.doc-body a,.guide-nav a,.cv-personal-links a,.cw-inline > a,.vip-inbox-items a,.org-card a,.settings-info-action button) {
   color: var(--site-active-ink);
 }

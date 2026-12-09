@@ -34,3 +34,18 @@ test('staff workspace and design doc follow cream-orange', () => {
   const doc = readFileSync(new URL('../../docs/design/tech-console-visual.md', import.meta.url), 'utf8');
   assert.match(doc, /全部已上线面|semifly-tokens/);
 });
+
+test('personal theme tokens are concrete so site-theme mapping cannot cycle empty', () => {
+  const personal = web('personal-theme.css');
+  // site-theme sets --bg/--accent from --personal-*; personal must not read those back.
+  assert.match(personal, /--personal-canvas:#fffefb/);
+  assert.match(personal, /--personal-accent:#ff4f00/);
+  assert.match(personal, /--personal-ink:#201515/);
+  assert.doesNotMatch(personal, /--personal-canvas:\s*var\(--bg/);
+  assert.doesNotMatch(personal, /--personal-accent:\s*var\(--accent/);
+  assert.doesNotMatch(personal, /--personal-ink:\s*var\(--ink/);
+  const site = web('site-theme.css');
+  assert.match(site, /--bg:\s*var\(--personal-canvas\)/);
+  assert.match(site, /--accent:\s*var\(--personal-accent\)/);
+  assert.match(site, /live-auth-help \.live-button|live-button\.quiet/);
+});
