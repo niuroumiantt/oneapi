@@ -14,6 +14,14 @@ test('migration 102 and migrate.mjs register sell_pools',()=>{
  assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/102_sell_pools\.sql/);
 });
 
+test('migration 106 expands default pools with glm-5.4 and kimi',()=>{
+ const sql=readFileSync(new URL('../migrations/106_customer_default_glm54_kimi.sql',import.meta.url),'utf8');
+ assert.match(sql,/glm-5\.4/);
+ assert.match(sql,/kimi-k3\.1-pro/);
+ assert.match(sql,/customer_default/);
+ assert.match(readFileSync(new URL('../src/migrate.mjs',import.meta.url),'utf8'),/106_customer_default_glm54_kimi\.sql/);
+});
+
 test('filterModelsForPool uses pool allowlist when set',()=>{
  assert.deepEqual(filterModelsForPool(['a'],{model_ids:['a','c']},['a','b','c']),['a']);
  assert.throws(()=>filterModelsForPool(['a','b'],{model_ids:['a','c']},['a','b','c']),HttpError);
