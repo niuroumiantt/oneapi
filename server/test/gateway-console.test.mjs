@@ -45,7 +45,10 @@ test('gateway console private assets and design doc exist',()=>{
  assert.match(js,/UPSTREAM_TOOL_TABS=\[\['official','和官方比'\],\['stress','压测'\]\]/);
  assert.doesNotMatch(js,/upstreamToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'monitor\'/);
  assert.doesNotMatch(js,/supplierToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'看板\'\],\[\'identity\'/);
- assert.match(js,/renderPool|服务器.*路由|POOL_LEGACY/);
+ assert.match(js,/renderPool|renderPoolServers|renderPoolRouting|服务器.*路由|POOL_LEGACY/);
+ assert.match(js,/服务器明细|路由与总闸|loadPoolRouting|poolGatewayLimits/);
+ assert.match(js,/showTool=Boolean\(tool\)&&parentSection\(\)!=='pool'/);
+ assert.doesNotMatch(js,/data-zone="downstream">去下游售卖铺/);
  assert.doesNotMatch(js,/poolToolTabs=\(\)=>toolTabsHtml\(\[\[\'board\',\'采样/);
  assert.doesNotMatch(js,/活跃下游 Key/);
  assert.match(js,/groupRoutableByFamily|一键全选|一键清空|更新本池型号|pool-model-grid|pool-model-n|隐藏本池|poolProtected/);

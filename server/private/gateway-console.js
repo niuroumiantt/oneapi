@@ -208,9 +208,8 @@
    :tool==='billing'?`<p class="dense-note lab-config-bar">逐笔核验本网关探测记录 ↔ KerAPI 账单；<b>不是</b>测试总花费，也不是客户财务。
      <button type="button" class="btn" data-tool="official">回和官方比</button>
      <button type="button" class="btn" data-tool="board">回看板</button></p>`:'';
-   const back=parentSection()==='pool'
-    ?`<button type="button" class="btn" data-zone="downstream">去下游售卖铺</button>`
-    :`<button type="button" class="btn" data-tool="board">返回看板</button>`;
+   // 能力池不再走 lab 壳；上游工具才需要「返回看板」
+   const back=`<button type="button" class="btn" data-tool="board">返回看板</button>`;
    return `<section class="panel"><header><div><h2>${esc(tip[0])}</h2>
    <p>${esc(tip[1])} · ${labReady?'已预热，即时切换':'首次加载会稍慢，之后切换秒开'}</p></div>
    ${back}</header>${sub}</section>`;
@@ -596,16 +595,114 @@
    ${registerForm(supplierId)}`;
  }
 
- function renderPool(){
-  // 能力池默认进服务器 Tab（lab embed）；无 tool 时的兜底一屏
-  return `<section class="panel bare"><header><div><h2>能力池 · 机房</h2>
-   <p>业务铺（员工/官网/促销）在「下游售卖 Pool」。这里只看上海站与路由总闸。</p></div></header>
-   <div class="body">${poolHealthStrip()}
-    <p class="dense-note">打开「服务器」看主机与容器；「路由」调通道与公司总闸。定价/深测不在本区。</p>
-    <div class="ops"><button type="button" class="btn primary" data-tool="servers">服务器</button>
-     <button type="button" class="btn" data-tool="routing">路由</button>
-     <button type="button" class="btn" data-zone="downstream">去下游售卖铺</button></div>
+ /** @type {{channels?:any[],limits?:any,error?:string}|null} */
+ let poolRouting=null;
+ let poolRoutingLoading=false;
+ const loadPoolRouting=async()=>{
+  if(poolRoutingLoading)return;
+  poolRoutingLoading=true;
+  try{
+   const [channels,limits]=await Promise.all([
+    api('/api/staff/lab/channels'),
+    api('/api/staff/lab/gateway-limits')
+   ]);
+   poolRouting={channels,limits};
+  }catch(e){poolRouting={error:e.message};}
+  finally{
+   poolRoutingLoading=false;
+   if(zone==='pool'&&tool==='routing')draw();
+  }
+ };
+
+ function renderPoolServers(){
+  const p=data?.pool;
+  if(!p)return '<div class="empty">能力池数据未加载。</div>';
+  const s=p.shanghai,set=p.settings,live=p.live;
+  const sh=s?.status==='ok'||s?.status==='stale';
+  const pct=(a,b)=>a==null||!b?'—':((a/b)*100).toFixed(1)+'%';
+  const services=Array.isArray(s?.services)?s.services:[];
+  const names={api:'OneAPI 应用',database:'数据库',edge:'网站入口'};
+  const alive=(p.instances||[]).filter(i=>i.alive);
+  const staleNote=s?.status==='unavailable'
+   ?`<p class="dense-note">${esc(s.error||'上海站主机采样暂不可用；总闸与网关实例仍可读。')}</p>`
+   :(s?.status==='stale'?`<p class="dense-note">主机采样已过期（${when(s.collected_at)}），数字仅供参考。</p>`:'');
+  const hostStats=`<div class="grid muted-stats">
+   <div class="stat"><small>CPU</small><b>${sh&&s.cpu_percent!=null?s.cpu_percent.toFixed(1)+'%':'—'}</b></div>
+   <div class="stat"><small>内存</small><b>${sh?bytes(s.memory_used_bytes):'—'}</b><small>${sh?pct(s.memory_used_bytes,s.memory_total_bytes)+' · '+(s.cpu_cores??'—')+' 核':''}</small></div>
+   <div class="stat"><small>磁盘</small><b>${sh?pct(s.disk_used_bytes,s.disk_total_bytes):'—'}</b><small>${sh?bytes(s.disk_used_bytes)+' / '+bytes(s.disk_total_bytes):''}</small></div>
+   <div class="stat"><small>在途 / 窗口 TPM</small><b>${live?.active??0} / ${fmt(live?.tpm)}</b></div>
+   <div class="stat"><small>总闸 并发/TPM</small><b>${set?.max_concurrent??'—'} / ${fmt(set?.tpm)}</b></div>
+   <div class="stat"><small>今日自有 429</small><b>${p.rejections_today??0}</b></div>
+  </div>`;
+  const svcRows=services.length
+   ?services.map(x=>`<tr><td>${esc(names[x.name]||x.name)}</td><td>${esc(x.status)} / ${esc(x.health||'未配置')}</td><td class="num">${x.restarts??'—'}</td><td>${when(x.started_at)}</td></tr>`).join('')
+   :'<tr><td colspan="4">本机服务明细需主机采样；采样恢复后自动出现。</td></tr>';
+  const instRows=alive.length
+   ?alive.map(i=>`<tr><td><code>${esc(i.id)}</code></td><td>${esc(i.host||'—')}</td><td><span class="pill ok">存活</span></td><td>${when(i.seen_at)}</td></tr>`).join('')
+   :'<tr><td colspan="4">最近 24h 没有存活网关实例心跳。</td></tr>';
+  return `<section class="panel bare"><header><div><h2>服务器明细</h2>
+   <p>${esc(p.site?.name||'上海站')} · ${esc(p.site?.provider||'阿里云')} · 只看机房健康与存活实例，不跳售卖铺。</p></div>
+   <button type="button" class="btn" data-refresh>刷新</button></header>
+   <div class="body">
+    ${staleNote}
+    ${hostStats}
+    <p class="dense-note" style="margin-top:8px">${esc(p.live_note||'在途与窗口 TPM 仅本进程计数。')} 采样 ${sh?when(s.collected_at):'—'}${s?.deployment?.api_sha?` · API SHA ${s.deployment.api_sha.slice(0,12)}`:''}</p>
+    <h3 style="font:12px var(--mono);margin:12px 0 4px;color:var(--muted)">本机服务</h3>
+    <table class="table"><thead><tr><th>服务</th><th>状态</th><th class="num">重启</th><th>本次启动</th></tr></thead><tbody>${svcRows}</tbody></table>
+    <h3 style="font:12px var(--mono);margin:12px 0 4px;color:var(--muted)">网关实例（存活）</h3>
+    <table class="table"><thead><tr><th>实例</th><th>主机</th><th>状态</th><th>最近心跳</th></tr></thead><tbody>${instRows}</tbody></table>
+    <p class="dense-note">业务铺（员工/官网/促销）在侧栏「下游售卖 Pool」；定价与深测不在本区。</p>
    </div></section>`;
+ }
+
+ function renderPoolRouting(){
+  if(!poolRouting&&!poolRoutingLoading)void loadPoolRouting();
+  if(poolRoutingLoading&&!poolRouting)return `<section class="panel bare"><header><div><h2>路由与总闸</h2><p>读取通道与限额…</p></div></header><div class="body"><div class="empty">加载中…</div></div></section>`;
+  if(poolRouting?.error)return `<section class="panel bare"><header><div><h2>路由与总闸</h2><p>读取失败</p></div>
+   <button type="button" class="btn" data-pool-routing-reload>重试</button></header>
+   <div class="body"><div class="empty">${esc(poolRouting.error)}</div></div></section>`;
+  const lim=poolRouting?.limits,ch=poolRouting?.channels||[];
+  const s=lim?.settings||data?.pool?.settings||{};
+  const live=lim?.live||data?.pool?.live||{};
+  const field=(name,label,value)=>`<label class="field"><span>${label}</span><input name="${name}" inputmode="numeric" pattern="[0-9]*" value="${esc(String(value??''))}"></label>`;
+  const orgs=(lim?.organizations||[]).map(o=>`<tr>
+   <td><b>${esc(o.name)}</b></td>
+   <td>${o.max_concurrent==null&&o.tpm==null?'默认':'单独'}</td>
+   <td class="num">${o.effective?.max_concurrent??'—'}<small>现在 ${o.active??0}</small></td>
+   <td class="num">${fmt(o.effective?.tpm)}<small>近 1 分 ${fmt(o.tpm_now)}</small></td>
+   <td><button type="button" class="btn" data-pool-org-limits="${esc(o.id)}">调整</button></td>
+  </tr>`).join('')||'<tr><td colspan="5">暂无企业限额行。</td></tr>';
+  const rows=Array.isArray(ch)?ch.map(m=>`<tr>
+   <td><b>${esc(m.name||m.id)}</b><div class="note" style="margin:0">${esc(m.upstream_model||'')}</div></td>
+   <td>${esc(m.upstream||'—')}</td>
+   <td>${m.paused?`已暂停<div class="note" style="margin:0">${esc(m.reason||'')}</div>`:(m.routed?'运行中':'无可用上游')}</td>
+   <td class="num">${m.calls??'—'}</td>
+   <td class="num">${m.failed??'—'}</td>
+   <td class="num">${m.p95_ms==null?'—':Math.round(m.p95_ms)+' ms'}</td>
+   <td><button type="button" class="btn" data-pool-channel="${esc(m.id)}" data-paused="${m.paused?'0':'1'}">${m.paused?'恢复':'暂停'}</button></td>
+  </tr>`).join():'<tr><td colspan="7">暂无通道数据。</td></tr>';
+  return `<section class="panel bare"><header><div><h2>路由与总闸</h2>
+   <p>模型通道放行 / 熔断；全平台与企业并发·TPM。现在同时 ${live.active??0} · 近 1 分 TPM ${fmt(live.tpm)}</p></div>
+   <button type="button" class="btn" data-pool-routing-reload>刷新路由</button></header>
+   <div class="body">
+    <form id="poolGatewayLimits" class="formgrid" style="margin-bottom:10px">
+     ${field('max_concurrent','全平台同时请求数',s.max_concurrent)}
+     ${field('tpm','全平台每分钟 Token',s.tpm)}
+     ${field('org_max_concurrent','企业默认同时请求数',s.org_max_concurrent)}
+     ${field('org_tpm','企业默认每分钟 Token',s.org_tpm)}
+     <div class="form-actions"><button type="submit" class="btn primary">保存总闸</button></div>
+    </form>
+    <p class="dense-note">超限新请求 429；进行中的请求不受影响。改动立即生效并写操作记录。</p>
+    <h3 style="font:12px var(--mono);margin:12px 0 4px;color:var(--muted)">企业限额</h3>
+    <table class="table"><thead><tr><th>企业</th><th>来源</th><th class="num">同时请求</th><th class="num">TPM</th><th></th></tr></thead><tbody>${orgs}</tbody></table>
+    <h3 style="font:12px var(--mono);margin:12px 0 4px;color:var(--muted)">模型通道</h3>
+    <table class="table"><thead><tr><th>模型</th><th>上游</th><th>状态</th><th class="num">30 天调用</th><th class="num">失败</th><th class="num">P95</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+   </div></section>`;
+ }
+
+ function renderPool(){
+  // 无 tool 时的兜底；正常走 servers / routing 原生页
+  return renderPoolServers();
  }
 
  const kindLabel=k=>k==='employee'?'员工':k==='customer_default'?'官网默认':'促销';
@@ -750,12 +847,14 @@
    const z=b.dataset.zone;
    b.classList.toggle('active',z===zone||(zone==='supplier'&&z==='suppliers')||(Boolean(tool)&&z===parentSection()));
   });
-  const showTool=Boolean(tool);
+  // 能力池 servers/routing 本页原生渲染；lab iframe 只给上游工具/扣费等用
+  const showTool=Boolean(tool)&&parentSection()!=='pool';
   showLabDock(showTool);
   let body;
-  if(showTool){
-   const chrome=parentSection()==='pool'?poolToolTabs()
-    :parentSection()==='upstream'?upstreamToolTabs()
+  if(zone==='pool'){
+   body=poolToolTabs()+(tool==='routing'?renderPoolRouting():renderPoolServers());
+  }else if(showTool){
+   const chrome=parentSection()==='upstream'?upstreamToolTabs()
     :parentSection()==='suppliers'?supplierToolTabs()
     :'';
    body=chrome+renderLabChrome();
@@ -763,7 +862,6 @@
    body=zone==='upstream'?upstreamToolTabs()+renderUpstream()
     :zone==='supplier'?supplierToolTabs()+renderSupplierDetail()
     :zone==='suppliers'?supplierToolTabs()+renderSuppliersEmpty()
-    :zone==='pool'?poolToolTabs()+renderPool()
     :renderDownstream();
   }
   $('#content').innerHTML=body;
@@ -808,6 +906,40 @@
    zone=zoneBtn.dataset.zone;supplierId=zone==='suppliers'?pickDefaultSupplier():null;tool=zone==='pool'?'servers':null;labTab=null;draw();return;
   }
   if(e.target.closest('[data-refresh]')){e.target.disabled=true;try{await load();toast('已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;}
+  if(e.target.closest('[data-pool-routing-reload]')){
+   e.target.disabled=true;poolRouting=null;try{await loadPoolRouting();toast('路由已刷新');}catch(err){toast(err.message);}finally{e.target.disabled=false;}return;
+  }
+  const poolCh=e.target.closest('[data-pool-channel]');
+  if(poolCh){
+   const pause=poolCh.dataset.paused==='1';
+   const reason=pause?prompt('暂停原因（员工调用会立即停止）'):'';
+   if(pause&&!reason)return;
+   poolCh.disabled=true;
+   try{
+    await api('/api/staff/lab/channels/'+encodeURIComponent(poolCh.dataset.poolChannel),{method:'POST',body:JSON.stringify({paused:pause,reason:reason||''})});
+    poolRouting=null;await loadPoolRouting();toast(pause?'已暂停通道':'已恢复通道');
+   }catch(err){toast(err.message);}
+   finally{poolCh.disabled=false;}
+   return;
+  }
+  const orgLim=e.target.closest('[data-pool-org-limits]');
+  if(orgLim){
+   const o=(poolRouting?.limits?.organizations||[]).find(x=>x.id===orgLim.dataset.poolOrgLimits);
+   if(!o)return;
+   const defMax=poolRouting?.limits?.settings?.org_max_concurrent;
+   const defTpm=poolRouting?.limits?.settings?.org_tpm;
+   const max=prompt(`${o.name} 同时请求数（留空用默认 ${defMax}）`,o.max_concurrent??'');
+   if(max===null)return;
+   const tpm=prompt(`${o.name} 每分钟 Token（留空用默认 ${defTpm}）`,o.tpm??'');
+   if(tpm===null)return;
+   orgLim.disabled=true;
+   try{
+    await api('/api/staff/lab/gateway-limits/organizations/'+encodeURIComponent(o.id),{method:'POST',body:JSON.stringify({max_concurrent:max,tpm})});
+    poolRouting=null;await loadPoolRouting();toast('已更新 '+o.name);
+   }catch(err){toast(err.message);}
+   finally{orgLim.disabled=false;}
+   return;
+  }
   const sellTab=e.target.closest('[data-sell-pool]');
   if(sellTab?.dataset.sellPool){sellPoolId=sellTab.dataset.sellPool;draw();return;}
   if(e.target.closest('[data-sell-pool-new]')){
@@ -1025,7 +1157,21 @@
   if(btn)btn.textContent=`确认挂载 ${registerWizard.selected.length} 个型号`;
  });
  document.addEventListener('submit',async e=>{
-  const form=e.target;if(form.id!=='upstreamKeyForm')return;
+  const form=e.target;
+  if(form.id==='poolGatewayLimits'){
+   e.preventDefault();
+   const button=form.querySelector('[type=submit]');
+   if(button)button.disabled=true;
+   try{
+    const body=Object.fromEntries(new FormData(form));
+    await api('/api/staff/lab/gateway-limits',{method:'POST',body:JSON.stringify(body)});
+    poolRouting=null;await loadPoolRouting();await load();
+    toast('网关总闸已保存');
+   }catch(err){toast(err.message);}
+   finally{if(button)button.disabled=false;}
+   return;
+  }
+  if(form.id!=='upstreamKeyForm')return;
   e.preventDefault();
   const button=form.querySelector('[type=submit]');
   if(button)button.disabled=true;
