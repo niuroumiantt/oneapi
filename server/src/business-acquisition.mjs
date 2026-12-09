@@ -40,7 +40,6 @@ export function acquisitionRoutes(app,pool,requireStaff,cfg) {
    pool.query(`SELECT k.id,k.code,k.name,k.status,k.customer_price_percent,k.commission_bps,k.starts_at,k.ends_at,p.id AS partner_id,
     p.legal_name,p.public_code,p.owner_subject,s.name AS owner_name,
     CASE WHEN k.ends_at<=now() THEN 'expired' WHEN k.status<>'active' THEN k.status WHEN p.status<>'active' THEN 'ineligible'
-      WHEN (p.promotion_trial_until>now() OR EXISTS(SELECT 1 FROM cw_contracts z WHERE z.partner_id=p.id AND z.expires_at>now())) IS NOT TRUE THEN 'ineligible'
       WHEN k.starts_at>now() THEN 'scheduled' ELSE 'active' END AS state,
     coalesce(x.paid_fen,0)::text AS paid_fen,coalesce(x.expected_fen,0)::text AS expected_fen,coalesce(x.unlocked_fen,0)::text AS unlocked_fen
     FROM cw_codes k JOIN cw_partners p ON p.id=k.partner_id LEFT JOIN staff_members s ON s.subject=p.owner_subject

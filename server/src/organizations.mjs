@@ -46,7 +46,8 @@ export function organizationRoutes(app,pool,cfg,requireCustomer){
   const staff=(await pool.query("SELECT s.role FROM staff_members s WHERE lower(s.email)=lower($1) AND s.status='active' LIMIT 1",[req.customer.email])).rows[0];
   const upgrade=(await pool.query('SELECT status,reject_reason,organization_id,legal_name FROM account_upgrade_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',[req.customer.id])).rows[0]||null;
   const personalAssets=(await pool.query('SELECT EXISTS(SELECT 1 FROM billing_accounts WHERE owner_id=$1 AND cash_balance_fen>0) AS present',[req.customer.id])).rows[0].present;
-  const partnerVip=(await pool.query("SELECT 1 FROM cw_partners WHERE user_id=$1 AND status IN ('confirmed','active') LIMIT 1",[req.customer.id])).rowCount>0;
+  // VIP identity badge / workbench entry follows staff Approve (status=active), not interview-confirmed.
+  const partnerVip=(await pool.query("SELECT 1 FROM cw_partners WHERE user_id=$1 AND status='active' LIMIT 1",[req.customer.id])).rowCount>0;
   const companyEmployee=isCompanyEmployee({email:req.customer.email,staff,organizations:orgs,employeeOrgId:cfg.employeeCredit?.organizationId});
   // Company staff may operate VIP / customer consoles, but their own identity is never VIP.
   const vip=partnerVip&&!companyEmployee;

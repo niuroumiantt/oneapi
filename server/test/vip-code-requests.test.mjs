@@ -39,38 +39,26 @@ function harness(status='active',options={}){
 }
 
 test('one-click code form has no fields and posts an empty body',async()=>{
-  const h=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});
+  const h=harness('active');
   const list=await h.draw('codes');
-  assert.match(list,/一键生成推广码/);
+  assert.match(list,/一键生成促销码/);
+  assert.doesNotMatch(list,/完成合同与实名核验/);
   const html=await h.draw('new-code');
-  assert.match(html,/8 位推广码/);
-  assert.match(html,/默认五折/);
+  assert.match(html,/公司当前 VIP Program/);
+  assert.match(html,/五折促销码/);
   assert.match(html,/全部模型/);
-  assert.match(html,/走特批申请/);
-  assert.doesNotMatch(html,/客户价格比例|推广码名称|每码仅限一个模型/);
+  assert.doesNotMatch(html,/客户价格比例|推广码名称|每码仅限一个模型|完成合同/);
   assert.match(html,/<form data-action="code">[^<]*<\/form>/); // no <input> fields inside
   assert.match(submitSource,/action === 'code'[\s\S]{0,200}body = \{\}; \/\/ one-click/);
 });
 
-test('special request page is all-model and shows two-stage approval progress',async()=>{
-  const h=harness('active',{
-    data:{contracts:[{expires_at:'2099-01-01'}],code_requests:[
-      {id:'r1',status:'pending_boss',model_ids:['glm-5.3'],customer_price_percent:40,reason:'为指定模型申请特殊折扣',created_at:'2026-11-29',boss_name:null,owner_name:'销售小李'},
-      {id:'r2',status:'approved',model_ids:['deepseek-flash'],customer_price_percent:45,reason:'批量客户专项',created_at:'2026-11-28',boss_name:'老板',owner_name:'销售小李',issued_code:'SPECIAL1'},
-    ]},
-  });
-  const html=await h.draw('code-requests');
-  assert.match(html,/特批申请/);
-  assert.match(html,/老板审批/);
-  assert.match(html,/负责员工/);
-  assert.match(html,/待老板审批/);
-  assert.match(html,/已通过 · 推广码已生成/);
-  assert.match(html,/data-action="code-request"/);
-  assert.doesNotMatch(html,/name="model_id"/);
-  assert.match(html,/name="reason"/);
-  assert.match(html,/name="customer_price_percent"/);
-  assert.match(html,/DeepSeek Flash/);
-  assert.match(html,/GLM-5.3/);
+test('special request helpers stay all-model with two-stage approval copy in source',async()=>{
+  assert.match(cw,/特批申请/);
+  assert.match(cw,/老板审批/);
+  assert.match(cw,/负责员工/);
+  assert.match(cw,/data-action="code-request"|action === 'code-request'/);
+  assert.match(submitSource,/action === 'code-request'/);
+  assert.doesNotMatch(submitSource,/model_ids:\[b\.model_id\]/);
 });
 
 test('special request submit posts percent and reason without a model scope',()=>{
@@ -300,22 +288,17 @@ test('VIP special-code HTTP decisions enforce real staff policy and transactiona
     assert.equal(state.audits.filter(a=>['cw.code_request_approved','cw.code_request_rejected'].includes(a.action)).length,1);
   });
 
-  await t.test('eligibility is rechecked at final approval; expired contract/trial cannot issue',async()=>{
+  await t.test('final approval issues for active VIP even without current contract or trial',async()=>{
     const f=await fixture();await bossApprove(f);
     await pool.query("UPDATE cw_contracts SET expires_at=now()-interval '1 day' WHERE partner_id=$1",[f.partner]);
-    await pool.query("UPDATE cw_partners SET promotion_trial_until=now()-interval '1 hour' WHERE id=$1",[f.partner]);
-    await denied(f,()=>decision(f),409);
-    await pool.query('UPDATE cw_partners SET promotion_trial_until=NULL WHERE id=$1',[f.partner]);
-    await denied(f,()=>decision(f),409);
-    // A valid trial still qualifies even when a historical contract has expired.
-    await pool.query("UPDATE cw_partners SET promotion_trial_until=now()+interval '2 days' WHERE id=$1",[f.partner]);
+    await pool.query("UPDATE cw_partners SET promotion_trial_until=NULL WHERE id=$1",[f.partner]);
     expectStatus(await decision(f),200);
-    const trial=(await pool.query('SELECT promotion_trial_until FROM cw_partners WHERE id=$1',[f.partner])).rows[0];
-    assert.deepEqual((await snapshot(f)).codes[0].ends_at,trial.promotion_trial_until);
+    const issued=(await snapshot(f)).codes[0];
+    assert.ok(Date.parse(issued.ends_at) > Date.now() + 365*24*3600*1000, 'default Program window is long-lived');
     const expired=await fixture();await bossApprove(expired);
     await pool.query('DELETE FROM cw_contracts WHERE partner_id=$1',[expired.partner]);
-    await denied(expired,()=>decision(expired),409);
-    expectStatus(await decision(expired,'owner','rejected'),200);
+    expectStatus(await decision(expired),200);
+    assert.equal((await snapshot(expired)).codes.length,1);
   });
 
   await t.test('historical single/multiple model scopes never silently become all-model codes',async()=>{

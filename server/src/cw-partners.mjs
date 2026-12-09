@@ -137,6 +137,20 @@ async function uniqueCode(db) {
   }
   throw new HttpError(503, '暂时无法分配推广码，请重试');
 }
+/** Default VIP Program code window: prefer contract/trial expiry, else 10 years. */
+async function promotionEndsAt(db, partner) {
+  const { expires_at: expiresAt } = (
+    await db.query(
+      `SELECT coalesce(
+         greatest($2::timestamptz, max(expires_at)),
+         statement_timestamp() + interval '10 years'
+       ) AS expires_at
+         FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
+      [partner.id, partner.promotion_trial_until],
+    )
+  ).rows[0];
+  return expiresAt;
+}
 function canIssuePaymentCode(p) {
   if (!['confirmed', 'active'].includes(p.status))
     throw new HttpError(409, '请先确认面试通过，再发放付款码');
@@ -456,13 +470,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     const c = await transaction(pool, async (db) => {
       const p = await partner(db, req.customer.id, true);
       if (p.status !== 'active') throw new HttpError(403, '请先开通正式 VIP');
-      const { expires_at: expiresAt } = (await db.query(
-        `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
-           FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
-        [p.id, p.promotion_trial_until],
-      )).rows[0];
-      if (!expiresAt || new Date(expiresAt) <= new Date())
-        throw new HttpError(409, '请联系负责销售，完成合同与身份核验后再生成推广码');
+      const expiresAt = await promotionEndsAt(db, p);
       if (
         Number((await db.query('SELECT count(*) FROM cw_codes WHERE partner_id=$1', [p.id])).rows[0].count) >=
         50
@@ -495,13 +503,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     const percent = integer(b.customer_price_percent ?? 50, 1, 99, '客户价格比例');
     const created = await transaction(pool, async (db) => {
       const p = await partner(db, req.customer.id, true);
-      const { expires_at: expiresAt } = (await db.query(
-        `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
-           FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
-        [p.id, p.promotion_trial_until],
-      )).rows[0];
-      if (!expiresAt || new Date(expiresAt) <= new Date())
-        throw new HttpError(409, '请联系负责销售完成合同与身份核验后再申请特批');
+      if (p.status !== 'active') throw new HttpError(403, '请先开通正式 VIP');
       const pending = Number((await db.query(
         "SELECT count(*)::int AS n FROM vip_code_requests WHERE partner_id=$1 AND status IN ('pending_boss','pending_owner')",
         [p.id],
@@ -1179,13 +1181,8 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
         // Model-scoped codes are retired. Never silently broaden a historical
         // request into an all-model code; it can still be rejected and resubmitted.
         if (r.model_ids.length) throw new HttpError(409, '历史模型专属申请不能发放通用码，请退回后重新申请全模型特批');
-        const { expires_at: expiresAt } = (await db.query(
-          `SELECT greatest($2::timestamptz, max(expires_at)) AS expires_at
-             FROM cw_contracts WHERE partner_id=$1 AND expires_at>statement_timestamp()`,
-          [p.id, p.promotion_trial_until],
-        )).rows[0];
-        if (!expiresAt || new Date(expiresAt) <= new Date())
-          throw new HttpError(409, '该 VIP 的合同或试用资格已失效，不能发码');
+        if (p.status !== 'active') throw new HttpError(409, '请先开通正式 VIP 再发码');
+        const expiresAt = await promotionEndsAt(db, p);
         const name = '通用特批码';
         issued = (await db.query(
           `INSERT INTO cw_codes(partner_id,code,name,customer_price_percent,commission_bps,status,starts_at,ends_at,model_id)
@@ -1242,7 +1239,7 @@ const ref=(await db.query('SELECT e.order_id,o.account_id FROM vip_activation_ex
             )
           ).rowCount
         )
-          throw new HttpError(409, '请先完成合同与身份核验，或由管理员开通推广试用');
+          throw new HttpError(409, '请先开通正式 VIP');
         const percent = c.model_id ? c.customer_price_percent : integer(b.customer_price_percent, 50, 100, '价格比例'),
           start = new Date(b.starts_at),
           end = new Date(b.ends_at);

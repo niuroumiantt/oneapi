@@ -16,7 +16,7 @@
  let personalVipState=null;
  function personalVipLabel(){
   const status=personalVipState&&personalVipState.userId===me?.user?.id?personalVipState.status:null;
-  return ['active','confirmed'].includes(status)||(!status&&me?.user?.vip)?'VIP 工作台':status&&status!=='none'?'VIP 申请进度':'去申请 VIP';
+  return status==='active'||(!status&&me?.user?.vip)?'VIP 工作台':status&&status!=='none'?'VIP 申请进度':'去申请 VIP';
  }
  window.addEventListener('message',event=>{
   const frame=host?.querySelector('iframe[title="VIP 合作计划"]');

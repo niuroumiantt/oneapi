@@ -3,8 +3,9 @@ import { HttpError } from './core.mjs';
 // commission_bps = (customer_price_percent - 40) * 100. Sell at 50% -> 10%, at 80% -> 40%.
 export const VIP_BASE_PERCENT = 40;
 export const VIP_SELF_PERCENT = 50;
-export const promotionEligible = (selfCode) => `((NOT ${selfCode} AND p.promotion_trial_until > statement_timestamp())
-  OR EXISTS(SELECT 1 FROM cw_contracts k WHERE k.partner_id=p.id AND k.expires_at>statement_timestamp())) IS TRUE`;
+// Formal VIP (cw_partners.status=active) may mint and redeem promo codes without a
+// Fada/contract gate. Contract and promotion_trial remain optional compliance records.
+export const promotionEligible = (_selfCode) => 'TRUE';
 // Normal activation requires verified cumulative net personal cash of at least ¥100.
 export const VIP_ACTIVATE_MIN_CASH_FEN = 10000;
 export const commissionBps = (percent) => Math.max(0, (percent - VIP_BASE_PERCENT) * 100);

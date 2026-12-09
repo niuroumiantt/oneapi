@@ -961,7 +961,10 @@ test('administrator can grant and revoke a single formal VIP promotion trial', {
   assert.ok(Date.parse(until) > Date.now());
   assert.equal((await staff(trial, grant)).data.promotion_trial_until, until);
   assert.equal((await staff('/' + activeUnverified.id)).data.partner.promotion_trial_until, null);
-  assert.equal((await call('/api/cw/codes', {name:'Unverified'}, 'trialOther')).status, 409);
+  // Active VIP may mint without contract or trial; default Program window is long-lived.
+  const unverifiedMint = await call('/api/cw/codes', {name:'Unverified'}, 'trialOther');
+  assert.equal(unverifiedMint.status, 201, JSON.stringify(unverifiedMint.data));
+  assert.equal((await call('/api/cw/offers/' + unverifiedMint.data.code)).status, 200);
   assert.equal((await call('/api/cw/offers/' + legacy.code)).status, 200);
   const me = (await call('/api/cw/me', null, 'trialVip')).data;
   assert.equal(me.partner.promotion_trial_until, until);
@@ -998,14 +1001,15 @@ test('administrator can grant and revoke a single formal VIP promotion trial', {
     [application.id],
   );
   assert.equal(expired.rowCount, 1);
-  assert.equal((await call('/api/cw/offers/' + code)).status, 404);
-  assert.equal((await call('/api/cw/codes', { name:'Expired' }, 'trialVip')).status, 409);
+  // Trial expiry no longer blocks minting or redeem for active VIP (code ends_at still valid).
+  assert.equal((await call('/api/cw/offers/' + code)).status, 200);
+  assert.equal((await call('/api/cw/codes', { name:'Expired' }, 'trialVip')).status, 201);
   assert.equal((await staff(trial, grant)).status, 200);
   assert.equal((await call('/api/cw/offers/' + code)).status, 200);
   const revoked = await staff(trial, { enabled: false, reason: 'Test revoke' });
   assert.deepEqual(revoked, { status: 200, data: { promotion_trial_until: null } });
-  assert.equal((await call('/api/cw/offers/' + code)).status, 404);
-  assert.equal((await call('/api/billing/quote', { cash_fen: 5000, promo_code: code }, 'buyer')).status, 400);
+  assert.equal((await call('/api/cw/offers/' + code)).status, 200);
+  assert.equal((await call('/api/billing/quote', { cash_fen: 5000, promo_code: code }, 'buyer')).status, 200);
 
   const paid = { provider: 'wechat_native', tradeNo: 'trial-payment', totalFen: 5000 };
   await creditPaidOrder(pool, order.out_trade_no, paid, 'trial-fixture');

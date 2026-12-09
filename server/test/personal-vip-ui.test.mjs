@@ -25,10 +25,12 @@ test('active partner nav is overview / promo codes / payouts only',async()=>{
   assert.doesNotMatch(applicant.nodes.get('#cw-nav').innerHTML,/佣金与提现|收件箱/);
  }
 });
-test('one-click promotion generation still requires eligibility; creation does not bypass verification',async()=>{
- const blocked=harness();assert.match(await blocked.draw('codes'),/完成合同与实名核验/);assert.doesNotMatch(await blocked.draw('new-code'),/一键生成促销码<\/form>/);
- const verified=harness('active',{data:{contracts:[{expires_at:'2099-01-01'}]}});assert.match(await verified.draw('codes'),/一键生成促销码/);assert.match(await verified.draw('new-code'),/一键生成促销码/);
- assert.doesNotMatch(await verified.draw('new-code'),/特批申请/);
+test('active VIP can one-click mint without contract verification',async()=>{
+ const active=harness();assert.match(await active.draw('codes'),/一键生成促销码/);assert.match(await active.draw('new-code'),/一键生成促销码<\/form>/);
+ assert.match(await active.draw('new-code'),/公司当前 VIP Program/);
+ assert.doesNotMatch(await active.draw('codes'),/完成合同与实名核验/);
+ assert.doesNotMatch(await active.draw('new-code'),/特批申请/);
+ const suspended=harness('suspended');assert.doesNotMatch(await suspended.draw('codes'),/一键生成促销码/);
 });
 test('withdrawal explains missing bank and does not show unknown tax as zero',async()=>{
  const h=harness('active',{data:{partner:{status:'active',bank_verified:false},payouts:[{status:'requested',gross_fen:3200,withholding_fen:0}]}});
@@ -45,7 +47,7 @@ const labelSource=identity.slice(identity.indexOf(' let personalVipState='),iden
 test('VIP status messages must come from the current same-origin VIP frame',()=>{
  let listener;const frame={contentWindow:{}};const label={textContent:''};const ctx=vm.createContext({me:{user:{id:'u1'}},host:{querySelector:s=>s.startsWith('iframe')?frame:label},location:{origin:'https://example.test'},window:{addEventListener:(_,fn)=>listener=fn}});vm.runInContext(labelSource,ctx);
  const event={origin:'https://other.test',source:frame.contentWindow,data:{type:'personal-vip-status',status:'active'}};listener(event);assert.equal(label.textContent,'');listener({...event,origin:'https://example.test',source:{}});assert.equal(label.textContent,'');listener({...event,origin:'https://example.test'});assert.equal(label.textContent,'VIP 工作台');
- listener({...event,origin:'https://example.test',data:{type:'personal-vip-status',status:'confirmed'}});assert.equal(label.textContent,'VIP 工作台');ctx.me={user:{id:'u2'}};assert.equal(vm.runInContext('personalVipLabel()',ctx),'去申请 VIP');
+ listener({...event,origin:'https://example.test',data:{type:'personal-vip-status',status:'confirmed'}});assert.equal(label.textContent,'VIP 申请进度');ctx.me={user:{id:'u2'}};assert.equal(vm.runInContext('personalVipLabel()',ctx),'去申请 VIP');
 });
 
 test('overview separates personal usage and states new model cash commission clearly',()=>{
