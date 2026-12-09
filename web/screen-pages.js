@@ -14,11 +14,11 @@
  // Personal settings keep long lists scrollable instead of splitting them into pager pages.
  const nativeSettingsScroll=el=>el.matches('.pc-stage:has(.personal-settings)');
  // VIP 工作台（含嵌入 iframe）：促销码表用上下滚动，不要「上一页 / 下一页」。
- const nativeVipScroll=el=>document.documentElement.classList.contains('cw-personal')||!!el.closest?.('.cw-app,.cv-dashboard-scroll,.cv-code-list');
+ const nativeVipScroll=el=>document.documentElement.classList.contains('cw-personal')||!!el.closest?.('.cv-dashboard-scroll,.cv-code-list,.cv-payout-scroll');
  // Gateway technical console: native scroll, not "上一页/下一页".
  const nativeGatewayScroll=()=>document.documentElement.classList.contains('gateway-console')||location.pathname.includes('/gateway/');
  // Lab embed (验真/对账/压测 iframe): same — mouse wheel only, no pager chrome.
- const nativeLabEmbedScroll=()=>document.documentElement.classList.contains('lab-embed')||document.body.classList.contains('lab-embed');
+ const nativeLabEmbedScroll=()=>document.documentElement.classList.contains('lab-embed')||!!document.body.classList?.contains('lab-embed');
  // The registration/login canvas scrolls natively; never convert it into paged "上一页/下一页" controls.
  const authScroll=el=>el.closest?.('.auth-dashboard')||el.querySelector?.('.live-auth-layout');
  const nativeScroll=el=>nativeRechargeScroll(el)||nativeSettingsScroll(el)||nativeWorkspaceScroll(el)||nativeVipScroll(el)||nativeGatewayScroll()||nativeLabEmbedScroll()||authScroll(el);
