@@ -10,6 +10,7 @@
     when = (v) => (v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '—');
   const params = new URLSearchParams(location.search);
   if(params.get('embedded')==='1' && window.parent!==window)document.documentElement.classList.add('cw-embedded');
+  if(params.get('staff')==='1')document.documentElement.classList.add('cw-staff');
   const referrer = params.get('invite') || '';
   const inviteParam = (params.get('invite_code') || '').normalize('NFKC').trim().toUpperCase();
   const employeeInviteCode = /^[A-Z0-9_-]{2,32}$/.test(inviteParam) ? inviteParam : '';

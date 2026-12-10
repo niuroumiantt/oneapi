@@ -50,6 +50,21 @@ test('authenticated employee scope against PostgreSQL and HTTP routes',{skip:!da
   assert.equal((await call(`/api/staff/business/tickets/${tickets[1]}/triage`,{body:{category:'billing',tier:'technical'}})).status,404);
   assert.equal((await call(`/api/staff/business/tickets/${tickets[0]}/reply`,{body:{body:'reply to own customer'}})).status,200);
  });
+ await t.test('VIP partner owner can see ticket even without CRM ownership',async()=>{
+  const vipUser='vip-'+suffix;
+  await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[vipUser,vipUser+'@example.test']);
+  await pool.query('SELECT ensure_customers()');
+  const vipTicket=(await pool.query("INSERT INTO support_tickets(user_id,subject,body) VALUES($1,'vip issue','need help') RETURNING id",[vipUser])).rows[0].id;
+  const before=await call('/api/staff/business/support');
+  assert.equal(before.data.tickets.some(t=>t.id===vipTicket),false);
+  const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const code=Array.from({length:8},(_,i)=>letters[(suffix.charCodeAt(i%suffix.length)+i)%letters.length]).join('');
+  await pool.query(`INSERT INTO cw_partners(user_id,public_code,legal_name,contact_cipher,consent_version,status,owner_subject)
+   VALUES($1,$2,'VIP Scope','encrypted','v1','active',$3)`,[vipUser,code,a]);
+  const after=await call('/api/staff/business/support');
+  assert.ok(after.data.tickets.some(t=>t.id===vipTicket),JSON.stringify(after.data.tickets.map(t=>t.id)));
+  assert.equal((await call(`/api/staff/business/tickets/${vipTicket}/reply`,{body:{body:'vip owner reply'}})).status,200);
+ });
  await t.test('employee dashboard omits company financial and supplier statistics',async()=>{
   const dash=await call('/api/staff/business/dashboard');assert.equal(dash.status,200,JSON.stringify(dash.data));assert.equal(dash.data.counts.my_customers,1);assert.equal(dash.data.counts.tickets,1);assert.equal(dash.data.finance,null);assert.equal(dash.data.staff.finance,false);assert.equal(dash.data.counts.suppliers,undefined);
   const access=await call('/api/staff/workspace/access');assert.deepEqual(access.data,{business:true,owner:false,technical:false,finance:false});

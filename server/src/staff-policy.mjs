@@ -37,9 +37,18 @@ export function enforceStaffSurface(req) {
  throw new HttpError(403,'员工仅可招揽客户、跟进 VIP 和服务自己负责的客户；此操作需要老板身份');
 }
 export const customerScope = (alias='c',owner='$1',subject='$2') => `(${owner}::boolean OR ${alias}.owner_subject=${subject})`;
-// Tickets are personal-account scoped in the current schema. Owning an enterprise
-// does not expose its members' unrelated personal tickets.
-export const ticketScope = (alias='t',owner='$1',subject='$2') => `(${owner}::boolean OR EXISTS (SELECT 1 FROM customers scope_customer WHERE scope_customer.user_id=${alias}.user_id AND scope_customer.owner_subject=${subject}))`;
+// Tickets are personal-account scoped. Visibility is the union of CRM owner and VIP
+// partner owner; owning an enterprise does not expose its members' personal tickets.
+export const ticketScope = (alias='t',owner='$1',subject='$2') => `(${owner}::boolean OR EXISTS (SELECT 1 FROM customers scope_customer WHERE scope_customer.user_id=${alias}.user_id AND scope_customer.owner_subject=${subject}) OR EXISTS (SELECT 1 FROM cw_partners scope_vip WHERE scope_vip.user_id=${alias}.user_id AND scope_vip.owner_subject=${subject} AND scope_vip.status<>'suspended'))`;
+/** Prefer VIP manager (cw_partners.owner_subject); else CRM customers.owner_subject. */
+export async function preferredTicketOwner(db,userId){
+ const vip=(await db.query(`SELECT owner_subject FROM cw_partners WHERE user_id=$1 AND owner_subject IS NOT NULL AND status<>'suspended'
+  ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'confirmed' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, created_at DESC LIMIT 1`,[userId])).rows[0];
+ if(vip?.owner_subject)return vip.owner_subject;
+ const crm=(await db.query(`SELECT owner_subject FROM customers WHERE user_id=$1 AND owner_subject IS NOT NULL
+  ORDER BY CASE WHEN organization_id IS NULL THEN 0 ELSE 1 END, updated_at DESC NULLS LAST LIMIT 1`,[userId])).rows[0];
+ return crm?.owner_subject||null;
+}
 export async function lockOwnedCustomer(db,staff,customerId) {
  const row=(await db.query(`SELECT id,owner_subject FROM customers c WHERE c.id=$1 AND ${customerScope('c','$2','$3')} FOR SHARE`,[customerId,isBusinessOwner(staff),staff.subject])).rows[0];
  if(!row)throw new HttpError(404,'客户不存在或不在你的负责范围内');

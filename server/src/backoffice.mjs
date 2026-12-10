@@ -2,10 +2,51 @@ import { HttpError,id,text,transaction,audit } from './core.mjs';
 import { requireBusiness,requireTechnical } from './workspaces.mjs';
 import { employeeRoutes } from './employee-credit.mjs';
 import { OFFICIAL_MODELS,findOfficialModel } from './official-models.mjs';
+import { preferredTicketOwner } from './staff-policy.mjs';
 
 const CREDIT_CODE=/^[0-9A-Z]{18}$/;
 
-export function customerBackofficeRoutes(app,pool,requireCustomer){
+async function ticketsWithReplies(pool,userId){
+ const tickets=(await pool.query('SELECT id,subject,body,status,category,staff_note,created_at,updated_at FROM support_tickets WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',[userId])).rows;
+ if(!tickets.length)return [];
+ const replies=(await pool.query('SELECT ticket_id,body,created_at FROM support_ticket_replies WHERE ticket_id=ANY($1::uuid[]) ORDER BY created_at',[tickets.map(t=>t.id)])).rows;
+ const byTicket=new Map();
+ for(const reply of replies){
+  const list=byTicket.get(reply.ticket_id)||[];
+  list.push({body:reply.body,created_at:reply.created_at});
+  byTicket.set(reply.ticket_id,list);
+ }
+ return tickets.map(ticket=>({...ticket,replies:byTicket.get(ticket.id)||[]}));
+}
+
+async function notifyTicketOwner(pool,cfg,mail,customer,ticket){
+ if(!mail?.ready||!cfg?.origin)return;
+ try{
+  const ownerSubject=await preferredTicketOwner(pool,customer.id);
+  if(!ownerSubject)return;
+  const staff=(await pool.query(`SELECT email,name FROM staff_members WHERE subject=$1 AND status='active'`,[ownerSubject])).rows[0];
+  if(!staff?.email||!staff.email.includes('@'))return;
+  const who=customer.email||customer.name||customer.id;
+  await mail.queue({
+   to:staff.email,
+   subject:'semifly 新工单 · '+ticket.subject,
+   text:[
+    (staff.name||'同事')+'，你有一条新的客户工单。',
+    '标题：'+ticket.subject,
+    '类型：'+ticket.category,
+    '客户：'+who,
+    '',
+    String(ticket.body||'').slice(0,800),
+    '',
+    '处理入口：'+new URL('/#console/business/tickets',cfg.origin).href
+   ].join('\n')
+  });
+ }catch(error){
+  console.error(JSON.stringify({event:'ticket_owner_mail_failed',code:error.code||error.name||'ERROR'}));
+ }
+}
+
+export function customerBackofficeRoutes(app,pool,requireCustomer,cfg,mail){
  app.post('/api/platform/upgrade',requireCustomer,async(req,res)=>{
   const b=req.body||{};
   const legal=text(b.legal_name,'企业全称',160),code=text(b.credit_code,'统一社会信用代码',18).toUpperCase(),contact=text(b.contact_name,'联系人',80),phone=text(b.contact_phone,'联系电话',40);
@@ -19,13 +60,15 @@ export function customerBackofficeRoutes(app,pool,requireCustomer){
   });
   res.status(201).json(row);
  });
- app.get('/api/support/tickets',requireCustomer,async(req,res)=>res.json((await pool.query('SELECT id,subject,body,status,category,staff_note,created_at,updated_at FROM support_tickets WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',[req.customer.id])).rows));
+ app.get('/api/support/tickets',requireCustomer,async(req,res)=>res.json(await ticketsWithReplies(pool,req.customer.id)));
  app.post('/api/support/tickets',requireCustomer,async(req,res)=>{
   const subject=text(req.body?.subject,'问题标题',120),body=text(req.body?.body,'问题描述',4000),category=req.body?.category===undefined?'question':req.body.category;
   if(!['question','billing','invoice','bug','feedback','complaint'].includes(category))throw new HttpError(400,'问题类型不正确');
   const open=(await pool.query("SELECT count(*)::int AS n FROM support_tickets WHERE user_id=$1 AND status<>'closed'",[req.customer.id])).rows[0].n;
   if(open>=20)throw new HttpError(429,'未关闭的工单过多，请等待处理');
-  res.status(201).json((await pool.query('INSERT INTO support_tickets(user_id,subject,body,category) VALUES($1,$2,$3,$4) RETURNING id,subject,body,status,category,staff_note,created_at,updated_at',[req.customer.id,subject,body,category])).rows[0]);
+  const row=(await pool.query('INSERT INTO support_tickets(user_id,subject,body,category) VALUES($1,$2,$3,$4) RETURNING id,subject,body,status,category,staff_note,created_at,updated_at',[req.customer.id,subject,body,category])).rows[0];
+  await notifyTicketOwner(pool,cfg,mail,req.customer,row);
+  res.status(201).json({...row,replies:[]});
  });
 }
 

@@ -666,6 +666,15 @@ body.cw-staff{height:auto;min-height:100dvh}.cw-staff .cw-app{display:block}.cw-
 }
 
 
+/* Staff-embedded VIP inside #console/business: match personal quiet shell. */
+.cw-staff.cw-embedded{--ph-ink:#20263c;--ph-muted:#647084;--ph-line:#e8ebf0;color:var(--ph-ink);background:#fff}
+.cw-staff.cw-embedded #cw-content{padding:16px 0;color:var(--ph-ink)}
+.cw-staff.cw-embedded :is(.cw-button,.cw-table th,.cw-table td,.cv-dashboard-metrics>div,.cv-dashboard-codes){border-color:var(--ph-line)}
+.cw-staff.cw-embedded .cv-dashboard-metrics>div{background:#fafbfc}
+.cw-staff.cw-embedded :is(h1,h2,h3,strong){color:var(--ph-ink)}
+.cw-staff.cw-embedded :is(small,span){color:inherit}
+.cw-staff.cw-embedded .cv-dashboard-metrics span,.cw-staff.cw-embedded .cv-dashboard-scroll th{color:var(--ph-muted)}
+
 /* Embedded VIP uses the same proportional gutters as the personal workspace. */
 .cw-personal .cw-app { max-width:none; }
 @media (min-width:1001px) {

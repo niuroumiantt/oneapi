@@ -971,7 +971,10 @@ test('back office: two switches, one-way enterprise upgrade, tickets, channel pa
  const moved=(await pool.query('SELECT owner_id,organization_id,cash_balance_fen FROM billing_accounts WHERE id=$1',[cash])).rows[0];assert.equal(moved.owner_id,null);assert.equal(moved.organization_id,approved.data.organization_id);assert.equal(Number(moved.cash_balance_fen),500);
  assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,confirm_irreversible:true}})).status,409,'no second upgrade or downgrade path');
  const ticket=await other.j.call('/api/support/tickets',{method:'POST',body:{subject:'调用失败',body:'GLM 返回 500'}});assert.equal(ticket.status,201);assert.equal((await u.j.call('/api/support/tickets')).data.length,0,'tickets are private');
- assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:''}})).status,400);assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:'已恢复',close:true}})).status,200);assert.equal((await other.j.call('/api/support/tickets')).data[0].staff_note,'已恢复');assert.equal((await other.j.call('/api/support/tickets')).data[0].status,'closed');
+ assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:''}})).status,400);assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:'已恢复',close:true}})).status,200);
+ const closed=(await other.j.call('/api/support/tickets')).data[0];
+ assert.equal(closed.staff_note,'已恢复');assert.equal(closed.status,'closed');
+ assert.ok(Array.isArray(closed.replies));assert.equal(closed.replies.length,1);assert.equal(closed.replies[0].body,'已恢复');
  assert.equal((await admin.call('/api/staff/lab/channels/nope',{method:'POST',body:{paused:true,reason:'x'}})).status,404);assert.equal((await admin.call('/api/staff/lab/channels/glm-5.3',{method:'POST',body:{paused:true}})).status,400);
  assert.equal((await admin.call('/api/staff/lab/channels/glm-5.3',{method:'POST',body:{paused:true,reason:'上游故障'}})).status,200);let channels=(await admin.call('/api/staff/lab/channels')).data;assert.equal(channels.find(c=>c.id==='glm-5.3').paused,true);
  assert.equal((await admin.call('/api/staff/lab/channels/glm-5.3',{method:'POST',body:{paused:false}})).status,200);
@@ -1745,7 +1748,9 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal((await post(admin,'/api/staff/business/answers',{category:'invoice',question:'内部口径',answer:'仅内部',published:false})).status,201);
  assert.deepEqual((await buyer.j.call('/api/support/answers')).data.map(a=>a.question),['怎么申请发票？']);
  const reply=await post(biz,`/api/staff/business/tickets/${ticket.id}/reply`,{body:'在“账单 → 发票”里提交申请。',answer_id:answer.data.id});assert.equal(reply.data.status,'in_progress');
- assert.equal((await buyer.j.call('/api/support/tickets')).data[0].staff_note,'在“账单 → 发票”里提交申请。');
+ const invoiceTicket=(await buyer.j.call('/api/support/tickets')).data[0];
+ assert.equal(invoiceTicket.staff_note,'在“账单 → 发票”里提交申请。');
+ assert.ok(Array.isArray(invoiceTicket.replies));assert.equal(invoiceTicket.replies.at(-1)?.body,'在“账单 → 发票”里提交申请。');
  assert.equal((await post(biz,`/api/staff/business/tickets/${ticket.id}/triage`,{category:'invoice',tier:'technical'})).status,200);
  const desk=(await biz.call('/api/staff/business/support')).data,row=desk.tickets.find(t=>t.id===ticket.id);
  assert.equal(row.replies.length,1);assert.equal(row.tier,'technical');assert.equal(row.customer_code,personal.code);assert.equal(desk.answers.find(a=>a.id===answer.data.id).use_count,1);

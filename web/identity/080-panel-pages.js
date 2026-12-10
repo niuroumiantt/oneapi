@@ -56,9 +56,13 @@
   let content;
   const rows=view==='list'?tickets:answers,selected=supportDetail&&rows?.find(x=>String(x.id)===supportDetail);
   if(selected){
-   const parts=view==='list'?[...(selected.staff_note?[{title:'客服回复',text:selected.staff_note}]:[{title:'客服回复',text:'暂无回复，处理中会更新到这里。'}]),{title:'问题描述',text:selected.body}]:[{title:'解答',text:selected.answer}];
+   const replyRows=Array.isArray(selected.replies)?selected.replies:[];
+   const replyParts=replyRows.length
+    ?replyRows.map((reply,index)=>({title:replyRows.length>1?`客服回复 · ${index+1}`:'客服回复',text:reply.body}))
+    :(selected.staff_note?[{title:'客服回复',text:selected.staff_note}]:[{title:'客服回复',text:'暂无回复，处理中会更新到这里。'}]);
+   const parts=view==='list'?[{title:'问题描述',text:selected.body},...replyParts]:[{title:'解答',text:selected.answer}];
    const pages=parts.flatMap(part=>supportTextPages(part.text,window.innerWidth<=700?22:60,window.innerHeight<700?4:6).map(text=>({title:part.title,text}))),page=Math.min(supportTextPage,pages.length-1);
-   content=`<button class="ps-back" type="button" data-live="support-back">${ico('arrow-left')}返回${view==='list'?'我的工单':'常见问题'}</button><h2 class="support-subject">${esc(selected.subject||selected.question)}</h2>${view==='list'?`<p class="ps-muted">${esc(labels[selected.status]||selected.status)} · ${msTime(selected.created_at)}</p>`:''}<article class="support-answer"><h3>${pages[page].title}</h3><p>${esc(pages[page].text)}</p></article>${pager(page,pages.length,'support-text-page')}`;
+   content=`<button class="ps-back" type="button" data-live="support-back">${ico('arrow-left')}返回${view==='list'?'我的工单':'常见问题'}</button><h2 class="support-subject">${esc(selected.subject||selected.question)}</h2>${view==='list'?`<p class="ps-muted">${esc(labels[selected.status]||selected.status)} · ${msTime(selected.created_at)}${replyRows.length?` · ${replyRows.length} 条回复`:''}</p>`:''}<article class="support-answer"><h3>${pages[page].title}</h3><p>${esc(pages[page].text)}</p></article>${pager(page,pages.length,'support-text-page')}`;
   }else if(view==='new'){
    content=`${managerNote}<form id="live-ticket" class="live-form support-form"><div class="support-fields"><label>问题类型<select name="category">${Object.entries(categories).map(([key,label])=>`<option value="${key}" ${supportDraft.category===key?'selected':''}>${label}</option>`).join('')}</select></label><label>标题<input name="subject" required maxlength="120" value="${esc(supportDraft.subject)}" placeholder="简要说明遇到的问题"></label></div><label>问题描述<textarea name="body" required maxlength="4000" rows="4" placeholder="请说明现象、模型和发生时间。不要填写 API Key。">${esc(supportDraft.body)}</textarea></label><div id="live-form-message" role="status"></div><div class="support-submit"><button type="submit" class="live-button primary">提交问题</button><span>回复会显示在「我的工单」。</span></div></form>`;
   }else{
@@ -71,7 +75,10 @@
   if(!panelOrg)return personalSupportContent();
   const tickets=panelData.tickets,label={open:'待处理',in_progress:'处理中',closed:'已关闭'},answers=panelData.answers,categories={question:'使用咨询',billing:'充值与扣费',invoice:'发票',bug:'故障',feedback:'意见反馈',complaint:'投诉'},views=[['new','提交工单'],['list',`我的工单${tickets?' · '+tickets.length:''}`],...(answers?.length?[['faq','常见问题']]:[])],view=pageView('support',views);
   const faq=answers?.length?`<div class="live-session-list">${answers.map(a=>`<article><b>${esc(a.question)}</b><small>${categories[a.category]||''}</small><p style="white-space:pre-wrap">${esc(a.answer)}</p></article>`).join('')}</div>`:'';
-  const list=!tickets?panelLoading:tickets.length?`<div class="live-session-list">${tickets.map(t=>`<article><b>${esc(t.subject)} · ${label[t.status]||esc(t.status)}</b><small>${new Date(t.created_at).toLocaleString('zh-CN')}</small><p>${esc(t.body)}</p>${t.staff_note?`<p><b>回复：</b>${esc(t.staff_note)}</p>`:''}</article>`).join('')}</div>`:'<p class="personal-model-empty">还没有工单。</p>';
+  const list=!tickets?panelLoading:tickets.length?`<div class="live-session-list">${tickets.map(t=>{
+   const replies=Array.isArray(t.replies)?t.replies:(t.staff_note?[{body:t.staff_note}]:[]);
+   return `<article><b>${esc(t.subject)} · ${label[t.status]||esc(t.status)}</b><small>${new Date(t.created_at).toLocaleString('zh-CN')}</small><p>${esc(t.body)}</p>${replies.map((reply,index)=>`<p><b>回复${replies.length>1?` ${index+1}`:''}：</b>${esc(reply.body)}</p>`).join('')}</article>`;
+  }).join('')}</div>`:'<p class="personal-model-empty">还没有工单。</p>';
   const create=`<form id="live-ticket" class="live-form panel-form"><p class="live-small">描述现象、模型和时间，我们会在这里回复。请不要填写 API Key。</p><label>问题类型<select name="category">${Object.entries(categories).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label><label>标题<input name="subject" required maxlength="120"></label><label>问题描述<textarea name="body" required maxlength="4000" rows="5"></textarea></label><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">提交工单</button></form>`;
   return tabbedPage('support',views,view==='list'?list:view==='faq'?faq:create);
  }
