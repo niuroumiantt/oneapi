@@ -92,7 +92,15 @@ let overviewAnalysisTab='distribution';
 const OVERVIEW_RANGES=[['24h','24小时'],['today','当天'],['7d','7天'],['14d','14天'],['30d','30天']];
 const OVERVIEW_ANALYSIS_TABS=[['distribution','消耗分布'],['trend','消耗趋势'],['calls-distribution','调用次数分布'],['calls-ranking','调用次数排行']];
 const OVERVIEW_RANGE_DAYS={'24h':1,today:1,'7d':7,'14d':14,'30d':30};
+function employeeCreditFen(field){
+ // Company employees use employee_credit_accounts (yuan). Convert to fen so overviewMoney stays consistent.
+ // Staff EmployeeApiContext already maps that ledger into personalBilling; do not double-convert.
+ if(employeeApi||!companyEmployeeUi()||typeof employeeCredit==='undefined'||!employeeCredit?.enabled)return null;
+ return BigInt(Math.max(0,Math.floor((Number(employeeCredit[field])||0)*100+1e-7)));
+}
 function overviewAvailable(){
+ const fromEmployee=employeeCreditFen('available_yuan');
+ if(fromEmployee!==null)return fromEmployee;
  const remaining=personalBilling?BigInt(personalBilling.list_credit_fen??personalBilling.cash_balance_fen??0)-BigInt(Math.ceil(Number(paidCredit?.held_fen??0))):null;
  return remaining===null?null:remaining>0n?remaining:0n;
 }
@@ -120,8 +128,10 @@ function overviewShort(value){
 function overviewNumbers(available){
  const split=overviewSplit(),face=split?.max??0n,remaining=split?split.green+split.red:(available??0n);
  const quota=face>remaining?face-remaining:0n;
- const spent=BigInt(Math.max(0,Math.round(Number(personalBilling?.total_spent_fen||0))));
- const recent=paidCredit?.calls||personalCallsState?.data?.items||[],from=overviewRangeStart(overviewRange).getTime();
+ const employeeSpent=employeeCreditFen('spent_yuan');
+ const spent=employeeSpent!==null?employeeSpent:BigInt(Math.max(0,Math.round(Number(personalBilling?.total_spent_fen||0))));
+ const employeeLedger=employeeCreditFen('available_yuan')!==null;
+ const recent=(employeeLedger&&typeof employeeCredit!=='undefined'?employeeCredit.recent_calls:null)||paidCredit?.calls||personalCallsState?.data?.items||[],from=overviewRangeStart(overviewRange).getTime();
  const scoped=recent.filter(call=>new Date(call.created_at).getTime()>=from);
  const requests=scoped.length,counted=scoped.filter(call=>call.status==='settled'&&call.input_tokens!=null&&call.output_tokens!=null).length;
  const snapshot=window.PersonalUsageCharts?.getSnapshot?.(),scopeDays=snapshot?.days||[];
@@ -134,10 +144,11 @@ function overviewMetrics(available){
  const split=overviewSplit()||{green:0n,red:available??0n,spent:0n,max:(available??0n)};
  // Personal/VIP keep the gift/paid bar; employees only show a single company-allocated balance.
  const accountExtra=employee?'':`<div class="ov-metric-credit">${overviewCreditBarMarkup(split,available)}</div>`;
- const keys=(paidCredit?.keys||[]).filter(k=>!k.revoked_at).length;
+ const keySource=employeeCreditFen('available_yuan')!==null&&typeof employeeCredit!=='undefined'?employeeCredit.keys:paidCredit?.keys;
+ const keys=(keySource||[]).filter(k=>!k.revoked_at).length;
  const card=(icon,tone,title,items,action,extra='')=>`<section class="ov-metric-card"><div class="ov-metric-head"><span class="ov-metric-icon ${tone}">${ico(icon)}</span><h2>${title}</h2></div>${items.map(([label,value,detail],index)=>`<div class="ov-metric-row"><div><span>${label}</span><strong>${value}</strong>${detail?`<small>${detail}</small>`:''}</div>${index===0&&action?`<a href="${action.href}">${action.label} ${ico('arrow-right')}</a>`:''}</div>`).join('')}${extra}</section>`;
  return card('receipt-text','ov-tone-blue','账户数据',[
-  ['当前余额',money(n.available),employee?'公司分配 · 同一额度池':'同一额度池 · 官价额度']
+  ['当前余额',money(n.available),employee?'公司分配 · 企业额度':'同一额度池 · 官价额度']
  ],employee?null:{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
@@ -214,7 +225,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const trend=`<section class="personal-pilot-log"><div class="personal-section-title"><h2>消费趋势</h2><span>最近 14 天 · 按模型</span></div>${d.daily.length?`<div class="team-bars">${bars}</div><div class="chart-legend trend-legend">${modelIds.map(id=>`<span><i class="team-dot" style="background:${color(id)}"></i>${esc(id)}</span>`).join('')}</div>`:`<div class="overview-empty"><p>还没有消费记录。生成 Key 并发起第一次调用后，这里会显示真实消费。</p>${tabLink('keys','去生成 Key')}</div>`}</section>`;
   const credit=creditActive(),base=credit?employeeCredit.base_url:paidCredit?.enabled?paidCredit.base_url:(!panelOrg&&personalPilot?.enabled?personalPilot.base_url:null),keyCount=credit?(employeeCredit.keys||[]).filter(k=>!k.revoked_at).length:paidCredit?.enabled?(paidCredit.keys||[]).filter(k=>!k.revoked_at).length:(!panelOrg&&personalPilot?.enabled?(personalPilot.keys||[]).filter(k=>!k.revoked_at).length:0),sampleModel=credit?employeeCredit.model_ids?.[0]:paidCredit?.enabled?paidCredit.models?.[0]?.id:(!panelOrg?personalPilot?.model_ids?.[0]:null);
   const sample=base&&sampleModel?`curl ${base}/chat/completions -H "Authorization: Bearer 你的Key" -H "Content-Type: application/json" -d '{"model":"${sampleModel}","messages":[{"role":"user","content":"你好"}]}'`:'';
-  const connect=`<section class="personal-pilot-log overview-connect"><div class="personal-section-title"><h2>快速接入</h2></div>${base?`<div class="overview-row"><div><small>接入地址</small><code>${esc(base)}</code></div><button type="button" data-live="copy-text" data-text="${esc(base)}">复制</button></div><div class="overview-row"><div><small>我的 Key</small><b>${keyCount} 枚有效</b></div>${tabLink('keys',keyCount?'管理':'生成')}</div><div class="overview-row"><div><small>调用示例</small><code class="overview-sample">${esc(sample)}</code></div><button type="button" data-live="copy-text" data-text="${esc(sample)}">复制</button></div>`:`<p class="personal-model-empty">${employeeCredit?.enabled&&!panelOrg?`你的公司额度在 <a href="#organization/${esc(employeeCredit.organization_id)}/overview">${esc(employeeCredit.organization_name)}</a> 空间使用。`:'当前账号尚未开通调用。'}</p>`}</section>`;
+  const connect=`<section class="personal-pilot-log overview-connect"><div class="personal-section-title"><h2>快速接入</h2></div>${base?`<div class="overview-row"><div><small>接入地址</small><code>${esc(base)}</code></div><button type="button" data-live="copy-text" data-text="${esc(base)}">复制</button></div><div class="overview-row"><div><small>我的 Key</small><b>${keyCount} 枚有效</b></div>${tabLink('keys',keyCount?'管理':'生成')}</div><div class="overview-row"><div><small>调用示例</small><code class="overview-sample">${esc(sample)}</code></div><button type="button" data-live="copy-text" data-text="${esc(sample)}">复制</button></div>`:`<p class="personal-model-empty">${employeeCredit?.enabled&&!panelOrg?`你有 <a href="#personal/keys">${esc(employeeCredit.organization_name)}</a> 的公司额度，请在工作台生成 Key 后调用。`:'当前账号尚未开通调用。'}</p>`}</section>`;
   const catalog=personalCatalog(),inUse=catalog.filter(m=>d.used.includes(m.id));
   const modelsCta=`<section class="overview-models-cta"><div><b>${ico('layers')} ${inUse.length?`我在用 ${inUse.length} 个模型`:'模型与价格'}</b><p>${inUse.length?'详细型号、延迟与接入配置在「模型」页。':'在「模型」页查看可用型号、价格与接入配置。'}</p></div>${tabLink('models','打开模型页')}</section>`;
   const attention=`<section class="personal-pilot-log overview-attention"><div class="personal-section-title"><h2>需要处理</h2></div>${d.attention.length?`<ul>${d.attention.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p class="personal-model-empty">暂无需要处理的事项。</p>'}</section>`;

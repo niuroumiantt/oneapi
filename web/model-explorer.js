@@ -15,7 +15,7 @@
  const brandAlt={deepseek:'DeepSeek',zhipu:'智谱 BigModel',moonshot:'Kimi · 月之暗面'};
  const brandLogo=m=>{
   const b=brand(m);
-  if(b==='deepseek'||b==='zhipu')return `<img src="assets/model-brands/${b}.svg" alt="${brandAlt[b]}" width="143" height="29">`;
+  if(b==='deepseek'||b==='zhipu')return `<img src="assets/model-brands/${b}.svg" alt="${brandAlt[b]}" width="180" height="40">`;
   return `<span class="mx-brand-text" aria-label="${esc(brandAlt[b]||m.name||b)}">${esc(brandAlt[b]||m.name||b)}</span>`;
  };
  const profiles={

@@ -32,9 +32,8 @@
  }
  function footer(){
   const number=document.documentElement?.dataset.icpFiling;
-  const filing=number?`<a class="site-filing" href="https://beian.miit.gov.cn/">${esc(number)}</a>`:'';
-  const organizer=number?'上海艾泽可科技有限公司':'深圳市格洛可半导体有限公司';
-  return `<footer class="site-footer"><span>semifly.ai</span><span>${organizer}</span><a href="${root}#docs">使用文档</a>${filing}</footer>`;
+  const filing=number?`<a class="site-filing" href="https://beian.miit.gov.cn/" rel="noopener noreferrer">${esc(number)}</a>`:'';
+  return `<footer class="site-footer"><nav class="site-footer-sites" aria-label="站点域名"><a href="https://semifly.cn/">semifly.cn</a><a href="https://semifly.ai/">semifly.ai</a></nav>${filing}<a class="site-footer-docs" href="${root}#docs">使用文档</a></footer>`;
  }
  // Values and controls are already escaped by each caller.
  function profileRow(label,value,control=''){

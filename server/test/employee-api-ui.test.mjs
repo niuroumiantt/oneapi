@@ -83,9 +83,9 @@ test('company_employee personal console hides shop tabs, model yuan tags, and re
  assert.doesNotMatch(nav,/充值与账单|支持|API 对比/);
  const balance=vm.runInNewContext(section(' function personalModelBalance(',' let personalCompactViews=')+'personalModelBalance("deepseek-flash")',{...companyUi(null,me),paidCredit:{models:[{id:'deepseek-flash',credit_multiplier:1.5}]},personalBilling:{credit_scopes:[{model_id:null,paid_fen:'1000',gift_fen:'0'}]},personalScopeRows:d=>d.credit_scopes,personalScopeAmount:()=>1000n,personalScopeMoney:()=>'¥10.00'});
  assert.match(balance,/同一额度池 · 1\.5x/);assert.doesNotMatch(balance,/¥10|¥/);
- const homeCtx={...companyUi(null,me),paidCredit:{enabled:true,keys:[],calls:[],models:[{id:'deepseek-flash',name:'DeepSeek Flash',credit_multiplier:1}]},personalBilling:{list_credit_fen:'1000',total_spent_fen:'0',credit_split:{green_fen:'0',red_fen:'1000',spent_red_fen:'0',max_face_fen:'1000',remaining_fen:'1000'}},personalPilot:null,personalCallsState:null,personalCompactViews:{home:'trends'},compactSections:()=>'',personalPricePeriod:'offpeak',ico,esc,personalMoney:n=>'¥'+(Number(n)/100).toFixed(2),window:{SemiflyModels:[{id:'deepseek-flash',name:'DeepSeek Flash',price:{kind:'standard',standard:{miss:1,output:2}}}]}};
+ const homeCtx={...companyUi(null,me),employeeCredit:{enabled:true,available_yuan:3.51,spent_yuan:6.49,keys:[],recent_calls:[],calls_30d:0,organization_id:'org',organization_name:'Glocal Team'},paidCredit:{enabled:true,keys:[],calls:[],models:[{id:'deepseek-flash',name:'DeepSeek Flash',credit_multiplier:1}]},personalBilling:{list_credit_fen:'1000',total_spent_fen:'0',credit_split:{green_fen:'0',red_fen:'1000',spent_red_fen:'0',max_face_fen:'1000',remaining_fen:'1000'}},personalPilot:null,personalCallsState:null,personalCompactViews:{home:'trends'},compactSections:()=>'',personalPricePeriod:'offpeak',ico,esc,personalMoney:n=>'¥'+(Number(n)/100).toFixed(2),window:{SemiflyModels:[{id:'deepseek-flash',name:'DeepSeek Flash',price:{kind:'standard',standard:{miss:1,output:2}}}]}};
  const home=vm.runInNewContext('(()=>{'+section('const OVERVIEW_MAX_KEYS=','function overviewContent(){')+'\nreturn personalHomeContent();})()',homeCtx);
- assert.match(home,/公司分配/);assert.doesNotMatch(home,/充值|赠送|实付|billing\/personal/);
+ assert.match(home,/公司分配/);assert.match(home,/¥3\.51/);assert.doesNotMatch(home,/¥10\.00/);assert.doesNotMatch(home,/充值|赠送|实付|billing\/personal/);
 });
 test('console denied auto-redirects staff login on 401 without interstitial choices',()=>{
  const consoleSource=readFileSync(new URL('../../web/console.js',import.meta.url),'utf8');
@@ -104,13 +104,13 @@ test('old company links land in the unified employee or owner workspaces without
  const target=vm.runInNewContext(section(' function companyWorkspaceTarget(',' function personalRedirect(')+'companyWorkspaceTarget',{});
  const orgs=[{id:'current-company',company_workspace:'employee'},{id:'other-company'}];
  for(const [from,to] of Object.entries({
-  'organization/current-company':'console/business/apioverview',
-  'organization/current-company/models':'console/business/apimodels',
-  'organization/current-company/keys':'console/business/apikeys',
-  'organization/current-company/usage':'console/business/apiusage',
-  'organization/current-company/compare':'console/business/apicompare',
+  'organization/current-company':'personal',
+  'organization/current-company/models':'personal/models',
+  'organization/current-company/keys':'personal/keys',
+  'organization/current-company/usage':'personal/usage',
+  'organization/current-company/compare':'personal',
   'organization/current-company/support':'console/business/tickets',
-  'billing/organization/current-company':'console/business/apioverview',
+  'billing/organization/current-company':'personal',
   'organization/other-company/models':'',
   'personal/vip':'',
  }))assert.equal(target(from,orgs),to,from);

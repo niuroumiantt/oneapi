@@ -14,8 +14,11 @@
    if(view.startsWith('billing/'))return 'console/finance/payments';
    return 'console/commerce/home';
   }
-  const target=new Map([['models','apimodels'],['keys','apikeys'],['usage','apiusage'],['compare','apicompare'],['support','tickets']]).get(section);
-  return section==='settings'?'staff-account':'console/business/'+(target||'apioverview');
+  // Company employees stay on the modern personal console for API; sales CRM stays under #console/business.
+  if(section==='settings')return 'staff-account';
+  if(section==='support'||section==='tickets')return 'console/business/tickets';
+  const target=new Map([['models','personal/models'],['keys','personal/keys'],['usage','personal/usage'],['compare','personal']]).get(section);
+  return target||'personal';
  }
  function personalRedirect(view){
   if(view==='upgrade'&&customerOrganizations().length)return workspaceTarget('workspace');

@@ -5,12 +5,14 @@
  const financePages = ['home','overview','pnl','payments','transfers','invoices','payables'];
  const financeOnly = new Set(['overview','pnl','payments','transfers','invoices','payables']);
  const known = {
-  business: ['apioverview','apimodels','apikeys','apiusage','apicompare','vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions','pending'],
+  // API overview/models/keys/usage live on #personal/* — legacy api* hashes redirect there.
+  business: ['vipcodes','customeroverview','vipoverview','customerapplications','vipapplications','home','acquisition','direct','cw','customers','tickets','answers','approvals','promotions','pending'],
   commerce: commercePages,
   finance: financePages,
   technical: ['upstream', 'pool', 'downstream', 'overview', 'lab', 'keys', 'evalkeys', 'features', 'agents', 'agentcmp', 'matrix', 'supplier', 'suppliers', 'credentials', 'models', 'tests', 'transactions', 'compare', 'identity', 'verify', 'tools', 'stress', 'monitor', 'routing', 'handoff', 'releases', 'billing', 'servers', 'capacity', 'prices', 'catalog', 'market'],
   owner: [...new Set([...commercePages, ...financePages])] // legacy hash remap
  };
+ const personalApiRedirect = {apioverview:'#personal',apimodels:'#personal/models',apikeys:'#personal/keys',apiusage:'#personal/usage',apicompare:'#personal'};
  const titles = { owner:'商务工作台', commerce:'商务工作台', finance:'财务工作台', business: '员工工作台', technical: '技术后台' };
  // One technical shell (gateway). Old Lab section names map into the four zones + optional tool.
  const technicalRoute = {
@@ -179,6 +181,7 @@
   host.hidden = false;
   const [path, query = ''] = view.split('?');
   const [, requested = '', section = ''] = path.split('/');
+  if (personalApiRedirect[section]) { location.replace(personalApiRedirect[section]); return; }
   let workspace = Object.hasOwn(known, requested) ? requested : '';
   if (workspace === 'owner') workspace = remapOwner(section);
   host.classList.toggle('owner-workspace',bossTabs(workspace));

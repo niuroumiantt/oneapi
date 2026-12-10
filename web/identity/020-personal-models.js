@@ -178,6 +178,6 @@ const pythonExample=(baseUrl,model,key)=>`from openai import OpenAI\n\nclient = 
  const employeeKeyNote=c=>`只支持对话接口 /chat/completions，可用流式和工具调用；单次 max_tokens 不超过 ${c.max_output_tokens}。所有 Key 共用你的公司额度，余额和调用历史在“密钥”页查看。Key 遗失后请停用并重新生成。`;
  function employeeCreditBand(){
   if(!employeeCredit?.enabled||panelOrg)return '';
-  return `<a class="employee-credit-reminder" href="#organization/${esc(employeeCredit.organization_id)}/keys"><span>你有 <b>${esc(employeeCredit.organization_name)}</b> 的公司额度 <b>${employeeYuan(employeeCredit.available_yuan)}</b> 可用，在企业空间生成 Key 并使用</span>${ico('arrow-right')}</a>`;
+  return `<a class="employee-credit-reminder" href="#personal/keys"><span>你有 <b>${esc(employeeCredit.organization_name)}</b> 的公司额度 <b>${employeeYuan(employeeCredit.available_yuan)}</b> 可用，在工作台生成 Key 并使用</span>${ico('arrow-right')}</a>`;
  }
  // 字段名和路径取自各工具官方文档（2026-11 查证）。只收录能走 OpenAI Chat Completions 的工具，其余明确标为暂不支持。

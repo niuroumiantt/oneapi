@@ -22,9 +22,10 @@ const commerceSurface = surfaceParam === 'commerce' || surfaceParam === 'owner';
 const ownerSurface = commerceSurface || financeSurface; // boss-level iframe (legacy name kept for branches)
 if(ownerSurface)document.getElementById('nav').setAttribute('aria-label',financeSurface?'财务工作台导航':'商务工作台导航');
 const employeeSales = ownerSurface ? null : window.EmployeeSales;
+// API overview/models/keys/usage live on the modern personal console (#personal/*).
+// Employee console keeps sales CRM only — no second API shell, no API 对比.
 const EMPLOYEE_NAV = [
  ['员工工作台', [['home','今日工作'], ['pending','待处理事项']]],
- ['我的 API', [['apioverview','API 概览'],['apimodels','我的模型'],['apikeys','API 密钥'],['apiusage','用量与记录'],['apicompare','API 对比']]],
  ['客户推广', [['customeroverview','客户概览'],['direct','客户推广码'],['customerapplications','我的申请']]],
  ['VIP推广', [['vipoverview','VIP概览'],['vipcodes','VIP推广码'],['vipapplications','我的申请']]],
  ['客户服务', [['customers','我的客户'],['tickets','客户服务']]]
@@ -39,7 +40,6 @@ for(const [,items] of FINANCE_NAV)for(const [key,label] of items){
 if(!ownerSurface){for(const [,items] of EMPLOYEE_NAV)for(const [key,label] of items)PAGES[key]={label};PAGES.cw={label:'VIP客户跟进'};}
 const promotionChannel = page => ['customeroverview','direct','customerapplications'].includes(page)?'customer':['vipoverview','cw','vipcodes','promotions','vipapplications'].includes(page)?'vip':null;
 const SUBTITLES = {
- apioverview:'公司分配额度，查看自己的 API 使用情况。',apimodels:'选择模型，接入客户端或自己的程序。',apikeys:'创建、设置和停用自己的 API Key。',apiusage:'查看调用趋势、Token 消耗与公司额度使用。',apicompare:'使用公司额度，对比模型的回答、速度和用量。',
  home:'客户、促销与商务决策；资金进退见财务工作台。',
  vipcodes:'邀请客户申请 VIP，查看自己发出的推广码。',customeroverview:'查看客户推广带来的客户和订单。',vipoverview:'查看负责的 VIP、开通进度和推广情况。',customerapplications:'特殊折扣申请：填写条件、跟进老板审批，批复后生成推广码与二维码。',vipapplications:'VIP 的付款折扣与开通特批申请。',
  acquisition:'查看负责客户的进度、实付和待办。',cw:'招募邀请码、电话面试、付款核验与 VIP 客户档案。',direct:'员工直接招募最终用户，不产生 VIP 返佣。',promotions:'VIP 推荐客户的充值、使用与返佣。',approvals:'特殊折扣与原单开通特批，由管理员处理。',
@@ -58,9 +58,8 @@ const ALIASES = { ...(!ownerSurface?{acquisition:'customeroverview',approvals:'c
 const SOURCES = { acquisition:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),direct:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),promotions:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),approvals:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''), pnl: () => 'business/finance?month=' + (ui.month || ''), payments: () => 'payments/orders', transfers: () => 'business/bank-transfers', invoices: () => 'business/invoices', payables: () => 'business/supplier-payments', suppliers: () => 'business/suppliers', customers: () => 'business/customers', discounts: () => 'business/discounts', tickets: () => 'business/support', answers: () => 'business/support' };
 for(const page of ['customeroverview','vipoverview','customerapplications','vipapplications'])SOURCES[page]=SOURCES.acquisition;
 SOURCES.vipcodes=()=> 'cw';
-const API_VIEWS={apioverview:'personal',apimodels:'personal/models',apikeys:'personal/keys',apiusage:'personal/usage',apicompare:'personal/compare'};
-let apiInnerNavigation=false;
-addEventListener('message',event=>{const frame=document.querySelector('#employee-api-frame');if(event.origin!==location.origin||event.source!==frame?.contentWindow||event.data?.type!=='employee-api-position'||!API_VIEWS[event.data.page]||currentPage()===event.data.page)return;apiInnerNavigation=true;location.hash=event.data.page;});
+// Legacy #console/business/api* bookmarks bounce into the personal console.
+const API_REDIRECT={apioverview:'/#personal',apimodels:'/#personal/models',apikeys:'/#personal/keys',apiusage:'/#personal/usage',apicompare:'/#personal'};
 const LABEL = {
  stage: { new: '新客户', following: '跟进中', key: '重点客户', risk: '流失风险', lost: '已流失' },
  kind: { enterprise: '企业', personal: '个人' },
@@ -523,8 +522,9 @@ async function draw() {
  if(ui.codeActivity&&['direct','promotions'].includes(page)){content.innerHTML=`<iframe class="staff-code-activity" title="推广码收支明细" src="/code-activity.html?audience=staff&amp;kind=${ui.codeActivity.kind}&amp;code=${encodeURIComponent(ui.codeActivity.id)}"></iframe>`;return;}
  const channel=promotionChannel(page);
  if(!ownerSurface&&channel&&channel!==ui.promotionChannel){ui.promotionSearch||={};if(ui.promotionChannel)ui.promotionSearch[ui.promotionChannel]=ui.acquisitionQuery||'';ui.acquisitionQuery=ui.promotionSearch[channel]||'';ui.promotionChannel=channel;}
- document.querySelector('.shell')?.classList.toggle('shared-api',Boolean(API_VIEWS[page]));
+ document.querySelector('.shell')?.classList.toggle('shared-api',false);
  document.title=financeSurface?'semifly.ai · 财务工作台':commerceSurface?'semifly.ai · 商务工作台':'semifly.ai · 员工工作台';
+ if(API_REDIRECT[page]){location.replace(API_REDIRECT[page]);return;}
  $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):(page==='home'&&financeSurface?'财务工作台':page==='home'&&commerceSurface?'商务工作台':PAGES[page].label);
  $('#subtitle').textContent = financeSurface&&page==='home'?'上游收费、预售留存、实际使用与支付宝/微信进退。':!ownerSurface&&page==='customers'?'管理自己负责的客户，记录跟进并提供服务。':SUBTITLES[page];
  if (!state) { content.innerHTML = `<div class="panel empty">${esc(loadError || '正在读取…')}</div>`; return; }
@@ -534,13 +534,6 @@ async function draw() {
  if(commerceSurface&&!COMMERCE_NAV.some(([,items])=>items.some(([key])=>key===page))){location.hash='home';return;}
  drawNav(page);
  if (PAGES[page].gate && !state.dash.staff[PAGES[page].gate]) { content.innerHTML = '<div class="panel empty">这一页仅限有效老板身份访问，员工身份不能通过单独授权获得财务权限。</div>'; return; }
- if(API_VIEWS[page]){
-  ++drawing;const frame=document.querySelector('#employee-api-frame');
-  if(frame?.contentWindow){if(!apiInnerNavigation)frame.contentWindow.location.replace('/employee-api.html#'+API_VIEWS[page]);}
-  else content.innerHTML=`<iframe id="employee-api-frame" class="employee-api-frame" title="我的 API" src="/employee-api.html#${API_VIEWS[page]}"></iframe>`;
-  apiInnerNavigation=false;return;
- }
- apiInnerNavigation=false;
  const turn = ++drawing, started = generation;
  if(!ownerSurface && ['home','pending'].includes(page)){
   content.innerHTML='<div class="panel empty">正在读取你的销售数据…</div>';
@@ -769,7 +762,7 @@ document.addEventListener('click', async e => {
  }
  if (e.target.closest('[data-close]')) return $('#dialog').close();
  const tab = e.target.closest('[data-tab],[data-go]');
- if (tab) { notify('');const next=tab.dataset.tab||tab.dataset.go;if(next===currentPage()&&API_VIEWS[next]){apiInnerNavigation=false;draw();}else location.hash=next;return; }
+ if (tab) { notify('');const next=tab.dataset.tab||tab.dataset.go;location.hash=next;return; }
  if (e.target.id === 'refresh') { notify(''); return reload(); }
  const act = e.target.closest('[data-act]');
  if (act) {

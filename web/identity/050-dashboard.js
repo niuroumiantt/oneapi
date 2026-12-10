@@ -18,12 +18,22 @@
   host.querySelectorAll('[data-personal-tab]').forEach(b=>{const active=b.dataset.tab===personalTab||(personalTab==='connect'&&b.dataset.tab===(current==='personal/connect/all'?'keys':'models'));b.classList.toggle('active',active);if(b.getAttribute('role')==='tab')b.setAttribute('aria-selected',String(active));else b.setAttribute('aria-current',active?'page':'false');});
  }
  function paintPersonalAccount(){
-  const usage=personalBilling?.usage_by_model||[];
+  const employeeLedger=companyEmployeeUi()&&employeeCredit?.enabled;
+  const usage=employeeLedger?[]:(personalBilling?.usage_by_model||[]);
   const pilotCalls=personalPilot?.enabled?(personalPilot.usage_by_model||[]).reduce((sum,row)=>sum+Number(row.successful_calls||0),0):0;
-  const callCount=pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
+  const callCount=employeeLedger
+   ?Number(employeeCredit.calls_30d||0).toLocaleString('zh-CN')
+   :pilotCalls?pilotCalls.toLocaleString('zh-CN'):usage.length?usage.reduce((sum,row)=>sum+Number(row.calls||0),0).toLocaleString('zh-CN'):'—';
+  const balanceFen=employeeLedger
+   ?String(Math.max(0,Math.floor((Number(employeeCredit.available_yuan)||0)*100+1e-7)))
+   :(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen);
+  const spentFen=employeeLedger
+   ?String(Math.max(0,Math.floor((Number(employeeCredit.spent_yuan)||0)*100+1e-7)))
+   :personalBilling?.total_spent_fen;
+  const statusLabel=employeeLedger?'公司额度':personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放';
   panelRedraw=null;
   if(employeeApi){mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;}
-  mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(personalBilling?.list_credit_fen??personalBilling?.cash_balance_fen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(personalBilling?.total_spent_fen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${personalPilot?.enabled?'限量测试':paidCredit?.enabled?'付费通道':'待开放'}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
+  mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(balanceFen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(spentFen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${statusLabel}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
  }
  async function account(ticket,earlyBilling){
   if(employeeApi){

@@ -55,7 +55,7 @@
   const info=await api('/api/staff/me');if(ticket!==generation)return;staff=info.staff;me=null;
   if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请平台管理员在“员工与权限”中为你分配岗位，授权后重新登录。'));return;}
   if(staff.role!=='platform_admin'){
-   mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/business/home">返回员工工作台</a></section>`);
+   mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><p class="live-small">销售与客户在员工工作台；模型、Key 与用量在 API 工作台，与个人/VIP 同一套界面。</p><a class="live-button primary" href="#console/business/home">销售与客户工作台</a> <a class="live-button" href="#personal">API 工作台</a></section>`);
    return;
   }
   let data='';
