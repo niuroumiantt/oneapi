@@ -30,3 +30,12 @@ OneAPI 的生产站点是 [semifly.cn](https://semifly.cn/)。GitHub 的 `niurou
 ## 维护任务
 
 上海的监控、备份和 Skills 使用 [systemd 单元](../../scripts/shanghai/systemd/) 中的 `oneapi-sh-*`。监控采集器由 [上海监控安装脚本](../../scripts/install-oneapi-monitor.sh) 安装。备份在上海数据盘 `/srv/oneapi-data/backups`，每日执行且在应用发布前额外执行。历史生成回执和恢复验证记录按数据盘原路径保留。[Skills 维护说明](../../scripts/skills-deploy/README.md)
+
+## WorkBuddy 本地助理试用
+
+腾讯应用的回调地址登记为 `https://semifly.cn/api/integrations/workbuddy/oauth/callback`。
+在上海 API 容器的服务端配置中设置 `WORKBUDDY_CLIENT_ID` 和
+`WORKBUDDY_CLIENT_SECRET` 后，从 `/api/integrations/workbuddy/oauth/start`
+以有效的平台管理员会话发起用户授权。只申请本地助理读取和执行权限。
+服务端令牌仅用于当前管理员会话中的在线状态、读取消息和发送消息，最长保留一小时。
+启用前检查边缘和应用访问日志会省略回调查询字符串。
