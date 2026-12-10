@@ -3,6 +3,7 @@ import {transferNotices} from './bank-transfers.mjs';
 import {personalBillingRecordRoutes} from './personal-billing-records.mjs';
 import {readRefundQuotes,refundQuoteCTEs,creditBalanceSQL} from './refund-read.mjs';
 import { HttpError,id } from './core.mjs';
+import { assertNoCompanyWallet } from './company-identity.mjs';
 import { isManager } from './organizations.mjs';
 import { REFUND_POLICY_ZH, INVOICE_POLICY_ZH } from './list-credit.mjs';
 
@@ -146,6 +147,7 @@ export function billingRoutes(app,pool,requireCustomer,cfg,payments){
   res.json({...summary,packs:packViews,...pagination,has_more:packs.length>pagination.page_size,model_balances:modelBalances,credit_scopes:creditScopes,credit_split:creditSplit,usage_by_model:usage,...(bankTransfer?{bank_transfer:bankTransfer}:{})});
  }
  app.get('/api/billing/personal',requireCustomer,async(req,res)=>{
+  await assertNoCompanyWallet(pool,req.customer.id);
   const account=(await pool.query('SELECT id,cash_balance_fen,list_credit_fen,total_spent_fen FROM billing_accounts WHERE owner_id=$1',[req.customer.id])).rows[0];
   await view(account,'personal',res,undefined,payments?.channelsFor(req.customer)||[],packPagination(req.query));
  });

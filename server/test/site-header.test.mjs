@@ -9,7 +9,9 @@ function header(icpFiling){
 }
 test('the shared footer displays the build-provided ICP number and links to MIIT',()=>{
  const number='沪ICP备2024050749号-3';
- assert.match(header(number).footer(),/href="https:\/\/beian\.miit\.gov\.cn\/">沪ICP备2024050749号-3<\/a>/);
+ assert.match(header(number).footer(),/href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*>沪ICP备2024050749号-3<\/a>/);
+ assert.match(header(number).footer(),/semifly\.cn/);
+ assert.doesNotMatch(header(number).footer(),/semifly\.ai/);
  assert.doesNotMatch(header().footer(),/beian\.miit\.gov\.cn|2024050749/);
  assert.match(header('<example>').footer(),/&lt;example&gt;/);
 });

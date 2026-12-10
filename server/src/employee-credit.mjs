@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { HttpError,hash,id,text,token,transaction,audit,vault } from './core.mjs';
 import { isManager } from './organizations.mjs';
+import { readPersonalUsage,readPersonalCalls,readPersonalUsageChart } from './personal-usage.mjs';
 import { OFFICIAL_MODELS,findOfficialModel,priceMultiplier,capabilityTags,publicCapabilities,defaultOutputTokens } from './official-models.mjs';
 import { listedIds } from './model-listing.mjs';
 import { routeFetch } from './output-guard.mjs';
@@ -398,6 +399,13 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
   if(!throttled){health.running??=probeModels().then(models=>{health.models=models;health.at=Date.now();}).finally(()=>{health.running=null;});await health.running;}
   res.json({throttled,retry_after_seconds:throttled?Math.ceil((HEALTH_MIN_GAP_MS-(Date.now()-health.at))/1000):0,checked_at:new Date(health.at).toISOString(),refresh_seconds:HEALTH_TTL_MS/1000,models:health.models});
  });
+ // Company accounts read their own usage here, scoped to the company allowance (never the personal wallet).
+ app.get('/api/employee-credit/usage/chart',requireCustomer,async(req,res)=>{
+  await requireMember(req);res.set('Cache-Control','no-store');
+  res.json(await readPersonalUsageChart(pool,req.customer.id,new Date(),{allocated:true}));
+ });
+ app.get('/api/employee-credit/usage/calls',requireCustomer,async(req,res)=>{await requireMember(req);res.json(await readPersonalCalls(pool,req.customer.id,req.query,{allocated:true}));});
+ app.get('/api/employee-credit/usage',requireCustomer,async(req,res)=>{await requireMember(req);res.json(await readPersonalUsage(pool,req.customer.id,req.query.period||'month',{allocated:true}));});
  app.get('/api/employee-credit/status',requireCustomer,async(req,res)=>{
   const organization=await member(req);
   if(!organization)return res.json({enabled:false});

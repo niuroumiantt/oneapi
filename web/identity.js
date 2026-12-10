@@ -30,8 +30,28 @@
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
  const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/');
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
+ // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
+ // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
+ const ledgerFen=value=>String(Math.max(0,Math.floor((Number(value)||0)*100+1e-7)));
+ function companyLedgerStatus(data){
+  if(!data?.enabled)return {enabled:false,keys:[],calls:[],models:[],key_limit:5,list_credit_fen:'0',unallocated_fen:'0',held_fen:'0'};
+  return {...data,list_credit_fen:ledgerFen(data.available_yuan),unallocated_fen:ledgerFen(data.available_yuan),held_fen:'0',models:data.models||[],calls:data.recent_calls||[],keys:(data.keys||[]).map(key=>({...key,model_ids:key.model_ids||data.model_ids||[]}))};
+ }
+ function companyLedgerRoute(path,body){
+  const key=path.match(/^\/api\/customer-credit\/keys\/([a-zA-Z0-9_-]+)\/(label|limit|revoke)$/);
+  if(path==='/api/customer-credit/status')return {path:'/api/employee-credit/status',body,shape:data=>{employeeCredit=data;return companyLedgerStatus(data);}};
+  if(path==='/api/customer-credit/keys')return {path:'/api/employee-credit/keys',body,shape:data=>({...data,base_url:data.base_url||employeeCredit?.base_url})};
+  if(key){
+   const action=key[2]==='limit'?'manage':key[2];
+   return {path:`/api/employee-credit/keys/${key[1]}/${action}`,body:key[2]==='label'?{label:body?.label}:key[2]==='limit'?{limit_yuan:body?.limit_yuan}:body,shape:data=>data};
+  }
+  if(/^\/api\/customer-credit\/usage(?:\/calls|\/chart)?(?:\?[^#\s\\]*)?$/.test(path))return {path:path.replace('/api/customer-credit/','/api/employee-credit/'),body,shape:data=>data};
+  throw Object.assign(Error('公司账号只使用公司额度，没有个人钱包。'),{status:403});
+ }
  async function api(path,body,method){
   if(employeeApi)return employeeApi.request(path,body,method);
+  const ledger=me?.user?.company_employee&&path.startsWith('/api/customer-credit/')?companyLedgerRoute(path,body):null;
+  if(ledger){path=ledger.path;body=ledger.body;}
   if(staffCompany()){
    if(path.startsWith('/api/platform/'))path=path.replace('/api/platform/','/api/staff/company/');
    else if(path.startsWith('/api/employee-credit/'))path=path.replace('/api/employee-credit/','/api/staff/company/credit/');
@@ -43,7 +63,7 @@
   let data;try{data=await r.json();}catch{data={};}
   if(mutation||r.status===401)navigationData.clear();
   if(!r.ok){const err=Error(data.error||translate(data.code,data.message)||'暂时无法完成，请稍后重试。');err.status=r.status;err.code=data.code;throw err;}
-  return data;
+  return ledger?ledger.shape(data):data;
  }
  async function customerSignedIn(){try{return !!(await api('/api/platform/me')).user;}catch(e){return e.status!==401;}}
  function translate(code,message){const known={SESSION_NOT_FRESH:'查看登录设备前，请退出后重新登录以验证身份。',INVALID_EMAIL_OR_PASSWORD:'邮箱或密码不正确。',EMAIL_NOT_VERIFIED:'请先到邮箱完成验证；可重发验证邮件。',PASSWORD_POLICY:'密码须为 8–128 位，包含大写字母、小写字母和符号。',PASSWORD_TOO_SHORT:'密码至少需要 8 个字符。',PASSWORD_TOO_LONG:'密码不能超过 128 个字符。',INVALID_TOKEN:'链接无效或已经过期，请重新申请。',INVALID_PASSWORD:'当前密码不正确。',TOO_MANY_REQUESTS:'操作频繁，请稍后重试。',USER_ALREADY_EXISTS:'该邮箱已注册，请直接登录；忘记密码请点击「找回密码」。',USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:'该邮箱已注册，请直接登录；忘记密码请点击「找回密码」。',EMAIL_ALREADY_VERIFIED:'邮箱已经验证，无需再等验证邮件，请直接登录。'};return known[code]||(message&&/^[\u3400-\u9fff]/.test(message)?message:'操作未完成，请检查输入或稍后重试。');}
@@ -114,7 +134,7 @@
  }
  function syncPersonalUsageCharts(){
   const home=host?.querySelector('[data-overview-analysis]')||host?.querySelector('.personal-home');
-  window.PersonalUsageCharts?.mount(home,me?.user?.id,employeeApi?'/api/staff/self-api/usage/chart':undefined,{
+  window.PersonalUsageCharts?.mount(home,me?.user?.id,employeeApi?'/api/staff/self-api/usage/chart':me?.user?.company_employee?'/api/employee-credit/usage/chart':undefined,{
    range:overviewRange,tab:overviewAnalysisTab,useCache:true,
    onData:()=>{const metrics=host?.querySelector('.ov-metrics');if(metrics)metrics.innerHTML=overviewMetrics(overviewAvailable());}
   });
@@ -886,15 +906,18 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   if(warm)paintPersonalAccount();
   else if(!accountReadPaths.every(path=>navigationData.fresh(path)))accountLoading(personalTab);
   const usagePromise=personalTab==='usage'&&!creditActive()?loadPersonalUsage(false):null;
-  const billingPromise=navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
+  // A company account has no personal wallet: read only the company ledger, never billing, pilot or personal credit.
+  const companyOnly=Boolean(me.user?.company_employee);
+  earlyBilling?.then(()=>{},()=>{});
+  const billingPromise=companyOnly?Promise.resolve(null):navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
   const [billing,pilot,employee,credit]=await Promise.all([
    billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
-   navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
+   companyOnly?{enabled:false}:navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
    navigationRead('/api/employee-credit/status').catch(()=>({enabled:false})),
-   navigationRead('/api/customer-credit/status').catch(()=>null)
+   companyOnly?null:navigationRead('/api/customer-credit/status').catch(()=>null)
   ]);
   if(ticket!==generation)return;
-  personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=credit;
+  personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=companyOnly?companyLedgerStatus(employee):credit;
   if(personalUsageKey?.owner!==me.user.id)personalUsageKey=null;
   if(usagePromise)await usagePromise;
   if(ticket!==generation)return;
@@ -2398,7 +2421,7 @@ document.addEventListener('change',e=>{
     const scope=paidScope(),ticket=generation,credit=await api('/api/customer-credit/status'+scope);
     if(ticket!==generation)return;
     paidCredit=credit;
-    if(!panelOrg&&wholeFen(credit.list_credit_fen||0)<=0n){location.hash='billing/personal';return;}
+    if(!panelOrg&&wholeFen(credit.list_credit_fen||0)<=0n){if(companyEmployeeUi())showToast('公司可用额度不足，请联系老板调整额度。');else location.hash='billing/personal';return;}
     if(!panelOrg&&wholeFen(credit.unallocated_fen||0)<=0n){showToast('生成 Key 需要至少 ¥0.01 可用额度。');return;}
     paidKeyCreateForm(credit);
    }
@@ -2418,7 +2441,7 @@ document.addEventListener('change',e=>{
     const key=paidKeyRecord(b),{used,limit}=keyBudget(key),fromDetail=Boolean(b.closest('.ak-detail'));
     const balance=Math.max(0,Number(paidCredit?.unallocated_fen||0)/100);
     const context=`<input type="hidden" name="key_id" value="${esc(key.id)}">${fromDetail?'<input type="hidden" name="return_to_key" value="1">':''}`;
-    if(employeeApi){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
+    if(companyEmployeeUi()){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
     const reducible=Math.floor(Math.max(0,(limit??0)-used)*100+1e-8)/100;
     form('调整消费上限',`${context}<p class="live-small">${esc(key.label)} · 当前上限 ¥${(limit??0).toFixed(2)}，已用 ¥${used.toFixed(2)}（含预占）。</p><label>额度增减（元）<input name="delta_yuan" required inputmode="decimal" pattern="-?[0-9]{1,6}([.][0-9]{1,2})?" value="0" placeholder="例如 4 或 -3"></label><p class="live-small">正数增加，负数减少。最多可增加 <b>¥${balance.toFixed(2)}</b>，最多可减少 <b>¥${reducible.toFixed(2)}</b>。调整只影响这把 Key 的消费上限。</p>`,'live-paid-limit','保存调整');
    }
@@ -2787,7 +2810,7 @@ document.addEventListener('change',e=>{
    }
    else if(['live-paid-limit','live-paid-rename'].includes(formId)){
     const rename=formId==='live-paid-rename',scope=paidScope(),ticket=generation;
-    const payload=rename?{label:values.label}:employeeApi?{limit_yuan:values.limit_yuan}:{delta_yuan:values.delta_yuan};
+    const payload=rename?{label:values.label}:companyEmployeeUi()?{limit_yuan:values.limit_yuan}:{delta_yuan:values.delta_yuan};
     await api(`/api/customer-credit/keys/${values.key_id}/${rename?'label':'limit'}${scope}`,payload);
     const dialogBox=form.closest('dialog');
     const fresh=await api('/api/customer-credit/status'+scope).catch(()=>null);

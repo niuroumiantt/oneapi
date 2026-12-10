@@ -58,15 +58,18 @@
   if(warm)paintPersonalAccount();
   else if(!accountReadPaths.every(path=>navigationData.fresh(path)))accountLoading(personalTab);
   const usagePromise=personalTab==='usage'&&!creditActive()?loadPersonalUsage(false):null;
-  const billingPromise=navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
+  // A company account has no personal wallet: read only the company ledger, never billing, pilot or personal credit.
+  const companyOnly=Boolean(me.user?.company_employee);
+  earlyBilling?.then(()=>{},()=>{});
+  const billingPromise=companyOnly?Promise.resolve(null):navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
   const [billing,pilot,employee,credit]=await Promise.all([
    billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
-   navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
+   companyOnly?{enabled:false}:navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
    navigationRead('/api/employee-credit/status').catch(()=>({enabled:false})),
-   navigationRead('/api/customer-credit/status').catch(()=>null)
+   companyOnly?null:navigationRead('/api/customer-credit/status').catch(()=>null)
   ]);
   if(ticket!==generation)return;
-  personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=credit;
+  personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=companyOnly?companyLedgerStatus(employee):credit;
   if(personalUsageKey?.owner!==me.user.id)personalUsageKey=null;
   if(usagePromise)await usagePromise;
   if(ticket!==generation)return;

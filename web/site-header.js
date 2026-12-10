@@ -33,7 +33,7 @@
  function footer(){
   const number=document.documentElement?.dataset.icpFiling;
   const filing=number?`<a class="site-filing" href="https://beian.miit.gov.cn/" rel="noopener noreferrer">${esc(number)}</a>`:'';
-  return `<footer class="site-footer"><nav class="site-footer-sites" aria-label="站点域名"><a href="https://semifly.cn/">semifly.cn</a><a href="https://semifly.ai/">semifly.ai</a></nav>${filing}<a class="site-footer-docs" href="${root}#docs">使用文档</a></footer>`;
+  return `<footer class="site-footer"><div class="site-footer-brand">© <a href="https://semifly.cn/">semifly.cn</a></div><nav class="site-footer-links" aria-label="页脚"><a class="site-footer-docs" href="${root}#docs">使用文档</a>${filing}</nav></footer>`;
  }
  // Values and controls are already escaped by each caller.
  function profileRow(label,value,control=''){

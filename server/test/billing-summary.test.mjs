@@ -212,7 +212,7 @@ test('pending requests and frozen refunds, account-wide invoice gaps and unsettl
 test('invalid pack pagination is rejected without executing detail queries',async()=>{
  const api=routes({query:async()=>({rows:[]})});
  for(const query of [{page:'-1'},{page:'1.5'},{page:'1000000'},{page:['1']},{page_size:'0'},{page_size:'101'},{page_size:'2.5'},{page_size:['1']},{page_size:''}]){
-  await assert.rejects(api.view(query),{status:400});assert.equal(api.queries.length,1);
+  await assert.rejects(api.view(query),{status:400});assert.equal(api.queries.length,2,'company-wallet guard plus the account read only');
  }
 });
 

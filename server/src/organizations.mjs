@@ -1,17 +1,14 @@
 import {returnUnusedCredit} from './company-credit.mjs';
 import { randomUUID } from 'node:crypto';
 import { HttpError,id,text,token,hash,vault,transaction,audit } from './core.mjs';
+import {isCompanyEmployeeEmail} from './company-identity.mjs';
 export const roles=['owner','admin','department_admin','billing','member'];
 // Customer permissions are deliberately two-level: managers see and run the whole space, members see themselves.
 export const managerRoles=['owner','admin','billing'];
 export const isManager=role=>managerRoles.includes(role);
 export function canManage(actor){return actor.status==='active'&&isManager(actor.role);}
 /** Internal Glocal / Semifly staff identity — mutually exclusive with customer VIP badge. */
-const COMPANY_EMAIL_SUFFIXES=['@glocalstorage.com','@glocalstorage.semifly.ai'];
-export function isCompanyEmployeeEmail(email){
- const e=String(email||'').trim().toLowerCase();
- return COMPANY_EMAIL_SUFFIXES.some(suffix=>e.endsWith(suffix));
-}
+export {isCompanyEmployeeEmail};
 export function isCompanyEmployee({email,staff,organizations=[],employeeOrgId}={}){
  if(staff)return true;
  if(employeeOrgId&&organizations.some(o=>o.id===employeeOrgId))return true;

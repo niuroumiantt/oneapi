@@ -3,12 +3,15 @@ import {createHash} from 'node:crypto';
 import {quoteCW,consumeCW} from './cw-ledger.mjs';
 import {quoteSellPoolPromo} from './sell-pools.mjs';
 import {HttpError,transaction} from './core.mjs';
+import {assertNoCompanyWallet} from './company-identity.mjs';
 // Exact credit and cumulative integer cash stay separate so sub-cent calls do not overcharge.
 export const GIFT_TTL_DAYS = 180;
 export async function addPack(db,{accountId,sourceKind,sourceId,faceFen,cashFen,modelPack=null}){
  return (await db.query(`INSERT INTO credit_packs(account_id,source_kind,source_id,face_fen,cash_fen,remaining_fen,gift_expires_at,model_id,model_settlement_bps,model_cost_bps) VALUES($1,$2,$3,$4::bigint,$5,$4::numeric,now()+make_interval(days=>$6),$7,$8,$9) ON CONFLICT(source_kind,source_id) DO NOTHING RETURNING id`,[accountId,sourceKind,sourceId,faceFen,cashFen,GIFT_TTL_DAYS,modelPack?.id??null,modelPack?.settlement_bps??null,modelPack?.cost_bps??null])).rows[0];
 }
 export async function accountFor(db,userId,orgId,{create=false}={}){
+ // Provisioning or touching a personal wallet is closed to company accounts (running keys keep authenticating).
+ if(create&&!orgId)await assertNoCompanyWallet(db,userId);
  if(orgId){const m=(await db.query("SELECT role FROM memberships WHERE organization_id=$1 AND user_id=$2 AND status='active'",[orgId,userId])).rows[0];if(!m||!['owner','admin','billing'].includes(m.role))throw new HttpError(403,'仅企业管理者可以操作企业付费额度');}
  else if((await db.query("SELECT 1 FROM account_upgrade_requests WHERE user_id=$1 AND status='approved'",[userId])).rowCount)throw new HttpError(403,'账户已升级，请使用企业工作台');
  const col=orgId?'organization_id':'owner_id',value=orgId||userId;

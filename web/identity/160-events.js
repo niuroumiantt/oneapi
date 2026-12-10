@@ -45,7 +45,7 @@ document.addEventListener('change',e=>{
     const scope=paidScope(),ticket=generation,credit=await api('/api/customer-credit/status'+scope);
     if(ticket!==generation)return;
     paidCredit=credit;
-    if(!panelOrg&&wholeFen(credit.list_credit_fen||0)<=0n){location.hash='billing/personal';return;}
+    if(!panelOrg&&wholeFen(credit.list_credit_fen||0)<=0n){if(companyEmployeeUi())showToast('公司可用额度不足，请联系老板调整额度。');else location.hash='billing/personal';return;}
     if(!panelOrg&&wholeFen(credit.unallocated_fen||0)<=0n){showToast('生成 Key 需要至少 ¥0.01 可用额度。');return;}
     paidKeyCreateForm(credit);
    }
@@ -65,7 +65,7 @@ document.addEventListener('change',e=>{
     const key=paidKeyRecord(b),{used,limit}=keyBudget(key),fromDetail=Boolean(b.closest('.ak-detail'));
     const balance=Math.max(0,Number(paidCredit?.unallocated_fen||0)/100);
     const context=`<input type="hidden" name="key_id" value="${esc(key.id)}">${fromDetail?'<input type="hidden" name="return_to_key" value="1">':''}`;
-    if(employeeApi){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
+    if(companyEmployeeUi()){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
     const reducible=Math.floor(Math.max(0,(limit??0)-used)*100+1e-8)/100;
     form('调整消费上限',`${context}<p class="live-small">${esc(key.label)} · 当前上限 ¥${(limit??0).toFixed(2)}，已用 ¥${used.toFixed(2)}（含预占）。</p><label>额度增减（元）<input name="delta_yuan" required inputmode="decimal" pattern="-?[0-9]{1,6}([.][0-9]{1,2})?" value="0" placeholder="例如 4 或 -3"></label><p class="live-small">正数增加，负数减少。最多可增加 <b>¥${balance.toFixed(2)}</b>，最多可减少 <b>¥${reducible.toFixed(2)}</b>。调整只影响这把 Key 的消费上限。</p>`,'live-paid-limit','保存调整');
    }

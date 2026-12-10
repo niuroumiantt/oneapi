@@ -1,9 +1,12 @@
 import {HttpError,hash,token,transaction} from './core.mjs';
 import {accountFor} from './pack-ledger.mjs';
+import {isCompanyEmployeeUser} from './company-identity.mjs';
 
 // Comparison follows existing spend permissions and usable balances, not who purchased the funds.
 export async function comparisonAccounts(db,userId,cfg={}){
- const purchased= (await db.query(`SELECT a.id,a.organization_id,o.name AS organization_name,
+ // Company accounts compare only on the company allowance; any older personal credit stays unreachable.
+ const companyOnly=await isCompanyEmployeeUser(db,userId);
+ const purchased= companyOnly?[]:(await db.query(`SELECT a.id,a.organization_id,o.name AS organization_name,
   greatest(0,a.list_credit_fen-coalesce((SELECT sum(c.hold_yuan)*100 FROM customer_calls c WHERE c.account_id=a.id AND c.status IN ('pending','awaiting_bill')),0))/100 AS available_yuan
   FROM billing_accounts a LEFT JOIN organizations o ON o.id=a.organization_id
   WHERE a.list_credit_fen>0 AND EXISTS(SELECT 1 FROM credit_packs p WHERE p.account_id=a.id AND p.remaining_fen>0 AND p.refund_id IS NULL)

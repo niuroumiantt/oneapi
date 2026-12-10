@@ -56,6 +56,7 @@ async function fixture(t,opts={}){
  const seen=[],retired=[],issued=[],pool={async connect(){return {...this,release(){}}},async query(sql,args){
   if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};
   if(sql.includes('request_limits'))return {rows:[{count:1}]};
+  if(sql.includes('FROM staff_members s'))return {rows:[{email:'buyer@example.test',staff:false,member:false}]};
   if(sql.includes('AS available_yuan'))return {rows:args[0]==='user-a'?[{id:'account-a',organization_id:null,available_yuan:10}]:[]};
   if(sql.includes('account_upgrade_requests'))return {rows:[],rowCount:0};
   if(sql.includes('FROM billing_accounts'))return {rows:[{id:'account-a',owner_id:'user-a',list_credit_fen:1000}]};
