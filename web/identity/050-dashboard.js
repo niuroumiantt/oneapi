@@ -35,7 +35,7 @@
   if(employeeApi){mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;}
   mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(balanceFen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(spentFen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${statusLabel}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
  }
- async function account(ticket,earlyBilling){
+ async function account(ticket,earlyBilling,earlyAccount){
   if(employeeApi){
    panelOrg=null;teamUsage=null;personalTab=current==='personal'?'overview':current.split('/')[1];
    const credit=await api('/api/customer-credit/status');if(ticket!==generation)return;paidCredit=credit;me={user:{id:credit.user_id}};
@@ -64,9 +64,9 @@
   const billingPromise=companyOnly?Promise.resolve(null):navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
   const [billing,pilot,employee,credit]=await Promise.all([
    billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
-   companyOnly?{enabled:false}:navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
-   navigationRead('/api/employee-credit/status').catch(()=>({enabled:false})),
-   companyOnly?null:navigationRead('/api/customer-credit/status').catch(()=>null)
+   companyOnly?{enabled:false}:navigationRead('/api/pilot/status',earlyAccount?.['/api/pilot/status']).catch(()=>({enabled:false})),
+   navigationRead('/api/employee-credit/status',earlyAccount?.['/api/employee-credit/status']).catch(()=>({enabled:false})),
+   companyOnly?null:navigationRead('/api/customer-credit/status',earlyAccount?.['/api/customer-credit/status']).catch(()=>null)
   ]);
   if(ticket!==generation)return;
   personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=companyOnly?companyLedgerStatus(employee):credit;

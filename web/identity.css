@@ -2786,3 +2786,6 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .pu-key-link svg{width:14px;height:14px;color:var(--ph-muted)}
 .pu-key-link:hover strong{color:#6d28d9;text-decoration:underline;text-underline-offset:3px}
 .personal-usage .pu-table .pu-key-link small{display:inline}
+
+/* Hold the conversion block's space while the quote loads, so the page does not jump when it fills. */
+.personal-billing .pb-estimate[aria-busy="true"]{min-height:200px}

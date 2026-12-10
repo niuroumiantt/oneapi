@@ -33,7 +33,7 @@
    catch(e){if(ticket===generation){if(e.status===401){me=null;lastOrg=null;lastOrgBilling=null;authForm();}else if(e.status===403||e.status===404){lastOrg=null;lastOrgBilling=null;mount(hero('YOUR WORKSPACE','暂时无法打开这个空间。','请核对账号及企业权限。')+note(e.message,true)+'<a class="live-button" href="#workspace">返回工作台</a>');}}}
    return;
   }
-  const staffView=view==='staff-account'||view==='admin'||view.startsWith('ops/');if(!host.innerHTML.trim())host.innerHTML=header()+'<main class="live-loading" role="status">正在打开你的工作空间…</main>'+window.SiteHeader.footer();
+  const staffView=view==='staff-account'||view==='admin'||view.startsWith('ops/');if(!host.innerHTML.trim())host.innerHTML=header(true)+'<main class="live-loading" role="status">正在打开你的工作空间…</main>'+window.SiteHeader.footer();
   // Coming from another view (console, landing): show this frame at once with a loading bar, instead of leaving the old page visible until data arrives.
   if(!wasIdentityActive){document.querySelectorAll('#market-view,#login-view').forEach(el=>el.hidden=true);window.LandingUI?.hide();window.UniverseScene?.setActive(false);document.body.classList.remove('market-active','welcome-active','universe-active','catalog-active');document.body.classList.add('identity-active');host.hidden=false;host.classList.add('route-loading');}
   if(wasIdentityActive&&staff&&view.startsWith('ops/')){
@@ -44,7 +44,16 @@
   }
   if(view==='enterprise-login'){location.replace('#workspace');return;}
   if(view==='enterprise-register'){location.replace('#register');return;}
-  const earlyBilling=!me?.user&&(['personal','account'].includes(view)||personalBillingRoute(view))?api('/api/billing/personal').then(data=>({data}),error=>({error})):null;
+  const coldPersonalTab=!me?.user&&(['personal','personal/models','personal/keys','personal/usage'].includes(view)||view.startsWith('personal/connect/'));
+  const earlyBilling=!me?.user&&(['personal','account'].includes(view)||personalBillingRoute(view)||(coldPersonalTab&&!rememberedCompanyAccount()))?api('/api/billing/personal').then(data=>({data}),error=>({error})):null;
+  // Cold entry: start the account reads together with the session read instead of after it. A remembered
+  // company account skips the personal wallet reads, which it is never allowed to make.
+  const earlyAccount=coldPersonalTab?(()=>{
+   const company=rememberedCompanyAccount(),reads={'/api/employee-credit/status':api('/api/employee-credit/status')};
+   if(!company){reads['/api/pilot/status']=api('/api/pilot/status');reads['/api/customer-credit/status']=api('/api/customer-credit/status');}
+   for(const read of Object.values(reads))read.catch(()=>{});
+   return reads;
+  })():null;
   try{
    if(view==='reset-password'){me=null;staff=null;mount(hero('A FRESH START','重新出发，从这里开始。','重设密码后，其他登录会话会被撤销。')+`<section class="live-panel live-padding live-reset"><form id="live-reset-form" class="live-form">${passwordField('newPassword','新密码',true)}<div id="live-form-message" role="status">${resetToken?'':'没有有效的重设链接，请重新申请。'}</div><button class="live-button primary" ${resetToken?'':'disabled'} type="submit">保存新密码</button></form><a href="#workspace" class="live-button quiet">返回登录</a></section>`);return;}
    if(view==='staff'){location.replace('/staff.html');return;}
@@ -60,6 +69,7 @@
    if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
+   rememberCompanyAccount(me);
    // Employees never shop: bounce recharge / support / compare into the personal workspace.
    if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'||view.startsWith('billing/organization/'))){
     location.replace('#personal');
@@ -84,6 +94,6 @@
    else if(view==='demo/personal'||view.startsWith('demo/organization/'))await demoPage(ticket);
    else if(view.startsWith('organization/')){const [orgId,section]=view.slice(13).split('/');if(lastOrg?.organization?.id===orgId&&Date.now()-orgLoadedAt<orgFreshMs){orgTab=orgSection(section);organizationV2(lastOrg);warmOrg(orgId);}else{const creditPromise=fetchOrgCredit(orgId,Boolean(me.organizations?.find(o=>o.id===orgId)?.is_manager));const data=await api('/api/platform/organizations/'+encodeURIComponent(orgId));const credit=await creditPromise;if(ticket===generation){orgTab=orgSection(section);employeeCredit=credit.status;teamUsage=credit.team;orgLoadedAt=Date.now();organizationV2(data);warmOrg(orgId);}}}
    else if(view==='upgrade')upgradePage();else if(view==='support')supportPage();
-   else if(view==='security')securityPage();else await account(ticket,earlyBilling);
+   else if(view==='security')securityPage();else await account(ticket,earlyBilling,earlyAccount);
   }catch(e){if(ticket!==generation)return;if(e.status===401){me=null;authForm();}else mount(hero('YOUR WORKSPACE','暂时无法打开这个空间。','请核对账号及企业权限。')+note(e.message,true)+'<a class="live-button" href="#workspace">返回工作台</a>');}
  }

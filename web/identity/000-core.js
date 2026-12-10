@@ -29,6 +29,9 @@
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
+ const companyHintKey='semifly.company-account.v1';
+ function rememberedCompanyAccount(){try{return localStorage.getItem(companyHintKey)==='1';}catch{return false;}}
+ function rememberCompanyAccount(info){if(!info?.user)return;try{if(info.user.company_employee)localStorage.setItem(companyHintKey,'1');else localStorage.removeItem(companyHintKey);}catch{}}
  const ledgerFen=value=>String(Math.max(0,Math.floor((Number(value)||0)*100+1e-7)));
  function companyLedgerStatus(data){
   if(!data?.enabled)return {enabled:false,keys:[],calls:[],models:[],key_limit:5,list_credit_fen:'0',unallocated_fen:'0',held_fen:'0'};
@@ -77,10 +80,12 @@
   if(contextKind()!=='staff')return '';
   return `<div class="workspace-context workspace-context-staff" aria-label="当前身份：${esc(staffRoles[staff?.role]||'员工身份')}，平台内部"><i aria-hidden="true"></i><span><small>当前身份 · ${esc(staffRoles[staff?.role]||'员工身份')}</small><strong>平台内部</strong></span></div>`;
  }
- function header(){
+ // While the session is still being read, show a neutral slot: a signed-in user must never see "登录 / 注册" flash first.
+ const pendingAccount='<span class="account-pending" role="status" aria-label="正在确认登录状态"></span>';
+ function header(pending=false){
   const kind=contextKind();
   const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#console/finance/home">财务工作台</a>':''}${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
-  return window.SiteHeader.render('workspace',{className:'live-header',account:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
+  return window.SiteHeader.render('workspace',{className:'live-header',account:pending&&!staff&&!me?.user?pendingAccount:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
  }
  let publicTicket=0;
  async function refreshPublic(){

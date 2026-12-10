@@ -232,3 +232,8 @@ button,input,select,textarea{font-family:inherit}
 .account-person .account-name-staff{max-width:100%}
 .settings-profile.is-staff .settings-profile-id small{color:#3478d4}
 .settings-profile .staff-badge{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;background:#3478d4;color:#fff;font-size:10px;font-weight:700;font-style:normal;line-height:16px;vertical-align:middle}
+
+/* Neutral account slot while the session is being read: keeps the header from flashing the signed-out entry. */
+.account-pending{display:inline-block;width:132px;min-height:44px;border:1px solid var(--site-line,#20151519);border-radius:var(--ui-radius,30px);background:linear-gradient(90deg,#fff 0,#f6f2ea 50%,#fff 100%);background-size:200% 100%;animation:account-pending 1.4s ease-in-out infinite}
+@keyframes account-pending{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.account-pending{animation:none}}

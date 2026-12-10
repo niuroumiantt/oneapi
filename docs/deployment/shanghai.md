@@ -19,6 +19,17 @@ OneAPI 的生产站点是 [semifly.cn](https://semifly.cn/)。GitHub 的 `niurou
 
 验收对照两个版本端点，检查客户登录、账户及 API 请求，确认旧域支付通知仍抵达上海的签名校验。生产余额与订单只由上海数据库写入。青岛中文官网、其他应用和独立的 `api.glocalstorage.cn` 仍走各自发布入口。
 
+## 边缘缓存
+
+上海 Caddyfile（`/srv/oneapi-data/oneapi-cutover-q72dymap/production/Caddyfile`）不在发布器范围内，需手工维护。`semifly.cn` 站点块里，页面与回执保持 `no-store`，带内容哈希的静态资源（`name.<12 位十六进制>.css|js|svg|png|webp|woff2`）缓存一年：
+
+```
+@hashed path_regexp hashed \.[0-9a-f]{12}\.(css|js|svg|png|webp|woff2)$
+header @hashed Cache-Control "public, max-age=31536000, immutable"
+```
+
+修改前先备份，用 `docker exec oneapi-sh-edge caddy validate --config /etc/caddy/Caddyfile` 校验，再 `caddy reload`。
+
 ## 账号登录
 
 短信登录使用阿里云号码认证 PNVS。上海用 `PNVS_ECS_ROLE_NAME` 从 IMDSv2 获取临时凭据。为 ECS 启用仅加固模式的元数据访问。RAM 角色只需 `dypns:SendSmsVerifyCode` 和 `dypns:CheckSmsVerifyCode` 权限。已有的 `PNVS_ACCESS_KEY_ID` 与 `PNVS_ACCESS_KEY_SECRET` 配置也受支持。

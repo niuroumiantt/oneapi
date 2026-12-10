@@ -32,6 +32,9 @@
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
+ const companyHintKey='semifly.company-account.v1';
+ function rememberedCompanyAccount(){try{return localStorage.getItem(companyHintKey)==='1';}catch{return false;}}
+ function rememberCompanyAccount(info){if(!info?.user)return;try{if(info.user.company_employee)localStorage.setItem(companyHintKey,'1');else localStorage.removeItem(companyHintKey);}catch{}}
  const ledgerFen=value=>String(Math.max(0,Math.floor((Number(value)||0)*100+1e-7)));
  function companyLedgerStatus(data){
   if(!data?.enabled)return {enabled:false,keys:[],calls:[],models:[],key_limit:5,list_credit_fen:'0',unallocated_fen:'0',held_fen:'0'};
@@ -80,10 +83,12 @@
   if(contextKind()!=='staff')return '';
   return `<div class="workspace-context workspace-context-staff" aria-label="当前身份：${esc(staffRoles[staff?.role]||'员工身份')}，平台内部"><i aria-hidden="true"></i><span><small>当前身份 · ${esc(staffRoles[staff?.role]||'员工身份')}</small><strong>平台内部</strong></span></div>`;
  }
- function header(){
+ // While the session is still being read, show a neutral slot: a signed-in user must never see "登录 / 注册" flash first.
+ const pendingAccount='<span class="account-pending" role="status" aria-label="正在确认登录状态"></span>';
+ function header(pending=false){
   const kind=contextKind();
   const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#console/finance/home">财务工作台</a>':''}${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
-  return window.SiteHeader.render('workspace',{className:'live-header',account:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
+  return window.SiteHeader.render('workspace',{className:'live-header',account:pending&&!staff&&!me?.user?pendingAccount:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
  }
  let publicTicket=0;
  async function refreshPublic(){
@@ -883,7 +888,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   if(employeeApi){mount(`<div data-personal-content>${personalDashboardContent()}</div>`);return;}
   mount(panelPage(null,personalTab,`<div class="personal-console-stats" ${['overview','compare'].includes(personalTab)?'hidden':''}><div class="pc-stat-balance">${ico('server')}<span>可用额度</span><strong>${personalMoney(balanceFen)}</strong></div><div class="pc-stat-spent">${ico('receipt-text')}<span>累计已用</span><strong>${personalMoney(spentFen)}</strong></div><div class="pc-stat-calls">${ico('chart-no-axes-combined')}<span>模型调用</span><strong>${callCount}</strong></div><div class="pc-stat-budget">${ico('clock')}<span>调用状态</span><strong>${statusLabel}</strong></div></div>${employeeCreditBand()}<div data-personal-content>${personalDashboardContent()}</div>`));
  }
- async function account(ticket,earlyBilling){
+ async function account(ticket,earlyBilling,earlyAccount){
   if(employeeApi){
    panelOrg=null;teamUsage=null;personalTab=current==='personal'?'overview':current.split('/')[1];
    const credit=await api('/api/customer-credit/status');if(ticket!==generation)return;paidCredit=credit;me={user:{id:credit.user_id}};
@@ -912,9 +917,9 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const billingPromise=companyOnly?Promise.resolve(null):navigationRead('/api/billing/personal',earlyBilling?.then(result=>{if(result.error)throw result.error;return result.data;}));
   const [billing,pilot,employee,credit]=await Promise.all([
    billingPromise.catch(e=>{if(e.status===401)throw e;return null;}),
-   companyOnly?{enabled:false}:navigationRead('/api/pilot/status').catch(()=>({enabled:false})),
-   navigationRead('/api/employee-credit/status').catch(()=>({enabled:false})),
-   companyOnly?null:navigationRead('/api/customer-credit/status').catch(()=>null)
+   companyOnly?{enabled:false}:navigationRead('/api/pilot/status',earlyAccount?.['/api/pilot/status']).catch(()=>({enabled:false})),
+   navigationRead('/api/employee-credit/status',earlyAccount?.['/api/employee-credit/status']).catch(()=>({enabled:false})),
+   companyOnly?null:navigationRead('/api/customer-credit/status',earlyAccount?.['/api/customer-credit/status']).catch(()=>null)
   ]);
   if(ticket!==generation)return;
   personalBilling=billing;personalPilot=pilot;employeeCredit=employee;paidCredit=companyOnly?companyLedgerStatus(employee):credit;
@@ -2320,7 +2325,7 @@ const rechargeAmounts=data=>{
    catch(e){if(ticket===generation){if(e.status===401){me=null;lastOrg=null;lastOrgBilling=null;authForm();}else if(e.status===403||e.status===404){lastOrg=null;lastOrgBilling=null;mount(hero('YOUR WORKSPACE','暂时无法打开这个空间。','请核对账号及企业权限。')+note(e.message,true)+'<a class="live-button" href="#workspace">返回工作台</a>');}}}
    return;
   }
-  const staffView=view==='staff-account'||view==='admin'||view.startsWith('ops/');if(!host.innerHTML.trim())host.innerHTML=header()+'<main class="live-loading" role="status">正在打开你的工作空间…</main>'+window.SiteHeader.footer();
+  const staffView=view==='staff-account'||view==='admin'||view.startsWith('ops/');if(!host.innerHTML.trim())host.innerHTML=header(true)+'<main class="live-loading" role="status">正在打开你的工作空间…</main>'+window.SiteHeader.footer();
   // Coming from another view (console, landing): show this frame at once with a loading bar, instead of leaving the old page visible until data arrives.
   if(!wasIdentityActive){document.querySelectorAll('#market-view,#login-view').forEach(el=>el.hidden=true);window.LandingUI?.hide();window.UniverseScene?.setActive(false);document.body.classList.remove('market-active','welcome-active','universe-active','catalog-active');document.body.classList.add('identity-active');host.hidden=false;host.classList.add('route-loading');}
   if(wasIdentityActive&&staff&&view.startsWith('ops/')){
@@ -2331,7 +2336,16 @@ const rechargeAmounts=data=>{
   }
   if(view==='enterprise-login'){location.replace('#workspace');return;}
   if(view==='enterprise-register'){location.replace('#register');return;}
-  const earlyBilling=!me?.user&&(['personal','account'].includes(view)||personalBillingRoute(view))?api('/api/billing/personal').then(data=>({data}),error=>({error})):null;
+  const coldPersonalTab=!me?.user&&(['personal','personal/models','personal/keys','personal/usage'].includes(view)||view.startsWith('personal/connect/'));
+  const earlyBilling=!me?.user&&(['personal','account'].includes(view)||personalBillingRoute(view)||(coldPersonalTab&&!rememberedCompanyAccount()))?api('/api/billing/personal').then(data=>({data}),error=>({error})):null;
+  // Cold entry: start the account reads together with the session read instead of after it. A remembered
+  // company account skips the personal wallet reads, which it is never allowed to make.
+  const earlyAccount=coldPersonalTab?(()=>{
+   const company=rememberedCompanyAccount(),reads={'/api/employee-credit/status':api('/api/employee-credit/status')};
+   if(!company){reads['/api/pilot/status']=api('/api/pilot/status');reads['/api/customer-credit/status']=api('/api/customer-credit/status');}
+   for(const read of Object.values(reads))read.catch(()=>{});
+   return reads;
+  })():null;
   try{
    if(view==='reset-password'){me=null;staff=null;mount(hero('A FRESH START','重新出发，从这里开始。','重设密码后，其他登录会话会被撤销。')+`<section class="live-panel live-padding live-reset"><form id="live-reset-form" class="live-form">${passwordField('newPassword','新密码',true)}<div id="live-form-message" role="status">${resetToken?'':'没有有效的重设链接，请重新申请。'}</div><button class="live-button primary" ${resetToken?'':'disabled'} type="submit">保存新密码</button></form><a href="#workspace" class="live-button quiet">返回登录</a></section>`);return;}
    if(view==='staff'){location.replace('/staff.html');return;}
@@ -2347,6 +2361,7 @@ const rechargeAmounts=data=>{
    if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
+   rememberCompanyAccount(me);
    // Employees never shop: bounce recharge / support / compare into the personal workspace.
    if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'||view.startsWith('billing/organization/'))){
     location.replace('#personal');
@@ -2371,7 +2386,7 @@ const rechargeAmounts=data=>{
    else if(view==='demo/personal'||view.startsWith('demo/organization/'))await demoPage(ticket);
    else if(view.startsWith('organization/')){const [orgId,section]=view.slice(13).split('/');if(lastOrg?.organization?.id===orgId&&Date.now()-orgLoadedAt<orgFreshMs){orgTab=orgSection(section);organizationV2(lastOrg);warmOrg(orgId);}else{const creditPromise=fetchOrgCredit(orgId,Boolean(me.organizations?.find(o=>o.id===orgId)?.is_manager));const data=await api('/api/platform/organizations/'+encodeURIComponent(orgId));const credit=await creditPromise;if(ticket===generation){orgTab=orgSection(section);employeeCredit=credit.status;teamUsage=credit.team;orgLoadedAt=Date.now();organizationV2(data);warmOrg(orgId);}}}
    else if(view==='upgrade')upgradePage();else if(view==='support')supportPage();
-   else if(view==='security')securityPage();else await account(ticket,earlyBilling);
+   else if(view==='security')securityPage();else await account(ticket,earlyBilling,earlyAccount);
   }catch(e){if(ticket!==generation)return;if(e.status===401){me=null;authForm();}else mount(hero('YOUR WORKSPACE','暂时无法打开这个空间。','请核对账号及企业权限。')+note(e.message,true)+'<a class="live-button" href="#workspace">返回工作台</a>');}
  }
  document.addEventListener('change',e=>{if(!e.target.matches('[data-recharge-period]'))return;personalPricePeriod=e.target.value;const root=e.target.closest('.pb-estimate');root?.querySelectorAll('[data-recharge-period]').forEach(select=>{select.value=personalPricePeriod;});drawRechargeEstimate(root);});
