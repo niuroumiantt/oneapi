@@ -28,7 +28,7 @@
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
- const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/');
+ const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/');
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
@@ -96,6 +96,7 @@
   const customer=await api('/api/platform/me').catch(()=>null);
   if(ticket!==publicTicket||document.body.classList.contains('identity-active'))return;
   document.querySelectorAll('[data-account-slot]').forEach(slot=>slot.innerHTML=accountMenu(customer?.user));
+  if(customer?.user)window.PromoTrack?.attach();
   const label=document.getElementById('welcome-continue-label');
   if(label)label.textContent=customer?.user?'打开工作台':'登录 / 注册';
  }
@@ -861,6 +862,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   for(const pos of saved){const el=target.matches(pos.selector)?target:target.querySelectorAll(pos.selector)[pos.index];if(el){el.scrollTop=pos.top;el.scrollLeft=pos.left;}}
  }
  function updatePersonalDashboard(){
+  if(personalTab==='business')return;
   if(location.hash.slice(1)!==current)return;
   if(!panelOrg){const routeTab=current==='personal'?'overview':current.startsWith('personal/')?current.split('/')[1]:null;if(routeTab!==personalTab)return;}
   const content=host?.querySelector('[data-personal-content]');if(!content)return;
@@ -896,6 +898,12 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
    // Paint first; usage fills inside the real layout instead of a blank route shell.
    if(personalTab==='usage'){paintPersonalAccount();await loadPersonalUsage(false);if(ticket!==generation)return;}
    paintPersonalAccount();return;
+  }
+  // 商务管理 is a tab of the same console for employees; it has its own data and never reads the wallet.
+  if(current==='personal/business'||current.startsWith('personal/business/')){
+   if(!me.backoffice?.business){location.replace('#personal');return;}
+   window.PromoTrack?.attach();
+   return businessPage(ticket);
   }
   if(current!=='personal/vip'&&me.upgrade?.status==='approved'&&customerOrganizations().some(org=>org.id===me.upgrade.organization_id)){location.hash='organization/'+me.upgrade.organization_id;return;}
   panelOrg=null;teamUsage=null;
@@ -1212,6 +1220,235 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   return `<section class="personal-api personal-usage" aria-labelledby="pu-title"><header class="pu-heading"><h1 id="pu-title">API 密钥用量</h1><select data-usage-period aria-label="用量时间范围">${[['month','本月'],['week','最近 7 天'],['all','累计']].map(([value,label])=>`<option value="${value}" ${value===personalUsagePeriod?'selected':''}>${label}</option>`).join('')}</select></header>${summary}<nav class="pu-tabs" aria-label="用量分组"><button type="button" data-live="usage-view" data-usage-view="models" aria-pressed="${personalUsageView==='models'}">按模型</button><button type="button" data-live="usage-view" data-usage-view="keys" aria-pressed="${personalUsageView==='keys'}">按 Key</button><button type="button" data-live="usage-view" data-usage-view="calls" aria-pressed="${personalUsageView==='calls'}">调用明细</button></nav>${filter?`<div class="ak-usage-filter"><span>Key · <b>${esc(filter.label)}</b> · 尾号 ${esc(filter.key_hint)}</span><button type="button" data-live="usage-key-clear">显示全部 Key</button></div>`:''}<div class="pu-results" aria-live="polite">${content}</div><footer class="pu-foot"><p>${companyEmployeeUi()?'费用为已结算的公司额度消耗。':'费用为已结算实付消耗，赠送额度不计入。'}${Number(totals?.unsettled_calls||0)>0?` ${count(totals.unsettled_calls)} 次调用待结算。`:''}</p>${personalUsageView!=='calls'&&pages>1?`<nav class="pu-pages" aria-label="用量分页"><button type="button" data-live="usage-page" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="usage-page" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:''}</footer></section>`;
  }
  function paidUsagePanel(){return `${purchaseEntry('usage')}<section class="personal-ledger"><h2>付费调用用量</h2><p>按调用时官网价格计量；实付款消耗按购买批次折算。没有可靠用量的请求暂时预留，不按估算强制扣费。</p><div class="personal-table-wrap"><table><thead><tr><th>时间</th><th>模型</th><th>输入 / 输出 Token</th><th>官价额度（元）</th><th>状态</th></tr></thead><tbody>${paidCredit.calls.map(c=>`<tr><td>${new Date(c.created_at).toLocaleString('zh-CN')}</td><td>${esc(c.model_id)}</td><td>${c.input_tokens??'—'} / ${c.output_tokens??'—'}</td><td>${c.charged_yuan==null?'待结算':Number(c.charged_yuan).toFixed(6)}</td><td>${esc({settled:'已结算',pending:'调用中',awaiting_bill:'等待用量',failed:'未扣费'}[c.status])}</td></tr>`).join('')}</tbody></table></div></section>`;}
+ // ===== 商务管理：销售人员的客户、VIP、收入与反馈。与个人控制台同一套外壳，只是并列的一个标签。 =====
+ const bizSubs=[['overview','总览'],['customers','客户推广'],['vip','VIP 推广'],['feedback','反馈与工单']];
+ const bizPeriods=[['today','今日'],['month','本月'],['all','累计']];
+ const bizNeeds={overview:['sales','funnel'],customers:['acq','crm','funnel'],vip:['acq','cw','funnel'],feedback:['support']};
+ const bizPaths={sales:'/api/staff/business/sales',acq:'/api/staff/business/acquisition',crm:'/api/staff/business/customers',cw:'/api/staff/cw',support:'/api/staff/business/support'};
+ const bizTitles={overview:'我负责的客户与 VIP，带来了多少收入，还有什么要处理。',customers:'生成推广码、跟进每一位客户，看他们付了多少、用了多少。',vip:'发出邀请码、跟进 VIP 的开通进度，看 VIP 带来的客户与返佣。',feedback:'客户和 VIP 提出的问题、投诉与意见，在这里回复。'};
+ const bizGrantState={active:'生效中',pending:'待老板审批',scheduled:'未开始',expired:'已过期',revoked:'已撤销',rejected:'已驳回'};
+ const bizPartnerStatus={pending:'申请中',confirmed:'已面试，待转正',active:'已开通',suspended:'已暂停',rejected:'未通过'};
+ const bizStages={new:'新客户',following:'跟进中',key:'重点客户',risk:'有风险',lost:'已流失'};
+ const bizTicketStatus={open:'待处理',in_progress:'处理中',closed:'已关闭'};
+ const bizCategories={question:'咨询',billing:'账单',invoice:'发票',bug:'故障',feedback:'意见反馈',complaint:'投诉'};
+ const biz={period:'month',data:{},gate:false,loading:false,error:'',notice:'',qr:'',codeForm:false,inviteForm:false,query:'',clientId:'',client:null,partner:'',ticketId:'',ticketFilter:'open',busy:false};
+ const bizYuan=value=>'¥'+Number(value||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const bizFen=value=>bizYuan(Number(value||0)/100);
+ const bizCount=value=>Number(value||0).toLocaleString('zh-CN');
+ const bizDay=value=>value?String(value).slice(0,10):'—';
+ const bizTime=value=>value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+ const bizSub=()=>{const part=current.split('/')[2]||'overview';return bizSubs.some(([key])=>key===part)?part:'overview';};
+ const bizCacheKey=key=>key==='funnel'?'funnel:'+biz.period:key;
+ const bizData=key=>biz.data[bizCacheKey(key)]?.value;
+ const bizAdmin=()=>Boolean(bizData('acq')?.administrator||bizData('cw')?.administrator);
+ const bizLink=code=>location.origin+'/?cw='+encodeURIComponent(code)+'#billing/personal';
+ const bizInviteLink=code=>location.origin+'/promotion/vip.html?invite_code='+encodeURIComponent(code);
+ async function bizRead(key,force){
+  const cache=bizCacheKey(key),hit=biz.data[cache];
+  if(!force&&hit&&Date.now()-hit.at<30000)return hit.value;
+  const value=await api(key==='funnel'?'/api/staff/business/funnel?period='+biz.period:bizPaths[key]);
+  biz.data[cache]={at:Date.now(),value};return value;
+ }
+ function bizPaint(){
+  if(!host||!(current==='personal/business'||current.startsWith('personal/business/')))return;
+  personalTab='business';panelOrg=null;panelRedraw=bizPaint;
+  mount(panelPage(null,'business',bizStage()));
+ }
+ async function businessPage(ticket,force=false){
+  const sub=bizSub();
+  personalTab='business';panelOrg=null;biz.error='';
+  biz.loading=!bizNeeds[sub].every(key=>bizData(key));
+  bizPaint();
+  const keys=bizNeeds[sub],results=await Promise.allSettled(keys.map(key=>bizRead(key,force)));
+  if(ticket!==generation)return;
+  biz.loading=false;
+  const denied=results.find(result=>result.status==='rejected'&&result.reason?.status===401);
+  const failed=results.find((result,index)=>result.status==='rejected'&&keys[index]!=='funnel'&&result.reason?.status!==401);
+  if(denied){
+   biz.gate=true;
+   // One automatic trip to the company sign-in; if it comes straight back, show the button instead of looping.
+   let tried=null;try{tried=sessionStorage.getItem('semifly.biz-login');}catch{}
+   if(!tried||Date.now()-Number(tried)>90000){try{sessionStorage.setItem('semifly.biz-login',String(Date.now()));}catch{}location.assign('/api/staff/login?next=sales');return;}
+  }else{
+   biz.gate=false;try{sessionStorage.removeItem('semifly.biz-login');}catch{}
+   biz.error=failed?failed.reason.message:'';
+  }
+  bizPaint();
+ }
+ const bizReload=(force=true)=>businessPage(generation,force);
+ const bizStat=(label,value,hint='')=>`<div class="biz-stat"><span>${label}</span><strong>${value}</strong>${hint?`<small>${hint}</small>`:''}</div>`;
+ const bizTable=(head,rows,empty)=>rows.length?`<div class="personal-table-wrap biz-table"><table data-nosort><thead><tr>${head.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="biz-muted">${empty}</p>`;
+ const bizSection=(title,body,tools='')=>`<section class="biz-section"><div class="biz-section-head"><h2>${title}</h2>${tools}</div>${body}</section>`;
+ function bizFunnel(title,steps){
+  const top=Math.max(1,...steps.map(([,value])=>Number(value)||0));
+  return `<div class="biz-funnel"><h3>${title}</h3><ol>${steps.map(([label,value])=>`<li><span>${label}</span><strong>${bizCount(value)}</strong><i style="width:${Math.max(2,Math.round((Number(value)||0)/top*100))}%"></i></li>`).join('')}</ol></div>`;
+ }
+ const bizFunnelNote='<p class="biz-muted biz-note">转化漏斗自功能上线起统计，此前的访问没有记录。同一个人多次打开只算一次。</p>';
+ function bizGate(){
+  return '<div class="biz-gate"><h2>需要验证员工身份</h2><p>商务数据来自员工系统。用公司账号验证一次，即可回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
+ }
+ function bizSummary(rows){
+  return rows.reduce((total,row)=>{for(const key of Object.keys(total))total[key]+=Number(row[key]||0);return total;},{customerRevenue:0,vipRevenue:0,customerSpend:0,vipSpend:0,customers:0,vips:0,customerCodes:0,vipCodes:0});
+ }
+ function bizOverview(){
+  const sales=bizData('sales'),funnel=bizData('funnel');
+  if(!sales)return '';
+  const rows=sales.periods?.[biz.period]||[],sum=bizSummary(rows),total=sum.customerRevenue+sum.vipRevenue;
+  const high=Math.max(0,...rows.map(row=>Math.max(0,Number(row.customerRevenue||0))+Math.max(0,Number(row.vipRevenue||0))));
+  const bars=rows.length&&high>0?`<div class="biz-bars" role="img" aria-label="分时段销售收入">${rows.map(row=>{const c=Math.max(0,Number(row.customerRevenue||0)),v=Math.max(0,Number(row.vipRevenue||0));return `<div class="biz-bar" title="${esc(row.label)}：客户 ${bizYuan(row.customerRevenue)}，VIP ${bizYuan(row.vipRevenue)}"><span class="biz-bar-stack"><i class="is-customer" style="height:${c/high*100}%"></i><i class="is-vip" style="height:${v/high*100}%"></i></span><small>${esc(row.label)}</small></div>`;}).join('')}</div><p class="biz-legend"><span class="is-customer">客户</span><span class="is-vip">VIP</span></p>`:'<p class="biz-muted">这个时间段还没有实收或退款。</p>';
+  const tasks=(sales.tasks||[]).filter(task=>task.status==='action').slice(0,6);
+  const taskKind={complaint:'投诉',feedback:'意见',request:'请求',vip:'VIP',discount:'折扣'};
+  const todo=tasks.length?`<ul class="biz-todo">${tasks.map(task=>`<li><b>${esc(taskKind[task.kind]||'事项')}</b><span>${esc(task.subject)}<small>${esc(task.customer||'')} · ${esc(task.next||'')}</small></span><a href="#personal/business/${task.destination==='ticket'?'feedback':task.destination==='discount'?'customers':'vip'}">去处理</a></li>`).join('')}</ul>`:'<p class="biz-muted">没有待你处理的事项。</p>';
+  const card=(title,href,revenue,spend,won,codes,unit,flow)=>`<a class="biz-channel" href="${href}"><h3>${title}</h3><strong>${bizYuan(revenue)}</strong><span>净实收</span><dl><div><dt>客户消费</dt><dd>${bizYuan(spend)}</dd></div><div><dt>推广成功</dt><dd>${bizCount(won)} ${unit}</dd></div><div><dt>发出推广码</dt><dd>${bizCount(codes)} 个</dd></div></dl>${flow}</a>`;
+  const flowOf=(f,labels)=>f?`<p class="biz-flow">${labels.map(([label,key])=>`${label} <b>${bizCount(f[key])}</b>`).join(' → ')}</p>`:'';
+  return `<div class="biz-hero"><span>${bizPeriods.find(([key])=>key===biz.period)[1]}销售收入</span><strong>${bizYuan(total)}</strong><p>客户与 VIP 的净实收：到账减去已完成的退款。</p></div>
+   <div class="biz-channels">${card('客户推广','#personal/business/customers',sum.customerRevenue,sum.customerSpend,sum.customers,sum.customerCodes,'位',flowOf(funnel?.customer,[['打开','visitors'],['注册','registered'],['付款','paid']]))}${card('VIP 推广','#personal/business/vip',sum.vipRevenue,sum.vipSpend,sum.vips,sum.vipCodes,'位',flowOf(funnel?.vip_invite,[['打开','visitors'],['申请','registered'],['开通','activated']]))}</div>
+   ${bizSection('收入趋势',bars)}${bizSection(`待我处理 · ${bizCount(sales.actionCount)} 项`,todo)}`;
+ }
+ function bizGrantRows(grants){
+  return grants.map(g=>{
+   const ready=g.status==='active'&&g.promo_code;
+   return `<tr><td><b>${g.promo_code?esc(g.promo_code):'批复后生成'}</b><small>${esc(g.name)}${g.customer_price_percent?` · 客户实付 ${g.customer_price_percent}%`:''}</small></td><td>${bizGrantState[g.state]||esc(g.state)}</td><td>${bizDay(g.starts_at)} 至 ${bizDay(g.ends_at)}</td><td>${bizCount(g.customers)}</td><td>${bizFen(g.paid_fen)}</td><td>${bizFen(g.used_fen)}</td><td class="biz-actions">${ready?`<button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizLink(g.promo_code))}">复制链接</button><button type="button" class="live-button quiet" data-biz="qr" data-id="${esc(g.id)}">二维码</button>`:'—'}</td></tr>`;
+  });
+ }
+ function bizCustomers(){
+  const acq=bizData('acq'),crm=bizData('crm'),funnel=bizData('funnel');
+  if(!acq||!crm)return '';
+  const grants=acq.grants||[],orders=(acq.orders||[]).filter(order=>order.status==='paid');
+  const paid=grants.reduce((n,g)=>n+Number(g.paid_fen||0),0),refunded=grants.reduce((n,g)=>n+Number(g.refunded_fen||0),0),used=grants.reduce((n,g)=>n+Number(g.used_fen||0),0);
+  const clients=(crm.customers||[]).filter(c=>!c.is_vip),query=biz.query.trim().toLowerCase();
+  const shown=clients.filter(c=>!query||[c.name,c.code,c.email].some(v=>String(v||'').toLowerCase().includes(query))).slice(0,100);
+  const qrGrant=grants.find(g=>g.id===biz.qr&&g.promo_code);
+  const qr=qrGrant?`<div class="biz-qr"><img src="/api/staff/business/direct-codes/${esc(qrGrant.id)}/qr" alt="推广码 ${esc(qrGrant.promo_code)} 的二维码" width="168" height="168"><div><b>${esc(qrGrant.promo_code)}</b><p>客户扫码或打开链接，登录后进入充值页，码会自动带入。</p><p class="biz-link">${esc(bizLink(qrGrant.promo_code))}</p><button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizLink(qrGrant.promo_code))}">复制链接</button> <button type="button" class="live-button quiet" data-biz="qr" data-id="">收起</button></div></div>`:'';
+  const form=biz.codeForm?`<form class="biz-form" data-biz-form="special"><p class="biz-muted">特殊折扣需要老板审批，批复后系统才生成推广码。</p><label>客户实付比例（%）<input name="percent" inputmode="numeric" value="40" required></label><label>有效天数<input name="days" inputmode="numeric" value="30" required></label><label>用途<input name="name" maxlength="100" placeholder="例如：某某公司首批采购"></label><label>申请理由<textarea name="reason" rows="3" maxlength="500" required placeholder="写清楚客户、金额和为什么需要特殊折扣"></textarea></label><div><button class="live-button primary" type="submit">提交申请</button> <button type="button" class="live-button quiet" data-biz="code-form">取消</button></div></form>`:'';
+  const head=['推广码','状态','有效期','付款客户','客户实付','已消耗','操作'];
+  const clientRows=shown.map(c=>`<tr class="${biz.clientId===c.id?'is-selected':''}"><td><button type="button" class="biz-link-button" data-biz="client" data-id="${esc(c.id)}"><b>${esc(c.name||'未命名')}</b></button><small>${esc(c.code)}${c.email?' · '+esc(c.email):''}</small></td><td>${bizStages[c.stage]||esc(c.stage)}</td><td>${bizFen(c.recharged_fen)}</td><td>${bizFen(c.list_credit_fen||c.balance_fen)}</td><td>${bizCount(c.calls_30d)}</td><td>${bizTime(c.last_call_at)}</td><td>${c.open_tickets?`<a href="#personal/business/feedback">${c.open_tickets} 个</a>`:'0'}</td>${bizAdmin()?`<td>${esc(c.owner_name||'未分配')}</td>`:''}</tr>`);
+  return `${funnel?bizSection('获客转化',`<div class="biz-funnels">${bizFunnel('扫码或打开推广链接 → 注册 → 付款',[['打开推广链接',funnel.customer.visitors],['注册账号',funnel.customer.registered],['完成付款',funnel.customer.paid]])}</div>${bizFunnelNote}`):''}
+   <div class="biz-stats">${bizStat('有效推广码',bizCount(grants.filter(g=>g.state==='active').length))}${bizStat('付款客户',bizCount(new Set(orders.map(o=>o.account_id)).size),'推广码带来')}${bizStat('累计实付',bizFen(paid-refunded),'已减退款')}${bizStat('客户已消耗',bizFen(used),'实付部分')}${bizStat('退款',bizFen(refunded))}</div>
+   ${bizSection('我的推广码',`${qr}${form}${bizTable(head,bizGrantRows(grants),'还没有推广码。点「一键生成五折码」，几秒就能拿到链接和二维码。')}`,`<div><button type="button" class="live-button primary" data-biz="quick-code" ${biz.busy?'disabled':''}>一键生成五折码</button> <button type="button" class="live-button quiet" data-biz="code-form">申请特殊折扣</button></div>`)}
+   ${bizSection(`我的客户 · ${bizCount(clients.length)}`,`<div class="biz-search"><input type="search" data-biz-query placeholder="按名称、编号或邮箱查找" value="${esc(biz.query)}" aria-label="查找客户"></div>${bizTable(['客户','阶段','累计充值','可用额度','近 30 天调用','最近调用','待处理工单',...(bizAdmin()?['负责员工']:[])],clientRows,query?'没有符合的客户。':'你名下还没有客户。客户通过你的推广码付款后会出现在这里。')}${clients.length>100&&!query?'<p class="biz-muted">仅显示前 100 位，请用搜索缩小范围。</p>':''}${bizClientDetail()}`)}`;
+ }
+ function bizClientDetail(){
+  if(!biz.clientId)return '';
+  const state=biz.client;
+  if(!state||state.id!==biz.clientId||state.loading)return '<div class="biz-detail"><p class="biz-muted" role="status">正在读取客户资料…</p></div>';
+  if(state.error)return `<div class="biz-detail"><p class="biz-muted" role="alert">${esc(state.error)}</p></div>`;
+  const {customer,notes,tickets}=state.data;
+  const stage=`<form class="biz-inline" data-biz-form="stage"><label>阶段<select name="stage">${Object.entries(bizStages).map(([key,label])=>`<option value="${key}" ${customer.stage===key?'selected':''}>${label}</option>`).join('')}</select></label><button class="live-button quiet" type="submit">保存</button></form>`;
+  const noteList=notes.length?`<ul class="biz-notes">${notes.map(n=>`<li><p>${esc(n.body)}</p><small>${esc(n.created_by_name||'')} · ${bizTime(n.created_at)}</small></li>`).join('')}</ul>`:'<p class="biz-muted">还没有跟进记录。</p>';
+  const ticketList=tickets.length?`<ul class="biz-notes">${tickets.map(t=>`<li><p>${esc(t.subject)}</p><small>${bizCategories[t.category]||esc(t.category)} · ${bizTicketStatus[t.status]||esc(t.status)} · ${bizTime(t.created_at)}</small></li>`).join('')}</ul>`:'<p class="biz-muted">没有工单。</p>';
+  return `<div class="biz-detail"><div class="biz-section-head"><h3>${esc(customer.name||'客户')} · ${esc(customer.code)}</h3><button type="button" class="live-button quiet" data-biz="client" data-id="">关闭</button></div>
+   <div class="biz-stats">${bizStat('累计充值',bizFen(customer.recharged_fen))}${bizStat('可用额度',bizFen(customer.list_credit_fen||customer.balance_fen))}${bizStat('近 30 天调用',bizCount(customer.calls_30d))}${bizStat('最近调用',bizTime(customer.last_call_at))}</div>
+   ${stage}<h4>跟进记录</h4>${noteList}<form class="biz-form" data-biz-form="note"><label>新增跟进<textarea name="body" rows="2" maxlength="2000" required placeholder="今天和客户聊了什么，下一步做什么"></textarea></label><button class="live-button primary" type="submit">保存记录</button></form><h4>最近工单</h4>${ticketList}</div>`;
+ }
+ function bizVip(){
+  const acq=bizData('acq'),cw=bizData('cw'),funnel=bizData('funnel');
+  if(!acq||!cw)return '';
+  if(biz.partner)return `<div class="biz-back"><button type="button" class="live-button quiet" data-biz="partner" data-id="">← 返回 VIP 列表</button></div><iframe class="workspace-compare-frame biz-frame" title="VIP 档案" src="/promotion/vip.html?staff=1&amp;embedded=1&amp;partner=${encodeURIComponent(biz.partner)}"></iframe>`;
+  const metrics=new Map((acq.partners||[]).map(p=>[p.id,p])),partners=cw.partners||[],codes=acq.codes||[],vipOrders=acq.vip_orders||[];
+  const count=status=>partners.filter(p=>p.status===status).length;
+  const orderNet=vipOrders.reduce((n,o)=>n+Number(o.amount_fen||0)-Number(o.refunded_fen||0),0);
+  const expected=codes.reduce((n,c)=>n+Number(c.expected_fen||0),0),unlocked=codes.reduce((n,c)=>n+Number(c.unlocked_fen||0),0);
+  const invites=cw.invite_codes||[];
+  const inviteForm=biz.inviteForm?`<form class="biz-form" data-biz-form="invite"><label>邀请码（2–32 位大写字母、数字、- 或 _）<input name="code" maxlength="32" required autocapitalize="characters"></label><label>最多可用次数<input name="max_uses" inputmode="numeric" value="1" required></label><label>备注<input name="note" maxlength="200" placeholder="发给谁、哪次活动"></label><div><button class="live-button primary" type="submit">创建邀请码</button> <button type="button" class="live-button quiet" data-biz="invite-form">取消</button></div></form>`:'';
+  const inviteRows=invites.map(i=>`<tr><td><b>${esc(i.code)}</b><small>${esc(i.note||'')}</small></td><td>${i.status==='active'?'生效中':'已停用'}</td><td>${bizCount(i.used_count)} / ${bizCount(i.max_uses)}</td><td>${bizDay(i.created_at)}</td><td class="biz-actions"><button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizInviteLink(i.code))}">复制链接</button><button type="button" class="live-button quiet" data-biz="invite-toggle" data-code="${esc(i.code)}" data-status="${i.status==='active'?'disabled':'active'}">${i.status==='active'?'停用':'启用'}</button></td></tr>`);
+  const partnerRows=partners.map(p=>{const m=metrics.get(p.id)||{};return `<tr><td><button type="button" class="biz-link-button" data-biz="partner" data-id="${esc(p.id)}"><b>${esc(p.legal_name)}</b></button><small>${esc(p.public_code)}${p.email?' · '+esc(p.email):''}</small></td><td>${bizPartnerStatus[p.status]||esc(p.status)}${p.discount_pending||p.activation_exception_pending?'<small>有待老板审批的申请</small>':''}</td><td>${esc(p.invite_code||'—')}</td><td>${p.next_contact_on||'—'}</td><td>${bizFen(m.paid_fen)}</td>${bizAdmin()?`<td>${esc(p.owner_name||'未分配')}</td>`:''}</tr>`;});
+  const orderRows=vipOrders.slice(0,50).map(o=>`<tr><td>${esc(o.legal_name)}<small>${esc(o.code)}</small></td><td>${esc(o.customer_name||'')}<small>${esc(o.out_trade_no)}</small></td><td>${bizFen(o.amount_fen)}</td><td>${bizFen(o.refunded_fen)}</td><td>${bizFen(o.expected_fen)}</td><td>${bizFen(o.unlocked_fen)}</td><td>${bizTime(o.paid_at)}</td></tr>`);
+  return `${funnel?bizSection('招募转化',`<div class="biz-funnels">${bizFunnel('邀请链接 → 申请 → 开通',[['打开邀请链接',funnel.vip_invite.visitors],['提交申请',funnel.vip_invite.registered],['正式开通',funnel.vip_invite.activated]])}${bizFunnel('VIP 的客户：打开 → 注册 → 付款',[['打开推广链接',funnel.vip_customer.visitors],['注册账号',funnel.vip_customer.registered],['完成付款',funnel.vip_customer.paid]])}</div>${bizFunnelNote}`):''}
+   <div class="biz-stats">${bizStat('VIP 总数',bizCount(partners.length))}${bizStat('已开通',bizCount(count('active')))}${bizStat('申请中',bizCount(count('pending')+count('confirmed')),'待面试或转正')}${bizStat('VIP 客户净实付',bizFen(orderNet))}${bizStat('返佣',bizFen(unlocked),'已解锁；预计 '+bizFen(expected))}</div>
+   ${bizSection('我的邀请码',`${inviteForm}${bizTable(['邀请码','状态','已用 / 上限','创建日期','操作'],inviteRows,'还没有邀请码。VIP 需要邀请码才能申请，先创建一个。')}`,'<button type="button" class="live-button primary" data-biz="invite-form">新增邀请码</button>')}
+   ${bizSection(`我的 VIP · ${bizCount(partners.length)}`,bizTable(['VIP','状态','邀请码','下次联系','累计实付',...(bizAdmin()?['负责员工']:[])],partnerRows,'你名下还没有 VIP。把邀请码发给对方，对方申请后会出现在这里。'))}
+   ${bizSection('VIP 客户的订单与返佣',bizTable(['VIP','客户 / 订单号','实付','退款','预计返佣','已解锁','时间'],orderRows,'VIP 的客户还没有付款订单。'))}`;
+ }
+ function bizFeedback(){
+  const support=bizData('support');
+  if(!support)return '';
+  const all=support.tickets||[],filters=[['open','待处理'],['all','全部'],['closed','已关闭']];
+  const list=all.filter(t=>biz.ticketFilter==='all'||(biz.ticketFilter==='closed'?t.status==='closed':t.status!=='closed'));
+  const picked=all.find(t=>t.id===biz.ticketId)||null;
+  const items=list.length?`<ul class="biz-tickets">${list.map(t=>`<li><button type="button" data-biz="ticket" data-id="${esc(t.id)}" aria-pressed="${t.id===biz.ticketId}"><b>${esc(t.subject)}</b><small>${esc(t.name||'')} · ${bizCategories[t.category]||esc(t.category)} · ${bizTicketStatus[t.status]||esc(t.status)}</small><time>${bizTime(t.updated_at||t.created_at)}</time></button></li>`).join('')}</ul>`:'<p class="biz-muted">没有符合的工单。</p>';
+  const detail=picked?`<article class="biz-ticket"><header><h3>${esc(picked.subject)}</h3><p>${esc(picked.name||'')} · ${esc(picked.email||'')} · ${bizCategories[picked.category]||esc(picked.category)} · ${bizTicketStatus[picked.status]||esc(picked.status)}</p></header><div class="biz-message is-customer"><p>${esc(picked.body)}</p><small>${bizTime(picked.created_at)}</small></div>${(picked.replies||[]).map(r=>`<div class="biz-message is-staff"><p>${esc(r.body)}</p><small>${esc(r.created_by_name||'员工')} · ${bizTime(r.created_at)}</small></div>`).join('')}${picked.status==='closed'?'<p class="biz-muted">工单已关闭。</p>':`<form class="biz-form" data-biz-form="reply"><label>回复客户<textarea name="body" rows="3" maxlength="2000" required></textarea></label><label class="biz-check"><input type="checkbox" name="close"> 回复后关闭工单</label><button class="live-button primary" type="submit">发送回复</button></form>`}</article>`:'<div class="biz-ticket biz-empty"><p class="biz-muted">选择左侧的工单，查看对话并回复。</p></div>';
+  return `<div class="biz-feedback"><div><div class="biz-filters" role="group" aria-label="工单筛选">${filters.map(([key,label])=>`<button type="button" data-biz="ticket-filter" data-filter="${key}" aria-pressed="${biz.ticketFilter===key}">${label}</button>`).join('')}</div>${items}</div>${detail}</div>`;
+ }
+ function bizStage(){
+  const sub=bizSub();
+  const tabs=`<nav class="biz-tabs" aria-label="商务管理">${bizSubs.map(([key,label])=>`<a href="#personal/business${key==='overview'?'':'/'+key}" ${key===sub?'aria-current="page"':''}>${label}</a>`).join('')}</nav>`;
+  const period=sub==='overview'?`<div class="biz-periods" role="group" aria-label="统计时间">${bizPeriods.map(([key,label])=>`<button type="button" data-biz="period" data-period="${key}" aria-pressed="${biz.period===key}">${label}</button>`).join('')}</div>`:'';
+  let body;
+  if(biz.gate)body=bizGate();
+  else if(biz.loading&&!bizNeeds[sub].every(key=>bizData(key)))body='<p class="biz-muted" role="status">正在读取…</p>';
+  else body=({overview:bizOverview,customers:bizCustomers,vip:bizVip,feedback:bizFeedback})[sub]()||'<p class="biz-muted" role="status">暂时没有数据。</p>';
+  return `<div data-personal-content><section class="biz" data-biz-sub="${sub}"><header class="biz-head"><div><h1>商务管理</h1><p>${bizTitles[sub]}</p></div>${period}</header>${tabs}${biz.notice?`<div class="live-notice" role="status">${esc(biz.notice)}</div>`:''}${biz.error?note(biz.error,true):''}${body}</section></div>`;
+ }
+ async function bizDo(work,done){
+  if(biz.busy)return;biz.busy=true;biz.notice='';biz.error='';bizPaint();
+  try{await work();if(done)biz.notice=done;}catch(error){if(error.status===401){biz.gate=true;}else biz.error=error.message;}
+  biz.busy=false;
+ }
+ async function bizAction(kind,data,element){
+  if(kind==='copy'){try{await navigator.clipboard.writeText(data.text);biz.notice='已复制。';}catch{biz.error='复制失败，请手动选择链接。';}bizPaint();return;}
+  if(kind==='qr'){biz.qr=data.id||'';bizPaint();return;}
+  if(kind==='period'){biz.period=data.period;bizReload(false);return;}
+  if(kind==='code-form'){biz.codeForm=!biz.codeForm;bizPaint();return;}
+  if(kind==='invite-form'){biz.inviteForm=!biz.inviteForm;bizPaint();return;}
+  if(kind==='ticket-filter'){biz.ticketFilter=data.filter;biz.ticketId='';bizPaint();return;}
+  if(kind==='ticket'){biz.ticketId=data.id;bizPaint();return;}
+  if(kind==='partner'){biz.partner=data.id||'';bizPaint();return;}
+  if(kind==='client'){
+   biz.clientId=data.id||'';biz.client=null;bizPaint();
+   if(!biz.clientId)return;
+   const id=biz.clientId;biz.client={id,loading:true};bizPaint();
+   try{biz.client={id,data:await api('/api/staff/business/customers/'+encodeURIComponent(id))};}catch(error){biz.client={id,error:error.message};}
+   if(biz.clientId===id)bizPaint();
+   return;
+  }
+  if(kind==='quick-code'){
+   const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+   await bizDo(async()=>{await api('/api/staff/business/discounts',{grant_mode:'quick',business_line:'direct',starts_at:day+'T00:00:00+08:00',ends_at:new Date(Date.parse(day+'T00:00:00+08:00')+91*86400000).toISOString()});await bizRead('acq',true);},'已生成五折推广码，有效期 90 天。');
+   bizPaint();return;
+  }
+  if(kind==='invite-toggle'){
+   await bizDo(async()=>{await api('/api/staff/cw/invite-codes/'+encodeURIComponent(data.code)+'/status',{status:data.status});await bizRead('cw',true);},data.status==='active'?'邀请码已启用。':'邀请码已停用。');
+   bizPaint();
+  }
+ }
+ async function bizSubmit(kind,form){
+  const values=Object.fromEntries(new FormData(form));
+  if(kind==='special'){
+   const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10),days=Number(values.days);
+   await bizDo(async()=>{
+    await api('/api/staff/business/discounts',{grant_mode:'special',business_line:'direct',name:values.name,reason:values.reason,customer_price_percent:Number(values.percent),non_refundable:false,starts_at:day+'T00:00:00+08:00',ends_at:new Date(Date.parse(day+'T00:00:00+08:00')+(days+1)*86400000).toISOString()});
+    biz.codeForm=false;await bizRead('acq',true);
+   },'申请已提交，等老板审批。批复后推广码会出现在列表里。');
+  }else if(kind==='invite'){
+   await bizDo(async()=>{await api('/api/staff/cw/invite-codes',{code:String(values.code||'').trim().toUpperCase(),max_uses:Number(values.max_uses),note:values.note||''});biz.inviteForm=false;await bizRead('cw',true);},'邀请码已创建。');
+  }else if(kind==='note'){
+   const id=biz.clientId;
+   await bizDo(async()=>{await api('/api/staff/business/customers/'+encodeURIComponent(id)+'/notes',{body:values.body});biz.client={id,data:await api('/api/staff/business/customers/'+encodeURIComponent(id))};},'跟进记录已保存。');
+  }else if(kind==='stage'){
+   const id=biz.clientId,customer=biz.client?.data?.customer;if(!customer)return;
+   await bizDo(async()=>{await api('/api/staff/business/customers/'+encodeURIComponent(id),{stage:values.stage,tags:customer.tags||[],owner_subject:customer.owner_subject||null});biz.client={id,data:await api('/api/staff/business/customers/'+encodeURIComponent(id))};await bizRead('crm',true);},'客户阶段已更新。');
+  }else if(kind==='reply'){
+   const id=biz.ticketId;
+   await bizDo(async()=>{await api('/api/staff/business/tickets/'+encodeURIComponent(id)+'/reply',{body:values.body,close:values.close==='on'});await bizRead('support',true);},'回复已发送。');
+  }
+  bizPaint();
+ }
+ document.addEventListener('click',event=>{
+  const element=event.target.closest?.('[data-biz]');
+  if(!element||!host?.contains(element))return;
+  event.preventDefault();bizAction(element.dataset.biz,element.dataset,element);
+ });
+ document.addEventListener('submit',event=>{
+  const form=event.target.closest?.('[data-biz-form]');
+  if(!form||!host?.contains(form))return;
+  event.preventDefault();bizSubmit(form.dataset.bizForm,form);
+ });
+ document.addEventListener('input',event=>{
+  if(!event.target.matches?.('[data-biz-query]'))return;
+  biz.query=event.target.value;const position=event.target.selectionStart;bizPaint();
+  const field=host.querySelector('[data-biz-query]');if(field){field.focus();field.setSelectionRange(position,position);}
+ });
  let panelData={tickets:null,sessions:null},panelRedraw=null;
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
@@ -1225,7 +1462,8 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
    (manager?tab('people','users-round','员工'):'')+
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
-   (employee?'':tab('compare','layers','API 对比'));
+   (employee?'':tab('compare','layers','API 对比'))+
+   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'');
  }
  let personalVipState=null;
  function personalVipLabel(){
@@ -1242,7 +1480,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  const panelPage=(org,active,stage)=>{
   const vipEntry=!org&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
   // Personal settings live in the top-right account menu, not the left sidebar.
-  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${me?.backoffice?.business?`<a href="#console/business/acquisition">${ico('briefcase-business')} 商务管理</a>`:''}${!org?vipEntry:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
  };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
@@ -2362,6 +2600,7 @@ const rechargeAmounts=data=>{
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);
+   if(me?.user)window.PromoTrack?.attach();
    // Employees never shop: bounce recharge / support / compare into the personal workspace.
    if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'||view.startsWith('billing/organization/'))){
     location.replace('#personal');

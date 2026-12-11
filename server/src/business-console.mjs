@@ -86,6 +86,7 @@ const CUSTOMER_ROWS = `WITH recent_usage AS MATERIALIZED (SELECT owner_id,count(
  FROM employee_calls WHERE created_at>=now()-interval '30 days' GROUP BY owner_id)
  SELECT c.id,c.code,c.kind,c.stage,c.tags,c.owner_subject,sm.name AS owner_name,c.created_at,c.user_id,c.organization_id,
  coalesce(o.name,u.name) AS name,coalesce(u.email,cu.email) AS email,coalesce(u.disabled,false) AS disabled,
+ EXISTS(SELECT 1 FROM cw_partners vp WHERE vp.user_id=c.user_id AND (vp.status<>'rejected' OR vp.activated_at IS NOT NULL)) AS is_vip,
  (SELECT count(*) FROM memberships m WHERE m.organization_id=c.organization_id AND m.status='active')::int AS members,
  (SELECT string_agg(g.name,'、') FROM memberships m JOIN organizations g ON g.id=m.organization_id WHERE m.user_id=c.user_id AND m.status='active') AS orgs,
  coalesce(b.cash_balance_fen,0)::bigint AS balance_fen,

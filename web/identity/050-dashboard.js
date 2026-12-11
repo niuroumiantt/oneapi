@@ -8,6 +8,7 @@
   for(const pos of saved){const el=target.matches(pos.selector)?target:target.querySelectorAll(pos.selector)[pos.index];if(el){el.scrollTop=pos.top;el.scrollLeft=pos.left;}}
  }
  function updatePersonalDashboard(){
+  if(personalTab==='business')return;
   if(location.hash.slice(1)!==current)return;
   if(!panelOrg){const routeTab=current==='personal'?'overview':current.startsWith('personal/')?current.split('/')[1]:null;if(routeTab!==personalTab)return;}
   const content=host?.querySelector('[data-personal-content]');if(!content)return;
@@ -43,6 +44,12 @@
    // Paint first; usage fills inside the real layout instead of a blank route shell.
    if(personalTab==='usage'){paintPersonalAccount();await loadPersonalUsage(false);if(ticket!==generation)return;}
    paintPersonalAccount();return;
+  }
+  // 商务管理 is a tab of the same console for employees; it has its own data and never reads the wallet.
+  if(current==='personal/business'||current.startsWith('personal/business/')){
+   if(!me.backoffice?.business){location.replace('#personal');return;}
+   window.PromoTrack?.attach();
+   return businessPage(ticket);
   }
   if(current!=='personal/vip'&&me.upgrade?.status==='approved'&&customerOrganizations().some(org=>org.id===me.upgrade.organization_id)){location.hash='organization/'+me.upgrade.organization_id;return;}
   panelOrg=null;teamUsage=null;

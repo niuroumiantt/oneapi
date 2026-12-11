@@ -40,6 +40,34 @@
   return `<div class="profile-row"><span class="profile-label">${esc(label)}</span><div class="profile-value">${value}</div>${control}</div>`;
  }
  window.SiteHeader={render,accountMenu,footer,profileRow,staffHome};
+ // Promotion funnel: note that this browser opened a promotion link, and credit a brand-new account to it.
+ const PromoTrack=(()=>{
+  const key='semifly.promo.v1',visitorKey='semifly.visitor.v1',valid=/^[A-Z0-9_-]{2,32}$/;
+  const read=name=>{try{return localStorage.getItem(name);}catch{return null;}},write=(name,value)=>{try{localStorage.setItem(name,value);}catch{}};
+  function visitor(){let id=read(visitorKey);if(!/^[a-f0-9]{32}$/.test(id||'')){id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');write(visitorKey,id);}return id;}
+  function urlCode(){
+   const params=new URLSearchParams(location.search),invite=(params.get('invite_code')||'').normalize('NFKC').trim().toUpperCase(),promo=(params.get('cw')||'').trim().toUpperCase();
+   if(valid.test(invite)&&(params.get('cw_join')||/\/vip\.html$/.test(location.pathname)))return invite;
+   return /^[A-Z]{8}$/.test(promo)?promo:'';
+  }
+  function pending(){try{const value=JSON.parse(read(key)||'null');return value&&valid.test(value.code)&&Date.now()-value.at<7*86400000?value:null;}catch{return null;}}
+  let attaching=false;
+  async function attach(){
+   const saved=pending();if(!saved||saved.done||attaching)return;attaching=true;
+   try{const response=await fetch('/api/promo/attach',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:saved.code,visitor:visitor()})});if(response.ok){saved.done=true;write(key,JSON.stringify(saved));}}
+   catch{/* The next signed-in page tries again. */}
+   finally{attaching=false;}
+  }
+  function touch(){
+   const code=urlCode();if(!code)return;
+   const saved=pending();if(!saved||saved.code!==code)write(key,JSON.stringify({code,at:Date.now()}));
+   try{if(sessionStorage.getItem(key)===code)return;sessionStorage.setItem(key,code);}catch{}
+   fetch('/api/public/promo-touch',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({code,visitor:visitor()})}).catch(()=>{});
+  }
+  try{touch();}catch{/* Tracking never blocks the page. */}
+  return {attach};
+ })();
+ window.PromoTrack=PromoTrack;
  if(window.parent===window){const script=document.createElement('script');script.src=new URL('vip-notifications.js',assetBase).href;script.defer=true;document.head.append(script);}
  document.querySelectorAll('[data-site-footer]').forEach(el=>el.outerHTML=footer());
  document.querySelectorAll('[data-site-header]').forEach(el=>el.outerHTML=render(el.dataset.siteHeader==='compare'?'workspace':el.dataset.siteHeader));

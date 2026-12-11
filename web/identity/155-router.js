@@ -70,6 +70,7 @@
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);
+   if(me?.user)window.PromoTrack?.attach();
    // Employees never shop: bounce recharge / support / compare into the personal workspace.
    if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'||view.startsWith('billing/organization/'))){
     location.replace('#personal');
