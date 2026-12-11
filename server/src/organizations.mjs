@@ -105,8 +105,9 @@ export function organizationRoutes(app,pool,cfg,requireCustomer){
  app.post(prefix+'/organizations/:org/join-links',requireCustomer,async(req,res)=>{const result=await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可生成邀请链接');
   const ownerInvite=req.actor?.kind==='staff';
-  const email=ownerInvite?text(req.body?.email,'员工邮箱',254).toLowerCase():null;
-  if(ownerInvite&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new HttpError(400,'请输入有效的员工邮箱');
+  // The boss can address a link to one mailbox, or make an open link to paste anywhere; either way every applicant still needs his approval.
+  const email=ownerInvite&&req.body?.email?text(req.body.email,'员工邮箱',254).toLowerCase():null;
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new HttpError(400,'请输入有效的员工邮箱');
   if(email){
    const alreadyMember=await db.query(`SELECT 1 FROM memberships m JOIN "user" u ON u.id=m.user_id WHERE m.organization_id=$1 AND lower(u.email)=$2`,[req.params.org,email]);
    if(alreadyMember.rowCount)throw new HttpError(409,'该邮箱已经在员工名单中');

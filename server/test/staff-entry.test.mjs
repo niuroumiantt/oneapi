@@ -22,8 +22,18 @@ test('company employees see 商务管理 before their first company sign-in', ()
   assert.match(read('web/identity/080-panel-pages.js'), /me\?\.backoffice\?\.business\|\|me\?\.user\?\.company_employee/);
 });
 
-test('the boss page explains invite, approve, first company sign-in', () => {
+test('the boss page: one open link or one addressed link, both copied at once, one compact page', () => {
   const page = read('web/identity/090-organization.js');
-  assert.match(page, /org-steps/);
-  assert.match(page, /用公司账号登录一次/);
+  assert.match(page, /org-people-page/);
+  assert.match(page, /生成邀请链接/);
+  assert.match(page, /生成专属链接/);
+  assert.ok(!page.includes('org-steps'));
+  assert.match(read('web/identity/160-events.js'), /navigator\.clipboard\.writeText\(made\.url\)/);
+});
+
+test('boss sidebar lists 员工管理, 公司 API 用量, 商务工作台 and 财务工作台 together; no tabs in the top bar', () => {
+  const nav = read('web/identity/080-panel-pages.js');
+  for (const label of ['员工管理', '公司 API 用量', '商务工作台', '财务工作台']) assert.ok(nav.includes(label), label);
+  assert.ok(!read('web/identity/090-organization.js').includes('公司员工管理'));
+  assert.ok(!read('web/identity/000-core.js').includes('公司员工管理'));
 });

@@ -56,6 +56,8 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   assert.equal((await call(cp+'/organizations/'+randomUUID())).status,403);
  });
  assert.equal(Number((await call(cp+'/credit/team')).data.members.find(m=>m.user_id===owner).granted_yuan),0);
+ const open=await call(op+'/join-links',{body:{}});assert.equal(open.status,201,JSON.stringify(open.data));assert.equal(open.data.recipient_email,null);
+ assert.equal((await call(op+'/join-links',{body:{email:'not-an-email'}})).status,400);
  const invite=async()=>{const result=await call(op+'/join-links',{body:{email:employee.toUpperCase()+'@EXAMPLE.TEST'}});assert.equal(result.status,201,JSON.stringify(result.data));return result;};
  const link=await invite();let invitation=link.data.url.split('/#join/')[1];
  assert.equal((await invite()).data.id,link.data.id);
