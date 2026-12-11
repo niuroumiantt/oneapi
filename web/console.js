@@ -170,6 +170,16 @@
   if (location.hash !== target) history.replaceState(null, '', location.pathname + location.search + target);
  }
 
+ const businessTab = {home:'',overview:'',customers:'/customers',customeroverview:'/customers',customerapplications:'/customers',direct:'/customers',acquisition:'/customers',cw:'/vip',vipcodes:'/vip',vipoverview:'/vip',vipapplications:'/vip',tickets:'/feedback'};
+ async function businessTabFor(tab) {
+  try {
+   const response = await fetch('/api/platform/me', {credentials:'same-origin'});
+   if (!response.ok) return null;
+   const info = await response.json();
+   return info.backoffice?.business && !info.backoffice?.technical ? tab : null;
+  } catch { return null; }
+ }
+
  async function render(view) {
   shell();
   window.LandingUI?.hide();
@@ -182,6 +192,11 @@
   const [path, query = ''] = view.split('?');
   const [, requested = '', section = ''] = path.split('/');
   if (personalApiRedirect[section]) { location.replace(personalApiRedirect[section]); return; }
+  // Employees who also have a customer account use the business tab inside the personal console; the old pages stay for staff-only logins and the owner.
+  if (requested === 'business' && Object.hasOwn(businessTab, section || 'home')) {
+   const tab = await businessTabFor(businessTab[section || 'home']);
+   if (tab !== null) { location.replace('#personal/business' + tab); return; }
+  }
   let workspace = Object.hasOwn(known, requested) ? requested : '';
   if (workspace === 'owner') workspace = remapOwner(section);
   host.classList.toggle('owner-workspace',bossTabs(workspace));

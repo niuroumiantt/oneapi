@@ -2826,3 +2826,6 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .biz-gate{display:grid;gap:10px;justify-items:start;padding:28px;border:1px dashed var(--biz-line);border-radius:12px}.biz-gate p{margin:0;color:var(--biz-muted);font-size:13px}
 .biz-frame{width:100%;min-height:720px;border:1px solid var(--biz-line);border-radius:12px}.biz-back{margin-bottom:8px}
 @media (max-width:760px){.biz-channels,.biz-feedback{grid-template-columns:1fr}.biz-message{max-width:100%}}
+.biz-notice{margin:0 0 16px;padding:12px 16px;border:1px solid var(--biz-line);border-left:3px solid #d9480f;border-radius:10px;background:#fff7f2}
+.biz-notice a{color:#b83c0a;font-weight:600;text-decoration:none}
+.biz h4{margin:18px 0 8px;font-size:14px}

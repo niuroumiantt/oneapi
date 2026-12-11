@@ -16,7 +16,7 @@
   }
   // Company employees stay on the modern personal console for API; sales CRM stays under #console/business.
   if(section==='settings')return 'staff-account';
-  if(section==='support'||section==='tickets')return 'console/business/tickets';
+  if(section==='support'||section==='tickets')return typeof me!=='undefined'&&me?.backoffice?.business&&!me.backoffice.technical?'personal/business/feedback':'console/business/tickets';
   const target=new Map([['models','personal/models'],['keys','personal/keys'],['usage','personal/usage'],['compare','personal']]).get(section);
   return target||'personal';
  }

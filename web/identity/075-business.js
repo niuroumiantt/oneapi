@@ -1,15 +1,15 @@
  // ===== 商务管理：销售人员的客户、VIP、收入与反馈。与个人控制台同一套外壳，只是并列的一个标签。 =====
  const bizSubs=[['overview','总览'],['customers','客户推广'],['vip','VIP 推广'],['feedback','反馈与工单']];
  const bizPeriods=[['today','今日'],['month','本月'],['all','累计']];
- const bizNeeds={overview:['sales','funnel'],customers:['acq','crm','funnel'],vip:['acq','cw','funnel'],feedback:['support']};
- const bizPaths={sales:'/api/staff/business/sales',acq:'/api/staff/business/acquisition',crm:'/api/staff/business/customers',cw:'/api/staff/cw',support:'/api/staff/business/support'};
+ const bizNeeds={overview:['sales','funnel','trials'],customers:['acq','crm','funnel','trials'],vip:['acq','cw','funnel'],feedback:['support']};
+ const bizPaths={sales:'/api/staff/business/sales',acq:'/api/staff/business/acquisition',crm:'/api/staff/business/customers',cw:'/api/staff/cw',support:'/api/staff/business/support',trials:'/api/staff/business/trials'};
  const bizTitles={overview:'我负责的客户与 VIP，带来了多少收入，还有什么要处理。',customers:'生成推广码、跟进每一位客户，看他们付了多少、用了多少。',vip:'发出邀请码、跟进 VIP 的开通进度，看 VIP 带来的客户与返佣。',feedback:'客户和 VIP 提出的问题、投诉与意见，在这里回复。'};
  const bizGrantState={active:'生效中',pending:'待老板审批',scheduled:'未开始',expired:'已过期',revoked:'已撤销',rejected:'已驳回'};
  const bizPartnerStatus={pending:'申请中',confirmed:'已面试，待转正',active:'已开通',suspended:'已暂停',rejected:'未通过'};
  const bizStages={new:'新客户',following:'跟进中',key:'重点客户',risk:'有风险',lost:'已流失'};
  const bizTicketStatus={open:'待处理',in_progress:'处理中',closed:'已关闭'};
  const bizCategories={question:'咨询',billing:'账单',invoice:'发票',bug:'故障',feedback:'意见反馈',complaint:'投诉'};
- const biz={period:'month',data:{},gate:false,loading:false,error:'',notice:'',qr:'',codeForm:false,inviteForm:false,query:'',clientId:'',client:null,partner:'',ticketId:'',ticketFilter:'open',busy:false};
+ const biz={period:'month',data:{},gate:false,loading:false,error:'',notice:'',qr:'',codeForm:false,inviteForm:false,query:'',clientId:'',client:null,partner:'',ticketId:'',ticketFilter:'open',trialForm:null,busy:false};
  const bizYuan=value=>'¥'+Number(value||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const bizFen=value=>bizYuan(Number(value||0)/100);
  const bizCount=value=>Number(value||0).toLocaleString('zh-CN');
@@ -41,7 +41,7 @@
   if(ticket!==generation)return;
   biz.loading=false;
   const denied=results.find(result=>result.status==='rejected'&&result.reason?.status===401);
-  const failed=results.find((result,index)=>result.status==='rejected'&&keys[index]!=='funnel'&&result.reason?.status!==401);
+  const failed=results.find((result,index)=>result.status==='rejected'&&keys[index]!=='funnel'&&keys[index]!=='trials'&&result.reason?.status!==401);
   if(denied){
    biz.gate=true;
    // One automatic trip to the company sign-in; if it comes straight back, show the button instead of looping.
@@ -77,10 +77,12 @@
   const tasks=(sales.tasks||[]).filter(task=>task.status==='action').slice(0,6);
   const taskKind={complaint:'投诉',feedback:'意见',request:'请求',vip:'VIP',discount:'折扣'};
   const todo=tasks.length?`<ul class="biz-todo">${tasks.map(task=>`<li><b>${esc(taskKind[task.kind]||'事项')}</b><span>${esc(task.subject)}<small>${esc(task.customer||'')} · ${esc(task.next||'')}</small></span><a href="#personal/business/${task.destination==='ticket'?'feedback':task.destination==='discount'?'customers':'vip'}">去处理</a></li>`).join('')}</ul>`:'<p class="biz-muted">没有待你处理的事项。</p>';
+  const trialWaiting=bizData('trials')?.administrator?(bizData('trials').trials||[]).filter(t=>t.status==='pending').length:0;
   const card=(title,href,revenue,spend,won,codes,unit,flow)=>`<a class="biz-channel" href="${href}"><h3>${title}</h3><strong>${bizYuan(revenue)}</strong><span>净实收</span><dl><div><dt>客户消费</dt><dd>${bizYuan(spend)}</dd></div><div><dt>推广成功</dt><dd>${bizCount(won)} ${unit}</dd></div><div><dt>发出推广码</dt><dd>${bizCount(codes)} 个</dd></div></dl>${flow}</a>`;
   const flowOf=(f,labels)=>f?`<p class="biz-flow">${labels.map(([label,key])=>`${label} <b>${bizCount(f[key])}</b>`).join(' → ')}</p>`:'';
   return `<div class="biz-hero"><span>${bizPeriods.find(([key])=>key===biz.period)[1]}销售收入</span><strong>${bizYuan(total)}</strong><p>客户与 VIP 的净实收：到账减去已完成的退款。</p></div>
    <div class="biz-channels">${card('客户推广','#personal/business/customers',sum.customerRevenue,sum.customerSpend,sum.customers,sum.customerCodes,'位',flowOf(funnel?.customer,[['打开','visitors'],['注册','registered'],['付款','paid']]))}${card('VIP 推广','#personal/business/vip',sum.vipRevenue,sum.vipSpend,sum.vips,sum.vipCodes,'位',flowOf(funnel?.vip_invite,[['打开','visitors'],['申请','registered'],['开通','activated']]))}</div>
+   ${trialWaiting?`<p class="biz-notice"><a href="#personal/business/customers">${bizCount(trialWaiting)} 条试用额度申请等你批准</a></p>`:''}
    ${bizSection('收入趋势',bars)}${bizSection(`待我处理 · ${bizCount(sales.actionCount)} 项`,todo)}`;
  }
  function bizGrantRows(grants){
@@ -88,6 +90,23 @@
    const ready=g.status==='active'&&g.promo_code;
    return `<tr><td><b>${g.promo_code?esc(g.promo_code):'批复后生成'}</b><small>${esc(g.name)}${g.customer_price_percent?` · 客户实付 ${g.customer_price_percent}%`:''}</small></td><td>${bizGrantState[g.state]||esc(g.state)}</td><td>${bizDay(g.starts_at)} 至 ${bizDay(g.ends_at)}</td><td>${bizCount(g.customers)}</td><td>${bizFen(g.paid_fen)}</td><td>${bizFen(g.used_fen)}</td><td class="biz-actions">${ready?`<button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizLink(g.promo_code))}">复制链接</button><button type="button" class="live-button quiet" data-biz="qr" data-id="${esc(g.id)}">二维码</button>`:'—'}</td></tr>`;
   });
+ }
+const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'已驳回'};
+ function bizTrials(){
+  const data=bizData('trials');
+  if(!data)return '';
+  const money=bizFen(data.offer.face_fen),form=biz.trialForm,admin=Boolean(data.administrator);
+  const prospect=form?.mode==='request'?data.prospects.find(p=>p.user_id===form.id):null;
+  const formHtml=form?`<form class="biz-form" data-biz-form="trial"><p class="biz-muted">${form.mode==='request'?`为 ${esc(prospect?.name||prospect?.email||'这位客户')} 申请 ${money} 试用额度，${data.offer.days} 天内有效，用不完到期作废。批准后额度直接进入对方账户，对方用自己的 Key 调用。`:'请写明驳回原因，申请人会看到。'}</p><label>${form.mode==='request'?'申请理由':'驳回原因'}<textarea name="reason" rows="3" maxlength="500" required placeholder="${form.mode==='request'?'客户做什么业务、想试哪些模型':'例如：先看看他的使用情况'}"></textarea></label><div><button class="live-button primary" type="submit">${form.mode==='request'?'提交申请':'确认驳回'}</button> <button type="button" class="live-button quiet" data-biz="trial-form" data-mode="">取消</button></div></form>`:'';
+  const ask=p=>p.trial_status?`<span class="biz-muted">${p.trial_status==='pending'?'已申请，等老板批准':'已领取'}</span>`:`<button type="button" class="live-button quiet" data-biz="trial-form" data-mode="request" data-id="${esc(p.user_id)}">申请试用额度</button>`;
+  const prospects=data.prospects.map(p=>`<tr><td><b>${esc(p.name||'未命名')}</b><small>${esc(p.email||'')}</small></td><td>${bizDay(p.registered_at)}</td><td>${esc(p.code)}</td><td class="biz-actions">${ask(p)}</td></tr>`);
+  const requests=data.trials.map(t=>{
+   const detail=t.status==='approved'?`剩余 ${bizFen(t.remaining_fen)}，${bizDay(t.expires_at)} 到期`:t.status==='rejected'?esc(t.decision_note||''):'';
+   const actions=admin&&t.status==='pending'?`<button type="button" class="live-button primary" data-biz="trial-approve" data-id="${esc(t.id)}" ${biz.busy?'disabled':''}>批准</button><button type="button" class="live-button quiet" data-biz="trial-form" data-mode="reject" data-id="${esc(t.id)}">驳回</button>`:'';
+   return `<tr><td><b>${esc(t.name||'未命名')}</b><small>${esc(t.email||'')}</small></td><td>${bizTrialState[t.status]||esc(t.status)}<small>${detail}</small></td><td>${bizFen(t.face_fen)} · ${bizCount(t.days)} 天</td><td>${esc(t.requested_by_name||'')}<small>${esc(t.reason)}</small></td><td>${bizTime(t.created_at)}</td><td class="biz-actions">${actions}</td></tr>`;
+  });
+  const waiting=admin?data.trials.filter(t=>t.status==='pending').length:0;
+  return bizSection(`试用额度${waiting?` · ${bizCount(waiting)} 条待批准`:''}`,`<p class="biz-muted">还没付过款的新客户，可以送 ${money} 试用额度（${data.offer.days} 天有效）。客户需先通过你的推广链接注册，由老板批准后到账。</p>${formHtml}${bizTable(['通过我的链接注册、未付款','注册日期','推广码','试用额度'],prospects,'暂时没有等待跟进的新注册客户。')}${requests.length?`<h4>试用申请</h4>${bizTable(['客户','状态','额度','申请人 / 理由','申请时间',''],requests,'')}`:''}`);
  }
  function bizCustomers(){
   const acq=bizData('acq'),crm=bizData('crm'),funnel=bizData('funnel');
@@ -104,6 +123,7 @@
   return `${funnel?bizSection('获客转化',`<div class="biz-funnels">${bizFunnel('扫码或打开推广链接 → 注册 → 付款',[['打开推广链接',funnel.customer.visitors],['注册账号',funnel.customer.registered],['完成付款',funnel.customer.paid]])}</div>${bizFunnelNote}`):''}
    <div class="biz-stats">${bizStat('有效推广码',bizCount(grants.filter(g=>g.state==='active').length))}${bizStat('付款客户',bizCount(new Set(orders.map(o=>o.account_id)).size),'推广码带来')}${bizStat('累计实付',bizFen(paid-refunded),'已减退款')}${bizStat('客户已消耗',bizFen(used),'实付部分')}${bizStat('退款',bizFen(refunded))}</div>
    ${bizSection('我的推广码',`${qr}${form}${bizTable(head,bizGrantRows(grants),'还没有推广码。点「一键生成五折码」，几秒就能拿到链接和二维码。')}`,`<div><button type="button" class="live-button primary" data-biz="quick-code" ${biz.busy?'disabled':''}>一键生成五折码</button> <button type="button" class="live-button quiet" data-biz="code-form">申请特殊折扣</button></div>`)}
+   ${bizTrials()}
    ${bizSection(`我的客户 · ${bizCount(clients.length)}`,`<div class="biz-search"><input type="search" data-biz-query placeholder="按名称、编号或邮箱查找" value="${esc(biz.query)}" aria-label="查找客户"></div>${bizTable(['客户','阶段','累计充值','可用额度','近 30 天调用','最近调用','待处理工单',...(bizAdmin()?['负责员工']:[])],clientRows,query?'没有符合的客户。':'你名下还没有客户。客户通过你的推广码付款后会出现在这里。')}${clients.length>100&&!query?'<p class="biz-muted">仅显示前 100 位，请用搜索缩小范围。</p>':''}${bizClientDetail()}`)}`;
  }
  function bizClientDetail(){
@@ -180,6 +200,11 @@
    if(biz.clientId===id)bizPaint();
    return;
   }
+  if(kind==='trial-form'){biz.trialForm=data.mode?{mode:data.mode,id:data.id}:null;bizPaint();return;}
+  if(kind==='trial-approve'){
+   await bizDo(async()=>{await api('/api/staff/business/trials/'+encodeURIComponent(data.id)+'/decision',{action:'approve'});await bizRead('trials',true);},'已批准，试用额度已进入客户账户。');
+   bizPaint();return;
+  }
   if(kind==='quick-code'){
    const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
    await bizDo(async()=>{await api('/api/staff/business/discounts',{grant_mode:'quick',business_line:'direct',starts_at:day+'T00:00:00+08:00',ends_at:new Date(Date.parse(day+'T00:00:00+08:00')+91*86400000).toISOString()});await bizRead('acq',true);},'已生成五折推广码，有效期 90 天。');
@@ -200,6 +225,13 @@
    },'申请已提交，等老板审批。批复后推广码会出现在列表里。');
   }else if(kind==='invite'){
    await bizDo(async()=>{await api('/api/staff/cw/invite-codes',{code:String(values.code||'').trim().toUpperCase(),max_uses:Number(values.max_uses),note:values.note||''});biz.inviteForm=false;await bizRead('cw',true);},'邀请码已创建。');
+  }else if(kind==='trial'){
+   const pick=biz.trialForm;if(!pick)return;
+   await bizDo(async()=>{
+    if(pick.mode==='request')await api('/api/staff/business/trials',{user_id:pick.id,reason:values.reason});
+    else await api('/api/staff/business/trials/'+encodeURIComponent(pick.id)+'/decision',{action:'reject',note:values.reason});
+    biz.trialForm=null;await bizRead('trials',true);
+   },pick.mode==='request'?'申请已提交，等老板批准。':'已驳回。');
   }else if(kind==='note'){
    const id=biz.clientId;
    await bizDo(async()=>{await api('/api/staff/business/customers/'+encodeURIComponent(id)+'/notes',{body:values.body});biz.client={id,data:await api('/api/staff/business/customers/'+encodeURIComponent(id))};},'跟进记录已保存。');
