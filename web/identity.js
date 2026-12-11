@@ -513,10 +513,12 @@ const pythonExample=(baseUrl,model,key)=>`from openai import OpenAI\n\nclient = 
  function keyTable(keys,{owner=false,action='employee-revoke'}={}){
   if(!keys.length)return '<p class="personal-model-empty">还没有 Key。</p>';
   const manage=action==='team-key-revoke'?'team-key-manage':'employee-key-manage';
-  return `<div class="personal-table-wrap"><table><thead><tr><th>Key</th>${owner?'<th>员工</th>':''}<th>模型</th><th>已用 / 上限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>{
+  // Stopped or expired keys only take room: hidden until asked for.
+  const dead=keys.filter(k=>Boolean(k.revoked_at)||(k.expires_at&&Date.parse(k.expires_at)<=Date.now())).length;
+  return `<div class="key-table" data-dead="${dead?'hide':'show'}" data-live-count="${keys.length-dead}">${keys.length>dead?'':'<p class="personal-model-empty key-none">没有有效 Key。</p>'}<div class="personal-table-wrap"><table><thead><tr><th>Key</th>${owner?'<th>员工</th>':''}<th>模型</th><th>已用 / 上限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>{
    const inactive=Boolean(k.revoked_at)||(k.expires_at&&Date.parse(k.expires_at)<=Date.now());
-   return `<tr><td>${esc(k.label)}<small>••••${esc(k.key_hint)}</small></td>${owner?`<td>${esc(k.owner_name||k.name||k.owner_id)}</td>`:''}<td>${k.model_ids?.length?k.model_ids.map(esc).join('、'):'全部可用模型'}</td><td>${yuan2(k.used_yuan)} / ${k.limit_yuan==null?'共用员工额度':yuan2(k.limit_yuan)}</td><td>${inactive?'已停用或到期':'有效'}</td><td>${inactive?'—':btn('管理',manage,`data-id="${esc(k.id)}"`,'quiet')+' '+btn('停用',action,`data-id="${esc(k.id)}"`,'quiet')}</td></tr>`;
-  }).join('')}</tbody></table></div>`;
+   return `<tr${inactive?' class="key-dead"':''}><td>${esc(k.label)}<small>••••${esc(k.key_hint)}</small></td>${owner?`<td>${esc(k.owner_name||k.name||k.owner_id)}</td>`:''}<td>${k.model_ids?.length?k.model_ids.map(esc).join('、'):'全部可用模型'}</td><td>${yuan2(k.used_yuan)} / ${k.limit_yuan==null?'共用员工额度':yuan2(k.limit_yuan)}</td><td>${inactive?'已停用或到期':'有效'}</td><td>${inactive?'—':btn('管理',manage,`data-id="${esc(k.id)}"`,'quiet')+' '+btn('停用',action,`data-id="${esc(k.id)}"`,'quiet')}</td></tr>`;
+  }).join('')}</tbody></table></div>${dead?`<p class="live-small key-dead-note">已隐藏 ${dead} 个已停用或到期的 Key · <button type="button" class="link-button" data-live="toggle-dead-keys">显示</button></p>`:''}</div>`;
  }
  function memberDetailBody(userId,d){
   const p=lastOrg?.members.find(x=>x.user_id===userId)||{},u=teamUsage?.members.find(x=>x.user_id===userId),index=lastOrg?.members.findIndex(x=>x.user_id===userId)??-1;
@@ -3149,6 +3151,7 @@ document.addEventListener('change',e=>{
    else if(action==='member-detail'){openMemberDetail(b.dataset.user);}
    else if(action==='health-refresh'){modelHealthLoading=true;if(panelOrg&&lastOrg)organizationV2(lastOrg);try{const r=await api('/api/employee-credit/model-health/refresh',{});modelHealth=new Map(r.models.map(m=>[m.model_id,m]));modelHealthAt=Date.parse(r.checked_at)||Date.now();modelHealthTried=Date.now();showToast(r.throttled?`刚刚已实测过，${r.retry_after_seconds} 秒后可再次实测。`:'已完成实测。');}finally{modelHealthLoading=false;if(panelOrg&&lastOrg)organizationV2(lastOrg);}}
    else if(action==='analytics-range'){if(!['24h','7d','30d'].includes(b.dataset.range))return;analytics.range=b.dataset.range;loadAnalytics();organizationV2(lastOrg);}
+   else if(action==='toggle-dead-keys'){const box=b.closest('.key-table');if(!box)return;const hide=box.dataset.dead==='hide';box.dataset.dead=hide?'show':'hide';b.textContent=hide?'隐藏':'显示';}
    else if(action==='analytics-retry'){loadAnalytics(true);organizationV2(lastOrg);}
    else if(action==='analytics-view'){analytics[b.dataset.anGroup]=b.dataset.anView;organizationV2(lastOrg);}
    else if(action==='toggle-summaries'){const on=!teamUsage?.summaries_enabled;dialog(on?'开启调用摘要':'关闭调用摘要',on?`<p class="live-small">开启后，每次调用会保存员工最后一条提问的前 60 个字，用来了解大致在做什么任务。密钥、邮箱、手机号、证件号、长数字会自动隐去；不保存完整对话和模型回复。摘要保存 30 天，只有企业管理者可见。员工生成 Key 的页面会显示这项提示。按《个人信息保护法》，请同时在公司制度中告知员工。</p>${btn('确认开启','confirm-summaries','data-on="1"','primary')}`:`<p class="live-small">关闭后不再记录，已保存的摘要会立即删除，无法恢复。来源、模型和费用记录不受影响。</p>${btn('确认关闭并删除','confirm-summaries','data-on="0"','danger')}`);}

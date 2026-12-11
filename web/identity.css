@@ -2936,3 +2936,9 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 
 /* 切换统计时间段：先保留上一张图（变淡），新数据到了再替换，不再闪一下空白。 */
 .an-body{transition:opacity .15s}.an-body.an-stale{opacity:.45;pointer-events:none}
+
+/* Key 列表：已停用或到期的默认收起。 */
+.key-table[data-dead="hide"] .key-dead{display:none}
+.key-table[data-dead="hide"][data-live-count="0"] .personal-table-wrap,.key-table[data-dead="show"] .key-none{display:none}
+.key-dead-note{margin:8px 2px 0}
+.key-dead-note .link-button{border:0;background:none;padding:0;color:var(--accent,#7a3df0);font:inherit;cursor:pointer;text-decoration:underline}

@@ -68,10 +68,12 @@
  function keyTable(keys,{owner=false,action='employee-revoke'}={}){
   if(!keys.length)return '<p class="personal-model-empty">还没有 Key。</p>';
   const manage=action==='team-key-revoke'?'team-key-manage':'employee-key-manage';
-  return `<div class="personal-table-wrap"><table><thead><tr><th>Key</th>${owner?'<th>员工</th>':''}<th>模型</th><th>已用 / 上限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>{
+  // Stopped or expired keys only take room: hidden until asked for.
+  const dead=keys.filter(k=>Boolean(k.revoked_at)||(k.expires_at&&Date.parse(k.expires_at)<=Date.now())).length;
+  return `<div class="key-table" data-dead="${dead?'hide':'show'}" data-live-count="${keys.length-dead}">${keys.length>dead?'':'<p class="personal-model-empty key-none">没有有效 Key。</p>'}<div class="personal-table-wrap"><table><thead><tr><th>Key</th>${owner?'<th>员工</th>':''}<th>模型</th><th>已用 / 上限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>{
    const inactive=Boolean(k.revoked_at)||(k.expires_at&&Date.parse(k.expires_at)<=Date.now());
-   return `<tr><td>${esc(k.label)}<small>••••${esc(k.key_hint)}</small></td>${owner?`<td>${esc(k.owner_name||k.name||k.owner_id)}</td>`:''}<td>${k.model_ids?.length?k.model_ids.map(esc).join('、'):'全部可用模型'}</td><td>${yuan2(k.used_yuan)} / ${k.limit_yuan==null?'共用员工额度':yuan2(k.limit_yuan)}</td><td>${inactive?'已停用或到期':'有效'}</td><td>${inactive?'—':btn('管理',manage,`data-id="${esc(k.id)}"`,'quiet')+' '+btn('停用',action,`data-id="${esc(k.id)}"`,'quiet')}</td></tr>`;
-  }).join('')}</tbody></table></div>`;
+   return `<tr${inactive?' class="key-dead"':''}><td>${esc(k.label)}<small>••••${esc(k.key_hint)}</small></td>${owner?`<td>${esc(k.owner_name||k.name||k.owner_id)}</td>`:''}<td>${k.model_ids?.length?k.model_ids.map(esc).join('、'):'全部可用模型'}</td><td>${yuan2(k.used_yuan)} / ${k.limit_yuan==null?'共用员工额度':yuan2(k.limit_yuan)}</td><td>${inactive?'已停用或到期':'有效'}</td><td>${inactive?'—':btn('管理',manage,`data-id="${esc(k.id)}"`,'quiet')+' '+btn('停用',action,`data-id="${esc(k.id)}"`,'quiet')}</td></tr>`;
+  }).join('')}</tbody></table></div>${dead?`<p class="live-small key-dead-note">已隐藏 ${dead} 个已停用或到期的 Key · <button type="button" class="link-button" data-live="toggle-dead-keys">显示</button></p>`:''}</div>`;
  }
  function memberDetailBody(userId,d){
   const p=lastOrg?.members.find(x=>x.user_id===userId)||{},u=teamUsage?.members.find(x=>x.user_id===userId),index=lastOrg?.members.findIndex(x=>x.user_id===userId)??-1;

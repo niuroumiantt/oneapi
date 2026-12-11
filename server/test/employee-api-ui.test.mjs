@@ -217,3 +217,13 @@ test('switching the trend range keeps the previous chart (dimmed) instead of a b
  assert.match(h.root.innerHTML,/week-model/);assert.doesNotMatch(h.root.innerHTML,/an-stale/);
  h.click({live:'analytics-range',range:'24h'});assert.match(h.root.innerHTML,/day-model|week-model/);assert.doesNotMatch(h.root.innerHTML,/正在读取统计/);
 });
+test('key tables hide stopped or expired keys behind one note and can show them again',()=>{
+ const ctx={esc:s=>String(s),btn:(l)=>`<b>${l}</b>`,yuan2:n=>'¥'+n,Date};vm.createContext(ctx);
+ vm.runInContext(section(' function keyTable(',' function memberDetailBody('),ctx);
+ const live={id:'a',label:'live',key_hint:'1111'},old={id:'b',label:'old',key_hint:'2222',revoked_at:'2026-01-01'},lapsed={id:'c',label:'lapsed',key_hint:'3333',expires_at:'2020-01-01'};
+ const html=ctx.keyTable([live,old,lapsed]);
+ assert.match(html,/data-dead="hide"/);assert.equal((html.match(/class="key-dead"/g)||[]).length,2);
+ assert.match(html,/已隐藏 2 个已停用或到期的 Key/);assert.match(html,/data-live="toggle-dead-keys"/);
+ assert.doesNotMatch(ctx.keyTable([live]),/key-dead-note/);assert.match(ctx.keyTable([live]),/data-dead="show"/);
+ assert.match(ctx.keyTable([old]),/没有有效 Key/);
+});
