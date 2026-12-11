@@ -33,22 +33,25 @@
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
  function form(title,content,id,submit='保存'){dialog(title,`<form class="live-form" id="${id}">${content}<div id="live-dialog-message" role="status"></div><button class="live-button primary" type="submit">${submit}</button></form>`);}
+ // A staff session is needed and missing: go straight to the company sign-in and come back. One automatic trip per 90 seconds; if it comes straight back, the page below explains instead of looping.
+ function staffSignIn(next='account'){
+  let at=0;try{at=Number(sessionStorage.getItem('semifly.staff-login'))||0;}catch{}
+  if(Date.now()-at<90000)return false;
+  try{sessionStorage.setItem('semifly.staff-login',String(Date.now()));}catch{}
+  location.replace('/api/staff/login?next='+encodeURIComponent(next));
+  return true;
+ }
  function staffLogin(){
   staff=null;opsPageCache.clear();
   const query=new URLSearchParams(location.hash.split('?')[1]);
   const next=query.get('next'),section=query.get('section');
-  const entries={owner:['老板登录','商务工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
-  const [title,target]=Object.hasOwn(entries,next)?entries[next]:['公司身份登录','Semifly 工作台'];
   const login=new URLSearchParams();
-  if(Object.hasOwn(entries,next))login.set('next',next);
+  if(['owner','employee','technical'].includes(next))login.set('next',next);
   if(login.size&&/^[a-z]{1,32}$/.test(section||''))login.set('section',section);
-  const signIn='/api/staff/login'+(login.size?'?'+login:'');
-  login.set('relogin','1');
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>${title}</h1><p>通过公司身份中心验证，进入${target}。</p>
-  ${query.has('error')?note('登录未完成，请重试或切换公司账号。',true):''}
-  <a class="live-button primary" href="${signIn}">${title} ${ico('arrow-right')}</a>
-  <a class="live-button quiet" href="/api/staff/login?${login}">切换公司账号</a>
-  ${next!=='owner'&&next!=='technical'?'<p class="live-small">如果是首次登录，请使用收到邀请的公司邮箱开通账号。</p><a class="live-button quiet" href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">首次开通员工账号</a>':''}
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司身份登录</h1><p>用公司账号验证一次，即可继续。</p>
+  ${query.has('error')?note('登录没有完成，请重试。',true):''}
+  <a class="live-button primary" href="/api/staff/login${login.size?'?'+login:''}">公司身份登录 ${ico('arrow-right')}</a>
+  <p class="live-small">还没有公司账号？<a href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">先开通</a>，用收到邀请的公司邮箱。</p>
   </section>`);
  }
  async function staffAccount(ticket){

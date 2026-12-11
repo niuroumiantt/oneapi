@@ -1287,7 +1287,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
    if(!tried||Date.now()-Number(tried)>90000){try{sessionStorage.setItem('semifly.biz-login',String(Date.now()));}catch{}location.assign('/api/staff/login?next=sales');return;}
   }else{
    biz.gate=false;try{sessionStorage.removeItem('semifly.biz-login');}catch{}
-   biz.error=failed?failed.reason.message:'';
+   biz.error=failed?(failed.reason?.status===403?'公司身份已通过认证，等老板在「员工管理」里批准后开通商务管理。':failed.reason.message):'';
   }
   bizPaint();
  }
@@ -1597,7 +1597,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (!org&&(me?.backoffice?.business||me?.user?.company_employee)?link('business','#personal/business','briefcase-business','商务管理'):'')+
    (!org&&companyOwner?link('team','#staff-team','users-round','员工管理'):'')+
    (!org&&companyOwner?link('owner','#console/commerce/home','briefcase-business','老板工作台'):'')+
    (!org&&me?.backoffice?.technical?link('technical','#console/technical/suppliers','server','技术后台'):'');
@@ -1931,7 +1931,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const memberRow=(person,index)=>{const self=person.user_id===me.user.id,on=person.status==='active';return `<tr><td><button type="button" class="member-link" data-live="member-detail" data-user="${esc(person.user_id)}">${esc(person.name)}</button>${self?' <span class="live-pill muted">当前账号</span>':''}<small>${esc(person.email)}</small></td><td>${customerRoles[person.role]||'企业成员'}</td><td>${esc(person.department)||'未分组'}</td><td><span class="live-pill ${on?'':'muted'}">${on?'已启用':'已停用'}</span></td><td class="org-usage-cell" data-sort="${(r=>r?usageShare(r.spent_yuan,r.granted_yuan).pct:'')(team?.members.find(x=>x.user_id===person.user_id))}">${usageOf(person)}</td><td class="org-actions">${credit&&on?btn('调整额度','team-quota',`data-user="${esc(person.user_id)}" data-name="${esc(person.name)}"`,'quiet'):''}${btn('管理','edit-member',`data-index="${index}"`,'quiet')}${self?'':btn(on?'停用':'启用','member-toggle',`data-index="${index}"`,'quiet')}</td></tr>`;};
   const pendingRow=i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>申请加入</td><td>${esc(i.department)||'未分组'}</td><td><span class="live-pill muted">待审批</span></td><td class="org-usage-cell">—</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`;
   const grantNote=credit?'批准后加入公司，API 额度由老板分配':'批准后加入企业空间';
-  const poolBand=team?`<section class="org-card"><div class="org-card-head"><div><h3>公司额度池 · ${employeeYuan(team.company_pool?.available_yuan||0)}</h3><p>移除员工或调低额度时，未使用的部分回到公司池；结算中的额度会在结算后释放。${staffCompany()?'新员工还需通过公司身份认证才能进入推广工作台。':''}</p></div>${btn('增加公司预算','company-pool-add','','quiet')}</div></section>`:'';
+  const poolBand=team?`<section class="org-card"><div class="org-card-head"><div><h3>公司额度池 · ${employeeYuan(team.company_pool?.available_yuan||0)}</h3><p>移除员工或调低额度时，未使用的部分回到公司池；结算中的额度会在结算后释放。${staffCompany()?'新员工批准后，还要用公司账号登录一次才能使用商务管理。':''}</p></div>${btn('增加公司预算','company-pool-add','','quiet')}</div></section>`:'';
   const ownerRows=members.map((person,index)=>{
    const self=person.user_id===me.user.id,on=person.status==='active';
    const workspace={active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
@@ -1943,7 +1943,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const ownerLinks=links.map(link=>`<tr><td>${esc(link.recipient_email||'旧版通用邀请链接')}</td><td>${new Date(link.expires_at).toLocaleDateString('zh-CN')}</td>
    <td class="org-actions">${btn('复制邀请链接','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')} ${btn('撤销邀请','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</td></tr>`).join('');
   const ownerPeople=`<section class="org-card org-people-card">
-   <div class="org-card-head"><div><h2>员工管理</h2><p>按公司邮箱生成邀请。员工验证邮箱并提交申请后，由你审批。</p></div></div>
+   <div class="org-card-head"><div><h2>员工管理</h2><ol class="org-steps"><li>输入员工的公司邮箱，生成邀请链接，发给他。</li><li>他用这个邮箱注册并验证，提交申请；你在下面「待审批」里批准。</li><li>批准后他在个人控制台点「商务管理」，用公司账号登录一次，销售权限自动开通。</li></ol></div></div>
    <form class="live-form org-join-link" id="live-addressed-invite"><label>员工邮箱 <input name="email" type="email" autocomplete="off" maxlength="254" placeholder="name@company.com" required></label>
    <button class="live-button primary" type="submit">生成邀请链接</button><span data-invite-feedback role="status"></span></form>
    ${links.length?`<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>有效邀请</th><th>到期日期</th><th>操作</th></tr></thead><tbody>${ownerLinks}</tbody></table></div>`:''}
@@ -1951,7 +1951,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    <section class="org-card org-people-card"><div class="org-card-head"><div><h2>待审批 <span class="live-pill muted">${pending.length}</span></h2></div>${btn('刷新申请','refresh-join-requests','','quiet')}</div>
    ${pending.length?`<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>申请人</th><th>身份</th><th>部门</th><th>状态</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${pending.map(pendingRow).join('')}</tbody></table></div>`:'<p class="live-small">暂无待审批申请。</p>'}
    </section>
-   <section class="org-card org-people-card"><div class="org-card-head"><div><h2>员工名单</h2><p>获批后可由老板分配 API 额度，推广工作台需使用公司身份登录。</p></div></div>
+   <section class="org-card org-people-card"><div class="org-card-head"><div><h2>员工名单</h2><p>「已开通」表示已能使用商务管理；「待身份中心登录」表示他还没用公司账号登录过。</p></div></div>
    <div class="live-table-wrap org-table-wrap"><table><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>`+poolBand;
   const people=staffCompany()?ownerPeople:poolBand+`<section class="org-card org-people-card"><div class="org-card-head"><div><h3>员工</h3><p>把邀请链接发给同事；他们验证邮箱并提交申请后，由管理者批准。</p></div><div>${!joinLink?btn(ico('plus')+' 生成邀请链接','create-join-link','','primary'):''} ${btn('刷新申请','refresh-join-requests','','quiet')}</div></div>${joinLink?`<div class="org-join-link"><label>当前邀请链接 · ${new Date(joinLink.expires_at).toLocaleDateString('zh-CN')} 到期<input type="text" readonly value="${esc(joinLink.url)}" aria-label="企业邀请链接"></label>${btn('复制链接','copy-join-link',`data-url="${esc(joinLink.url)}"`,'quiet')}${btn('撤销链接','revoke-join-link',`data-id="${joinLink.id}"`,'quiet')}</div>`:`<p class="live-small">尚未生成邀请链接。${grantNote}。</p>`}<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>姓名与邮箱</th><th>身份</th><th>部门</th><th>账户状态</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${members.map(memberRow).join('')+pending.map(pendingRow).join('')}</tbody></table></div><div class="org-table-foot"><span>已启用 ${active} · 待审批 ${pending.length}</span><span>${grantNote}</span></div></section>`;
   const stat=(cls,icon,label,value)=>`<div class="${cls}">${ico(icon)}<span>${label}</span><strong>${value}</strong></div>`;
@@ -1995,22 +1995,25 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
  function form(title,content,id,submit='保存'){dialog(title,`<form class="live-form" id="${id}">${content}<div id="live-dialog-message" role="status"></div><button class="live-button primary" type="submit">${submit}</button></form>`);}
+ // A staff session is needed and missing: go straight to the company sign-in and come back. One automatic trip per 90 seconds; if it comes straight back, the page below explains instead of looping.
+ function staffSignIn(next='account'){
+  let at=0;try{at=Number(sessionStorage.getItem('semifly.staff-login'))||0;}catch{}
+  if(Date.now()-at<90000)return false;
+  try{sessionStorage.setItem('semifly.staff-login',String(Date.now()));}catch{}
+  location.replace('/api/staff/login?next='+encodeURIComponent(next));
+  return true;
+ }
  function staffLogin(){
   staff=null;opsPageCache.clear();
   const query=new URLSearchParams(location.hash.split('?')[1]);
   const next=query.get('next'),section=query.get('section');
-  const entries={owner:['老板登录','商务工作台'],employee:['员工登录','员工工作台'],technical:['技术运维登录','技术后台']};
-  const [title,target]=Object.hasOwn(entries,next)?entries[next]:['公司身份登录','Semifly 工作台'];
   const login=new URLSearchParams();
-  if(Object.hasOwn(entries,next))login.set('next',next);
+  if(['owner','employee','technical'].includes(next))login.set('next',next);
   if(login.size&&/^[a-z]{1,32}$/.test(section||''))login.set('section',section);
-  const signIn='/api/staff/login'+(login.size?'?'+login:'');
-  login.set('relogin','1');
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>${title}</h1><p>通过公司身份中心验证，进入${target}。</p>
-  ${query.has('error')?note('登录未完成，请重试或切换公司账号。',true):''}
-  <a class="live-button primary" href="${signIn}">${title} ${ico('arrow-right')}</a>
-  <a class="live-button quiet" href="/api/staff/login?${login}">切换公司账号</a>
-  ${next!=='owner'&&next!=='technical'?'<p class="live-small">如果是首次登录，请使用收到邀请的公司邮箱开通账号。</p><a class="live-button quiet" href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">首次开通员工账号</a>':''}
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司身份登录</h1><p>用公司账号验证一次，即可继续。</p>
+  ${query.has('error')?note('登录没有完成，请重试。',true):''}
+  <a class="live-button primary" href="/api/staff/login${login.size?'?'+login:''}">公司身份登录 ${ico('arrow-right')}</a>
+  <p class="live-small">还没有公司账号？<a href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">先开通</a>，用收到邀请的公司邮箱。</p>
   </section>`);
  }
  async function staffAccount(ticket){
@@ -2740,13 +2743,13 @@ const rechargeAmounts=data=>{
    if(view.startsWith('staff?')){me=null;staff=null;staffLogin();return;}
    if(view==='ops/verification'){location.hash='ops/supply';return;}
    if(view==='ops/models'){location.hash='ops/products';return;}
-   if(view==='ops/supply'){try{await supplierLandingPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;staffLogin();}else mount(hero('SUPPLY OPERATIONS','暂时无法打开供应管理台。','请检查员工岗位权限。')+note(e.message,true));}return;}
-   if(view==='ops/products'){try{await productLandingPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;staffLogin();}else mount(hero('MODEL PRODUCT DESIGN','暂时无法打开模型商品进度。','请检查员工岗位权限。')+note(e.message,true));}return;}
-   if(view==='ops/payments'){try{await paymentPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;staffLogin();}else mount(hero('PAYMENT READINESS','暂时无法打开付费准备。','请检查员工岗位权限。')+note(e.message,true));}return;}
-   if(/^ops\/supply\/[^/]+$/.test(view)){try{await supplierPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;staffLogin();}else mount(hero('SUPPLY OPERATIONS','暂时无法打开供应商详情。','请检查员工岗位权限。')+note(e.message,true));}return;}
-   if(view==='ops/promotions'){try{await promotionPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;staffLogin();}else mount(hero('PROMOTION DESIGN','暂时无法打开活动草稿。','请检查员工岗位权限。')+note(e.message,true));}return;}
-   if(view==='staff-account'||view==='admin'||view.startsWith('ops/')){try{await staffAccount(ticket);}catch(e){if(ticket!==generation)return;me=null;staff=null;staffLogin();host.querySelector('.live-staff-entry').insertAdjacentHTML('afterbegin',note(e.message,e.status!==401));}return;}
-   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
+   if(view==='ops/supply'){try{await supplierLandingPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;if(!staffSignIn('account'))staffLogin();}else mount(hero('SUPPLY OPERATIONS','暂时无法打开供应管理台。','请检查员工岗位权限。')+note(e.message,true));}return;}
+   if(view==='ops/products'){try{await productLandingPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;if(!staffSignIn('account'))staffLogin();}else mount(hero('MODEL PRODUCT DESIGN','暂时无法打开模型商品进度。','请检查员工岗位权限。')+note(e.message,true));}return;}
+   if(view==='ops/payments'){try{await paymentPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;if(!staffSignIn('account'))staffLogin();}else mount(hero('PAYMENT READINESS','暂时无法打开付费准备。','请检查员工岗位权限。')+note(e.message,true));}return;}
+   if(/^ops\/supply\/[^/]+$/.test(view)){try{await supplierPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;if(!staffSignIn('account'))staffLogin();}else mount(hero('SUPPLY OPERATIONS','暂时无法打开供应商详情。','请检查员工岗位权限。')+note(e.message,true));}return;}
+   if(view==='ops/promotions'){try{await promotionPage(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401){staff=null;if(!staffSignIn('account'))staffLogin();}else mount(hero('PROMOTION DESIGN','暂时无法打开活动草稿。','请检查员工岗位权限。')+note(e.message,true));}return;}
+   if(view==='staff-account'||view==='admin'||view.startsWith('ops/')){try{await staffAccount(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401&&staffSignIn('account'))return;staff=null;staffLogin();host.querySelector('.live-staff-entry').insertAdjacentHTML('afterbegin',note(e.status===401?'没有登录成功，请再试一次。':e.message,true));}return;}
+   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后，在个人控制台点「商务管理」，用公司账号登录一次，销售权限自动开通。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);

@@ -13,7 +13,7 @@
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (!org&&(me?.backoffice?.business||me?.user?.company_employee)?link('business','#personal/business','briefcase-business','商务管理'):'')+
    (!org&&companyOwner?link('team','#staff-team','users-round','员工管理'):'')+
    (!org&&companyOwner?link('owner','#console/commerce/home','briefcase-business','老板工作台'):'')+
    (!org&&me?.backoffice?.technical?link('technical','#console/technical/suppliers','server','技术后台'):'');

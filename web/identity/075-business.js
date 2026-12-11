@@ -61,7 +61,7 @@
    if(!tried||Date.now()-Number(tried)>90000){try{sessionStorage.setItem('semifly.biz-login',String(Date.now()));}catch{}location.assign('/api/staff/login?next=sales');return;}
   }else{
    biz.gate=false;try{sessionStorage.removeItem('semifly.biz-login');}catch{}
-   biz.error=failed?failed.reason.message:'';
+   biz.error=failed?(failed.reason?.status===403?'公司身份已通过认证，等老板在「员工管理」里批准后开通商务管理。':failed.reason.message):'';
   }
   bizPaint();
  }
