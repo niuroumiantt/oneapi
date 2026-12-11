@@ -2895,3 +2895,14 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .personal-console .pc-sidebar nav .pc-sub[hidden]{display:none}
 .personal-console .pc-sidebar nav .pc-sub a{height:32px;min-height:32px;padding:5px 10px;font-size:13px;font-weight:500}
 .personal-console .pc-sidebar nav .pc-group:has(.pc-sub:not([hidden]))>a.active{background:transparent!important;border-color:transparent!important;font-weight:600}
+
+/* 我的模型：列表紧凑排布。行从顶部依次排开，不再被拉伸去填满窗口；名称、标签、价格尽量同一行。 */
+.my-models.mm-flow{min-height:0}
+.my-models.mm-flow .mm-list,.my-models.mm-flow .mm-available .mm-list{align-content:start;margin-top:0;gap:4px}
+.my-models .mm-row{min-height:0;padding:5px 10px;gap:6px 10px;border-radius:8px}
+.my-models .mm-row-main{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+.my-models .mm-row-title{gap:4px 8px;font-size:13px}
+.my-models .mm-row-meta{gap:2px 8px;font-size:11px}
+.my-models .mm-row-meta .mm-tags span{min-height:17px;padding:0 6px;font-size:10px}
+.my-models .mm-row .mm-actions{gap:4px}
+.my-models .mm-row .mm-actions button{min-height:26px;padding:2px 8px}
