@@ -2,6 +2,7 @@ import {returnUnusedCredit} from './company-credit.mjs';
 import { randomUUID } from 'node:crypto';
 import { HttpError,id,text,token,hash,vault,transaction,audit } from './core.mjs';
 import {isCompanyEmployeeEmail} from './company-identity.mjs';
+import {accountEmail} from './email-template.mjs';
 export const roles=['owner','admin','department_admin','billing','member'];
 // Customer permissions are deliberately two-level: managers see and run the whole space, members see themselves.
 export const managerRoles=['owner','admin','billing'];
@@ -15,7 +16,7 @@ export function isCompanyEmployee({email,staff,organizations=[],employeeOrgId}={
  return isCompanyEmployeeEmail(email);
 }
 function desired(body){const role=body.role||'member';if(!roles.includes(role))throw new HttpError(400,'角色不正确');const department=typeof body.department==='string'?body.department.trim():'';if(department.length>80||role==='department_admin'&&!department)throw new HttpError(400,'部门管理员必须指定部门');return {role,department};}
-export function organizationRoutes(app,pool,cfg,requireCustomer){
+export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  const prefix='/api/platform',linkVault=vault(cfg.secret),MAX_DEPARTMENTS=50;
  const departmentList=(db,org)=>db.query("SELECT d.id,d.name,count(m.id)::int AS members FROM organization_departments d LEFT JOIN memberships m ON m.organization_id=d.organization_id AND lower(m.department)=lower(d.name) AND m.status='active' WHERE d.organization_id=$1 GROUP BY d.id ORDER BY lower(d.name)",[org]).then(r=>r.rows);
  // Only names from the company's list are accepted; an empty value means 未分组.
@@ -56,7 +57,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer){
    capabilities:{identity:true,payments:false,inference:false}
   });
  });
- app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=(await pool.query('SELECT name FROM organization_departments WHERE organization_id=$1 ORDER BY lower(name)',[row.organization_id])).rows.map(r=>r.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,departments});});
+ app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed,EXISTS(SELECT 1 FROM \"user\" u WHERE lower(u.email)=lower(l.recipient_email)) AS has_account FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=(await pool.query('SELECT name FROM organization_departments WHERE organization_id=$1 ORDER BY lower(name)',[row.organization_id])).rows.map(r=>r.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,hasAccount:row.has_account,departments});});
  // Enterprises are created only by an approved personal-account upgrade.
  app.post(prefix+'/organizations',requireCustomer,()=>{throw new HttpError(403,'请提交企业升级申请，审核通过后开通企业空间');});
  app.get(prefix+'/organizations/:org',requireCustomer,async(req,res)=>{
@@ -115,11 +116,17 @@ export function organizationRoutes(app,pool,cfg,requireCustomer){
   const existing=(await db.query(`SELECT id,token_secret,expires_at,recipient_email FROM organization_join_links
    WHERE organization_id=$1 AND recipient_email IS NOT DISTINCT FROM $2 AND status='active' AND expires_at>now()
    ORDER BY created_at DESC LIMIT 1`,[req.params.org,email])).rows[0];
-  if(existing){const {token_secret,...link}=existing;return {...link,url:cfg.origin+'/#join/'+linkVault.open(token_secret)};}
+  const orgName=(await db.query('SELECT name FROM organizations WHERE id=$1',[req.params.org])).rows[0]?.name||'公司';
+  // A link addressed to one mailbox is also mailed there, so the boss never has to paste it anywhere. A repeat request mails it again.
+  const send=async url=>{
+   if(!email||!mail)return false;
+   try{await mail.queue({to:email,...accountEmail({kind:'invite',url,organization:orgName})},db);return true;}catch{return false;}
+  };
+  if(existing){const {token_secret,...link}=existing,url=cfg.origin+'/#join/'+linkVault.open(token_secret);return {...link,url,emailed:await send(url)};}
   const secret=token(),row=(await db.query(`INSERT INTO organization_join_links(organization_id,created_by,token_hash,token_secret,expires_at,recipient_email)
    VALUES($1,$2,$3,$4,now()+interval '7 days',$5) RETURNING id,expires_at,recipient_email`,
    [req.params.org,req.customer.id,hash(secret),linkVault.seal(secret),email])).rows[0];
-  await audit(db,req.actor,'join_link.created',req.params.org,row.id);return {...row,url:cfg.origin+'/#join/'+secret};
+  await audit(db,req.actor,'join_link.created',req.params.org,row.id);const url=cfg.origin+'/#join/'+secret;return {...row,url,emailed:await send(url)};
  });res.status(201).json(result);});
  app.post(prefix+'/organizations/:org/join-links/:link/revoke',requireCustomer,async(req,res)=>{await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可撤销邀请链接');

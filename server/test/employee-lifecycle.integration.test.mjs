@@ -41,7 +41,8 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
  const app=express();app.use(express.json());
  const customer=async(req,res,next)=>{req.customer=(await pool.query('SELECT * FROM "user" WHERE id=$1',[req.headers['x-user']||employee])).rows[0];req.actor={kind:'customer',id:req.customer.id};next();};
  const staff=async(req,res,next)=>{req.staff=(await pool.query('SELECT * FROM staff_members WHERE subject=$1',[req.headers['x-user']||owner])).rows[0];req.actor={kind:'staff',id:req.staff.subject};enforceStaffSurface(req);next();};
- organizationRoutes(app,pool,cfg,customer);staffCompanyRoutes(app,pool,cfg,staff);staffApiRoutes(app,pool,cfg,staff);
+ const outbox=[],mail={queue:async message=>{outbox.push(message);}};
+ organizationRoutes(app,pool,cfg,customer,mail);staffCompanyRoutes(app,pool,cfg,staff,mail);staffApiRoutes(app,pool,cfg,staff);
  app.use((err,req,res,next)=>res.status(err.status||500).json({error:err.message}));
  server=await new Promise(r=>{const s=app.listen(0,'127.0.0.1',()=>r(s));});const base='http://127.0.0.1:'+server.address().port;
  const call=async(path,{body,method=body?'POST':'GET',user=owner}={})=>{const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json','x-user':user},body:body?JSON.stringify(body):undefined});return {status:res.status,data:await res.json()};};
@@ -60,9 +61,11 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
  assert.equal((await call(op+'/join-links',{body:{email:'not-an-email'}})).status,400);
  const invite=async()=>{const result=await call(op+'/join-links',{body:{email:employee.toUpperCase()+'@EXAMPLE.TEST'}});assert.equal(result.status,201,JSON.stringify(result.data));return result;};
  const link=await invite();let invitation=link.data.url.split('/#join/')[1];
- assert.equal((await invite()).data.id,link.data.id);
+ assert.equal(link.data.emailed,true);assert.equal(outbox.length,1,'an open link is not mailed; an addressed one is');
+ assert.equal(outbox[0].to,employee+'@example.test');assert.ok(outbox[0].text.includes(link.data.url));
+ assert.equal((await invite()).data.id,link.data.id);assert.equal(outbox.length,2,'asking again mails the same link again');
  const preview=await call('/api/platform/join-links/preview?token='+encodeURIComponent(invitation));
- assert.equal(preview.data.addressed,true);
+ assert.equal(preview.data.addressed,true);assert.equal(typeof preview.data.hasAccount,'boolean');
  assert.ok(!JSON.stringify(preview.data).includes(employee+'@example.test'));
  assert.equal((await call('/api/platform/join-requests',{user:outsider,body:{token:invitation}})).status,403);
  const join=()=>call('/api/platform/join-requests',{user:employee,body:{token:invitation}});

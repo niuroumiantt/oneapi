@@ -358,7 +358,7 @@ function refreshResetLinkCooldown(){
     ? `<button type="button" class="mm-use" data-live="personal-model-use" data-id="${esc(m.id)}" aria-label="${useLabel} ${esc(m.name)}" title="为此模型生成独立 Key 并查看设置方法">${ico('key-round')}${useLabel}</button>`
     : employeeApi?'<span class="mm-wait">待开放</span>':'';
    const name=Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name);
-   return `<li class="mm-row"><div class="mm-row-main"><div class="mm-row-title">${name}<span class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</span></div><div class="mm-row-meta"><span class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</span><span class="mm-price">${personalPrice(rate.miss)} / ${personalPrice(rate.output)}</span>${employeeApi?'':`<span class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</span>`}</div></div><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></li>`;
+   return `<li class="mm-row"><div class="mm-row-main"><div class="mm-row-title">${modelBrandMark(m.id)}${name}<span class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</span></div><div class="mm-row-meta"><span class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</span><span class="mm-price">${personalPrice(rate.miss)} / ${personalPrice(rate.output)}</span>${employeeApi?'':`<span class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</span>`}</div></div><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></li>`;
   }).join('')}</ul>`;
  }
  function personalModelsContent(){
@@ -420,6 +420,8 @@ function refreshResetLinkCooldown(){
  }
  // Every yuan amount of the company ledger is cut (never rounded) to whole fen, the same rule as the fen balances, so the same money reads the same on every page.
  const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
+ // The vendor's own mark in front of a model name: DeepSeek and Zhipu from their logo files, Kimi as a plain letter badge.
+ const modelBrandMark=id=>{const s=String(id||'').toLowerCase(),brand=s.startsWith('deepseek')?'deepseek':s.startsWith('glm')?'zhipu':s.startsWith('kimi')||s.includes('moonshot')?'kimi':'';return brand?`<i class="mb-mark mb-${brand}" aria-hidden="true"></i>`:'';};
  const employeeYuan=v=>{const n=Number(v||0);return '¥'+(n>0&&n<0.01?n.toFixed(6):truncYuan(n));};
  // Key 只显示一次，发放时必须同时给出接入地址、模型名称和可直接运行的示例。
  const curlExample=(baseUrl,model,key)=>`curl ${baseUrl}/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -H "X-Semifly-Client: my-script" \\\n  -d '{"model":"${model}","messages":[{"role":"user","content":"你好"}]}'`;
@@ -1105,12 +1107,14 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const text=`已用 ¥${truncYuan(used)} / 上限 ¥${truncYuan(limit)}`;
   return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${truncYuan(used)}</b> / ¥${truncYuan(limit)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?`<small class="ak-meter-note">${companyEmployeeUi()?'此上限只约束本 Key；所有 Key 共用公司分配额度。':'此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。'}</small>`:''}</div>`;
  }
- const keyModelNames=key=>{
+ const keyModelEntries=key=>{
   // Pool-bound keys follow the live sell-pool allowlist at call time; prefer that for display.
   const poolIds=key?.sell_pool_id&&paidCredit?.sell_pool?.follows_pool?paidCredit.sell_pool.model_ids:null;
   const ids=(poolIds?.length?poolIds:key.model_ids)||[];
-  return ids.map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
+  return ids.map(id=>({id,name:paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id}));
  };
+ const keyModelNames=key=>keyModelEntries(key).map(entry=>entry.name);
+ const modelChips=(entries,extra='')=>`<ul class="ak-model-chips${extra}">${entries.map(entry=>`<li>${modelBrandMark(entry.id)}${esc(entry.name)}</li>`).join('')}</ul>`;
  function personalApiContent(){
   const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at);
   const employee=companyEmployeeUi(),label=employee?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
@@ -1118,9 +1122,9 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const open=p.enabled!==false;
   const canCall=balanceFen>0;
   const row=k=>{
-   const budget=keyBudget(k),names=keyModelNames(k);
+   const budget=keyBudget(k),entries=keyModelEntries(k);
    const rename=k.revoked_at?'':`<button type="button" data-live="paid-rename" data-id="${esc(k.id)}" aria-label="重命名 ${esc(k.label)}">改名</button>`;
-   return `<tr data-key-row id="key-${esc(k.id)}"><th scope="row" class="ak-name"><div class="ak-name-in"><strong data-key-label>${esc(k.label)}</strong><small>尾号 <code data-key-hint>${esc(k.key_hint)}</code></small></div></th><td class="ak-state">${keyStatus(k,budget)}</td><td class="ak-model">${names.length?`<ul class="ak-model-chips ak-model-row">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'—'}</td><td class="ak-budget">${keyMeter(k,budget)}</td><td class="ak-action"><div class="ak-action-in">${rename}<button type="button" data-live="key-detail" data-id="${esc(k.id)}" aria-label="查看详情 ${esc(k.label)}，尾号 ${esc(k.key_hint)}">详情 ${ico('chevron-right')}</button></div></td></tr>`;
+   return `<tr data-key-row id="key-${esc(k.id)}"><th scope="row" class="ak-name"><div class="ak-name-in"><strong data-key-label>${esc(k.label)}</strong><small>尾号 <code data-key-hint>${esc(k.key_hint)}</code></small></div></th><td class="ak-state">${keyStatus(k,budget)}</td><td class="ak-model">${entries.length?modelChips(entries,' ak-model-row'):'—'}</td><td class="ak-budget">${keyMeter(k,budget)}</td><td class="ak-action"><div class="ak-action-in">${rename}<button type="button" data-live="key-detail" data-id="${esc(k.id)}" aria-label="查看详情 ${esc(k.label)}，尾号 ${esc(k.key_hint)}">详情 ${ico('chevron-right')}</button></div></td></tr>`;
   };
   const table=(list,name)=>list.length?`<table class="ak-table" aria-label="${name}" data-nosort><thead><tr><th scope="col">Key 名称</th><th scope="col">状态</th><th scope="col">可调用模型</th><th scope="col">已用 / 消费上限</th><th scope="col">操作</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`:'';
   const stoppedFold=stopped.length?`<details class="api-stopped"><summary>${ico('chevron-right')} 已停用的 Key <b>${stopped.length}</b></summary>${table(stopped,'已停用的 Key')}</details>`:'';
@@ -1134,14 +1138,14 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   </section>`;
  }
  function personalKeyDetail(key){
-  const budget=keyBudget(key),names=keyModelNames(key);
+  const budget=keyBudget(key),entries=keyModelEntries(key);
   const date=value=>value?`<time datetime="${esc(value)}">${esc(new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))}</time>`:'—';
   const action=(name,label)=>`<button class="ak-detail-button" type="button" data-live="${name}" data-id="${esc(key.id)}">${label}</button>`;
   const usage=employeeApi?'':`<a class="ak-detail-button" href="#personal/usage" data-live="key-usage" data-id="${esc(key.id)}">查看这把 Key 的用量 ${ico('arrow-right')}</a>`;
   showDialog(`<section class="ak-detail" data-key-detail="${esc(key.id)}" aria-labelledby="ak-detail-title">
    <header><h2 id="ak-detail-title" tabindex="-1">${esc(key.label)}</h2><p>尾号 <code>${esc(key.key_hint)}</code> ${keyStatus(key,budget)}</p></header>
    <section><h3>${ico('key-round')} Key 信息</h3><dl><div><dt>创建时间</dt><dd>${date(key.created_at)}</dd></div><div><dt>累计调用</dt><dd>${Number(key.calls||0).toLocaleString('zh-CN')} 次</dd></div>${key.revoked_at?`<div><dt>停用时间</dt><dd>${date(key.revoked_at)}</dd></div>`:''}</dl>${key.revoked_at?'':action('paid-rename','改名')}</section>
-   <section><h3>${ico('layers')} 可调用模型 · ${names.length}</h3>${names.length?`<ul class="ak-model-chips">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
+   <section><h3>${ico('layers')} 可调用模型 · ${entries.length}</h3>${entries.length?modelChips(entries):'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
    <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget,{detail:true})}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
    ${key.revoked_at?'':`<footer>${action('paid-revoke','停用 Key')}<small>停用后立即失效，历史用量仍可查看。</small></footer>`}
   </section>`);
@@ -2042,7 +2046,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const ownerPeople=`<div class="org-people-page">
    <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
-    <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="或只给一个邮箱：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成专属链接</button></form></div>
+    <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="输入员工邮箱，系统自动发邀请邮件：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">发送邀请邮件</button></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
     ${links.length?`<ul class="org-invites">${ownerLinks}</ul>`:''}
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 他在「商务管理」用公司账号登录一次，销售权限自动开通</p>
@@ -2088,7 +2092,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  function joinPage(){
   const invitation=joinPreview;if(!invitation)return;
   const body=me?`<div class="invite-confirm"><span class="live-eyebrow">企业加入申请</span><h2>申请加入 ${esc(invitation.organizationName)}</h2><p>以 <b>${esc(me.user.email)}</b> 提交申请。企业管理者批准前，你没有企业预算、模型权限或 API Key。</p>${(invitation.departments||[]).length?`<label class="invite-dept">所在部门（可选）<select data-join-department><option value="">暂不选择，由管理者分配</option>${invitation.departments.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}<div id="live-form-message" role="status"></div>${btn('提交加入申请','request-join','','primary')}</div>`:
-  `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?'请使用老板指定的邮箱。':'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}${authMode==='register'?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
+  `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?(invitation.hasAccount?'这个邮箱已有账号，请直接登录。':'请使用老板指定的邮箱。'):'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}${authMode==='register'?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
   mount(`<section class="invite-layout"><div class="invite-intro"><span class="live-eyebrow">JOIN A TEAM</span><h1>一起，把想法<br>变成下一步。</h1><p><b>${esc(invitation.organizationName)}</b> 邀请你申请加入企业空间。</p><div class="invite-target">申请方式 <strong>任意邮箱 · 逐人审批</strong></div><small>这条链接可分享给多人；提交申请不会自动获得预算或模型权限。</small></div><div class="invite-panel">${body}</div></section>`);
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
@@ -2119,7 +2123,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  async function staffAccount(ticket){
   const info=await api('/api/staff/me');if(ticket!==generation)return;staff=info.staff;me=null;
   if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请老板在「员工管理」中为你开通岗位，授权后重新登录。'));return;}
-  location.replace(staff.role==='platform_admin'?'#staff-team':'#console/business/home');
+  location.replace(staff.role==='platform_admin'?'#boss/commerce/home':'#console/business/home');
  }
  const supplyChecks={source:'供应来源',sales_rights:'服务与销售范围',model_version:'模型版本',protocol:'协议与能力',data_region:'数据处理地区',usage_billing:'用量与账单',capacity:'容量与限额'};
  const supplyStatus={candidate:'候选',reviewing:'资料核验中',blocked:'暂停',draft:'草稿'};
@@ -2839,7 +2843,7 @@ const rechargeAmounts=data=>{
    // 旧的供应管理台、平台运营台已并入老板工作台；老地址统一转到员工权限入口。
    if(view==='admin'||view.startsWith('ops/')){location.replace('#staff-account');return;}
    if(view==='staff-account'){try{await staffAccount(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401&&staffSignIn('account'))return;staff=null;staffLogin();host.querySelector('.live-staff-entry').insertAdjacentHTML('afterbegin',note(e.status===401?'没有登录成功，请再试一次。':e.message,true));}return;}
-   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后，在个人控制台点「商务管理」，用公司账号登录一次，销售权限自动开通。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
+   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply||joinPreview.hasAccount?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后，在个人控制台点「商务管理」，用公司账号登录一次，销售权限自动开通。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);
@@ -3338,7 +3342,7 @@ document.addEventListener('change',e=>{
     try{
      const made=await api(`/api/platform/organizations/${lastOrg.organization.id}/join-links`,{email:values.email});
      let copied=false;try{await navigator.clipboard.writeText(made.url);copied=true;}catch{}
-     await route(current);showToast(copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
+     await route(current);showToast(made.emailed?`邀请邮件已发送到 ${values.email}${copied?'，链接也已复制':''}。`:copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
     }catch(error){feedback.textContent=error.message;}
    }
    else if(formId==='live-member-update'){await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,values,'PATCH');document.querySelector('#config-dialog').close();await route(current);}

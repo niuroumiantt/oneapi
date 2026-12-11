@@ -172,7 +172,7 @@
   const ownerPeople=`<div class="org-people-page">
    <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
-    <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="或只给一个邮箱：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成专属链接</button></form></div>
+    <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="输入员工邮箱，系统自动发邀请邮件：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">发送邀请邮件</button></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
     ${links.length?`<ul class="org-invites">${ownerLinks}</ul>`:''}
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 他在「商务管理」用公司账号登录一次，销售权限自动开通</p>

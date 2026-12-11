@@ -146,7 +146,7 @@
     try{
      const made=await api(`/api/platform/organizations/${lastOrg.organization.id}/join-links`,{email:values.email});
      let copied=false;try{await navigator.clipboard.writeText(made.url);copied=true;}catch{}
-     await route(current);showToast(copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
+     await route(current);showToast(made.emailed?`邀请邮件已发送到 ${values.email}${copied?'，链接也已复制':''}。`:copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
     }catch(error){feedback.textContent=error.message;}
    }
    else if(formId==='live-member-update'){await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,values,'PATCH');document.querySelector('#config-dialog').close();await route(current);}

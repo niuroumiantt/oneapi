@@ -27,7 +27,7 @@ test('the boss page: one open link or one addressed link, both copied at once, o
   const page = read('web/identity/090-organization.js');
   assert.match(page, /org-people-page/);
   assert.match(page, /生成邀请链接/);
-  assert.match(page, /生成专属链接/);
+  assert.match(page, /发送邀请邮件/);
   assert.ok(!page.includes('org-steps'));
   assert.match(read('web/identity/160-events.js'), /navigator\.clipboard\.writeText\(made\.url\)/);
 });

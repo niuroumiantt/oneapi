@@ -159,12 +159,14 @@
   const text=`已用 ¥${truncYuan(used)} / 上限 ¥${truncYuan(limit)}`;
   return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${truncYuan(used)}</b> / ¥${truncYuan(limit)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?`<small class="ak-meter-note">${companyEmployeeUi()?'此上限只约束本 Key；所有 Key 共用公司分配额度。':'此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。'}</small>`:''}</div>`;
  }
- const keyModelNames=key=>{
+ const keyModelEntries=key=>{
   // Pool-bound keys follow the live sell-pool allowlist at call time; prefer that for display.
   const poolIds=key?.sell_pool_id&&paidCredit?.sell_pool?.follows_pool?paidCredit.sell_pool.model_ids:null;
   const ids=(poolIds?.length?poolIds:key.model_ids)||[];
-  return ids.map(id=>paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id);
+  return ids.map(id=>({id,name:paidCredit.models?.find(m=>m.id===id)?.name||(typeof modelIntentNames==='undefined'?null:modelIntentNames[id])||id}));
  };
+ const keyModelNames=key=>keyModelEntries(key).map(entry=>entry.name);
+ const modelChips=(entries,extra='')=>`<ul class="ak-model-chips${extra}">${entries.map(entry=>`<li>${modelBrandMark(entry.id)}${esc(entry.name)}</li>`).join('')}</ul>`;
  function personalApiContent(){
   const p=paidCredit,allKeys=p.keys||[],active=allKeys.filter(k=>!k.revoked_at),stopped=allKeys.filter(k=>k.revoked_at);
   const employee=companyEmployeeUi(),label=employee?'公司可用额度':'账户可用额度',balanceFen=Number(p.list_credit_fen);
@@ -172,9 +174,9 @@
   const open=p.enabled!==false;
   const canCall=balanceFen>0;
   const row=k=>{
-   const budget=keyBudget(k),names=keyModelNames(k);
+   const budget=keyBudget(k),entries=keyModelEntries(k);
    const rename=k.revoked_at?'':`<button type="button" data-live="paid-rename" data-id="${esc(k.id)}" aria-label="重命名 ${esc(k.label)}">改名</button>`;
-   return `<tr data-key-row id="key-${esc(k.id)}"><th scope="row" class="ak-name"><div class="ak-name-in"><strong data-key-label>${esc(k.label)}</strong><small>尾号 <code data-key-hint>${esc(k.key_hint)}</code></small></div></th><td class="ak-state">${keyStatus(k,budget)}</td><td class="ak-model">${names.length?`<ul class="ak-model-chips ak-model-row">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'—'}</td><td class="ak-budget">${keyMeter(k,budget)}</td><td class="ak-action"><div class="ak-action-in">${rename}<button type="button" data-live="key-detail" data-id="${esc(k.id)}" aria-label="查看详情 ${esc(k.label)}，尾号 ${esc(k.key_hint)}">详情 ${ico('chevron-right')}</button></div></td></tr>`;
+   return `<tr data-key-row id="key-${esc(k.id)}"><th scope="row" class="ak-name"><div class="ak-name-in"><strong data-key-label>${esc(k.label)}</strong><small>尾号 <code data-key-hint>${esc(k.key_hint)}</code></small></div></th><td class="ak-state">${keyStatus(k,budget)}</td><td class="ak-model">${entries.length?modelChips(entries,' ak-model-row'):'—'}</td><td class="ak-budget">${keyMeter(k,budget)}</td><td class="ak-action"><div class="ak-action-in">${rename}<button type="button" data-live="key-detail" data-id="${esc(k.id)}" aria-label="查看详情 ${esc(k.label)}，尾号 ${esc(k.key_hint)}">详情 ${ico('chevron-right')}</button></div></td></tr>`;
   };
   const table=(list,name)=>list.length?`<table class="ak-table" aria-label="${name}" data-nosort><thead><tr><th scope="col">Key 名称</th><th scope="col">状态</th><th scope="col">可调用模型</th><th scope="col">已用 / 消费上限</th><th scope="col">操作</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`:'';
   const stoppedFold=stopped.length?`<details class="api-stopped"><summary>${ico('chevron-right')} 已停用的 Key <b>${stopped.length}</b></summary>${table(stopped,'已停用的 Key')}</details>`:'';
@@ -188,14 +190,14 @@
   </section>`;
  }
  function personalKeyDetail(key){
-  const budget=keyBudget(key),names=keyModelNames(key);
+  const budget=keyBudget(key),entries=keyModelEntries(key);
   const date=value=>value?`<time datetime="${esc(value)}">${esc(new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))}</time>`:'—';
   const action=(name,label)=>`<button class="ak-detail-button" type="button" data-live="${name}" data-id="${esc(key.id)}">${label}</button>`;
   const usage=employeeApi?'':`<a class="ak-detail-button" href="#personal/usage" data-live="key-usage" data-id="${esc(key.id)}">查看这把 Key 的用量 ${ico('arrow-right')}</a>`;
   showDialog(`<section class="ak-detail" data-key-detail="${esc(key.id)}" aria-labelledby="ak-detail-title">
    <header><h2 id="ak-detail-title" tabindex="-1">${esc(key.label)}</h2><p>尾号 <code>${esc(key.key_hint)}</code> ${keyStatus(key,budget)}</p></header>
    <section><h3>${ico('key-round')} Key 信息</h3><dl><div><dt>创建时间</dt><dd>${date(key.created_at)}</dd></div><div><dt>累计调用</dt><dd>${Number(key.calls||0).toLocaleString('zh-CN')} 次</dd></div>${key.revoked_at?`<div><dt>停用时间</dt><dd>${date(key.revoked_at)}</dd></div>`:''}</dl>${key.revoked_at?'':action('paid-rename','改名')}</section>
-   <section><h3>${ico('layers')} 可调用模型 · ${names.length}</h3>${names.length?`<ul class="ak-model-chips">${names.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
+   <section><h3>${ico('layers')} 可调用模型 · ${entries.length}</h3>${entries.length?modelChips(entries):'<p>暂无模型记录。与备选模型库同源：后台开放的型号会出现在这里。</p>'}</section>
    <section><h3>${ico('chart-no-axes-combined')} 额度与用量</h3>${keyMeter(key,budget,{detail:true})}<p>已用额度含未结算调用的预占。</p><div class="ak-detail-actions">${usage}${key.revoked_at?'':action('paid-limit','调整上限')}</div></section>
    ${key.revoked_at?'':`<footer>${action('paid-revoke','停用 Key')}<small>停用后立即失效，历史用量仍可查看。</small></footer>`}
   </section>`);

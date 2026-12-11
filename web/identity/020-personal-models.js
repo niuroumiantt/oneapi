@@ -100,7 +100,7 @@
     ? `<button type="button" class="mm-use" data-live="personal-model-use" data-id="${esc(m.id)}" aria-label="${useLabel} ${esc(m.name)}" title="为此模型生成独立 Key 并查看设置方法">${ico('key-round')}${useLabel}</button>`
     : employeeApi?'<span class="mm-wait">待开放</span>':'';
    const name=Object.hasOwn(window.SemiflyModelBackground||{},m.id)?`<a href="#market/${esc(m.id)}" title="了解 ${esc(m.name)}">${esc(m.name)}</a>`:esc(m.name);
-   return `<li class="mm-row"><div class="mm-row-main"><div class="mm-row-title">${name}<span class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</span></div><div class="mm-row-meta"><span class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</span><span class="mm-price">${personalPrice(rate.miss)} / ${personalPrice(rate.output)}</span>${employeeApi?'':`<span class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</span>`}</div></div><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></li>`;
+   return `<li class="mm-row"><div class="mm-row-main"><div class="mm-row-title">${modelBrandMark(m.id)}${name}<span class="mm-status">${access.action?'<i aria-hidden="true"></i>':''}${access.label}</span></div><div class="mm-row-meta"><span class="mm-tags">${tags.map(t=>`<span>${t}</span>`).join('')}</span><span class="mm-price">${personalPrice(rate.miss)} / ${personalPrice(rate.output)}</span>${employeeApi?'':`<span class="mm-balance">${access.action?personalModelBalance(m.id):'<small>开放后可使用</small>'}</span>`}</div></div><div class="mm-actions">${useAction}${selected?`<button type="button" class="mm-remove" data-live="personal-model-remove" data-id="${esc(m.id)}" aria-label="移除 ${esc(m.name)}" title="从清单移除，不会停用 Key">${ico('x')}</button>`:`<button type="button" class="mm-add" data-live="personal-model-add" data-id="${esc(m.id)}" aria-label="${addLabel} ${esc(m.name)}" title="${addLabel} ${esc(m.name)}">${ico('plus')}${addLabel}</button>`}</div></li>`;
   }).join('')}</ul>`;
  }
  function personalModelsContent(){
@@ -162,6 +162,8 @@
  }
  // Every yuan amount of the company ledger is cut (never rounded) to whole fen, the same rule as the fen balances, so the same money reads the same on every page.
  const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
+ // The vendor's own mark in front of a model name: DeepSeek and Zhipu from their logo files, Kimi as a plain letter badge.
+ const modelBrandMark=id=>{const s=String(id||'').toLowerCase(),brand=s.startsWith('deepseek')?'deepseek':s.startsWith('glm')?'zhipu':s.startsWith('kimi')||s.includes('moonshot')?'kimi':'';return brand?`<i class="mb-mark mb-${brand}" aria-hidden="true"></i>`:'';};
  const employeeYuan=v=>{const n=Number(v||0);return '¥'+(n>0&&n<0.01?n.toFixed(6):truncYuan(n));};
  // Key 只显示一次，发放时必须同时给出接入地址、模型名称和可直接运行的示例。
  const curlExample=(baseUrl,model,key)=>`curl ${baseUrl}/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -H "X-Semifly-Client: my-script" \\\n  -d '{"model":"${model}","messages":[{"role":"user","content":"你好"}]}'`;

@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+const modelBrandMark=()=>'';
 const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
 const src=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const helper=src.slice(src.indexOf(' function purchaseEntry('),src.indexOf('// Red/green progress bar:',src.indexOf(' function purchaseEntry(')));
-function render(state={},place='keys',compact=false){const ctx=vm.createContext({truncYuan,employeeApi:null,me:{user:{}},companyEmployeeUi:()=>Boolean(state.employeeApi||state.me?.user?.company_employee||false),panelOrg:null,lastOrgBilling:null,personalBilling:null,paidCredit:null,esc:s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;'),...state});if(!('companyEmployeeUi' in state))ctx.companyEmployeeUi=()=>Boolean(ctx.employeeApi||ctx.me?.user?.company_employee);vm.runInContext(helper,ctx);return ctx.purchaseEntry(place,compact);}
+function render(state={},place='keys',compact=false){const ctx=vm.createContext({truncYuan,modelBrandMark,employeeApi:null,me:{user:{}},companyEmployeeUi:()=>Boolean(state.employeeApi||state.me?.user?.company_employee||false),panelOrg:null,lastOrgBilling:null,personalBilling:null,paidCredit:null,esc:s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;'),...state});if(!('companyEmployeeUi' in state))ctx.companyEmployeeUi=()=>Boolean(ctx.employeeApi||ctx.me?.user?.company_employee);vm.runInContext(helper,ctx);return ctx.purchaseEntry(place,compact);}
 test('company employees never see purchase entry points',()=>{
  assert.equal(render({me:{user:{company_employee:true}},personalBilling:{payments_enabled:true},paidCredit:{list_credit_fen:'100',held_fen:'0'}}),'');
 });

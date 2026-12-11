@@ -5,7 +5,7 @@ import {employeeCreditRoutes} from './employee-credit.mjs';
 
 // SSO owner session plus an existing verified company-owner membership. Neither
 // an email alone nor a customer admin session confers platform-owner rights.
-export function staffCompanyRoutes(app,pool,cfg,requireStaff){
+export function staffCompanyRoutes(app,pool,cfg,requireStaff,mail=null){
  const identity=async(req,res,next)=>{
   if(!isBusinessOwner(req.staff))throw new HttpError(403,'仅老板可以管理公司员工');
   const org=cfg.employeeCredit?.organizationId;
@@ -27,7 +27,7 @@ export function staffCompanyRoutes(app,pool,cfg,requireStaff){
   const org=(await pool.query('SELECT id,name FROM organizations WHERE id=$1',[cfg.employeeCredit.organizationId])).rows[0];
   res.json({user:req.customer,organizations:[{...org,role:'owner',is_manager:true}],backoffice:{},personal_assets:false});
  });
- organizationRoutes(orgAdapter,pool,cfg,identity);
+ organizationRoutes(orgAdapter,pool,cfg,identity,mail);
  const creditAdapter=Object.fromEntries(['get','post','put'].map(method=>[method,(path,_auth,...handlers)=>{
   if(path.startsWith('/api/employee-credit/team'))app[method](path.replace('/api/employee-credit','/api/staff/company/credit'),requireStaff,identity,...handlers);
  }]));

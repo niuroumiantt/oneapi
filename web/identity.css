@@ -2909,3 +2909,12 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .my-models .mm-row .mm-actions{gap:4px}
 .my-models .mm-row .mm-actions button{min-height:26px;padding:2px 8px}
 .api-key-manager .ak-table thead th:last-child{text-align:right}
+
+/* 模型厂商标识：放在模型名称前，DeepSeek / 智谱取自各自 logo 文件的图标部分，Kimi 用字母徽标。 */
+.mb-mark{display:inline-block;flex:none;width:14px;height:14px;margin-right:5px;vertical-align:-2px;background-repeat:no-repeat}
+.mb-deepseek{width:16px;background-image:url(assets/model-brands/deepseek.svg);background-position:left center;background-size:auto 100%}
+.mb-zhipu{background-image:url(assets/model-brands/zhipu.svg);background-position:left center;background-size:auto 100%}
+.mb-kimi{border-radius:4px;background:#1a1a1a;color:#fff;font:700 9px/14px -apple-system,sans-serif;text-align:center}
+.mb-kimi::before{content:"K"}
+.ak-model-chips li,.mm-row-title{align-items:center}
+.ak-model-chips li{display:inline-flex}
