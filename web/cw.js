@@ -331,7 +331,7 @@
       if(!active||!job?.request_version||hasCurrentContract(contracts)){tab='contracts';return drawPersonalVIP(c,version);}
       c.innerHTML='<h2>申请法大大线上签约</h2><p>提交后由公司准备合同，你可在合同页跟进实名和签署。</p>'+form('vip-sign-request',`<input type="hidden" name="template_version" value="${esc(job.request_version)}">`+(data.signing_phone_required?field('phone','当前账号已验证的手机号','tel','inputmode="tel" autocomplete="tel" maxlength="16"'):'')+'<label class="cw-check"><input type="checkbox" name="consent" required><span>我同意将实名姓名和已验证的联系方式提供给<a href="https://legal.fadada.com/policy/1597793752477609984" target="_blank" rel="noopener">法大大</a>，用于身份核验、签署和保存本协议的签署凭证。</span></label>','同意并申请签约')+go('contracts','返回合同');return;
     }
-    if(tab==='feedback'){const chars=innerWidth<700?180:500;const text=String(data.feedback||'暂无处理反馈');const chunks=Array.from({length:Math.ceil(text.length/chars)},(_,i)=>text.slice(i*chars,(i+1)*chars));c.innerHTML='<h2>处理反馈</h2>'+personalList(['反馈'],chunks.map(s=>`<tr><td>${esc(s)}</td></tr>`),false,1)+go('overview','返回进度');return;}
+    if(tab==='feedback'){c.innerHTML='<h2>处理反馈</h2>'+table(['反馈'],`<tr><td>${esc(String(data.feedback||'暂无处理反馈'))}</td></tr>`)+go('overview','返回进度');return;}
     if(tab==='rules'){c.innerHTML=`<h2>充值与退款规则</h2><p>累计有效实付满 ¥100 后，由负责员工核验开通。</p><p>可多次充值；赠送、已退款金额不计入，处理中退款核实后再计算。</p><p>开通后首次 ¥100 实付作为激活款，可用于消费，不支持自助退款。特殊诉求请联系支持。</p>${go('overview','返回我的 VIP')}`;return;}
     if(!active&&!['inbox','statement-history'].includes(tab)){tab='overview';return drawPersonalVIP(c,version);}
     const eligible=active;

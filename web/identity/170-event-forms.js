@@ -88,7 +88,7 @@
     dialog('平台测试 Key 已创建',keyIssuedGuide({secret:result.secret,baseUrl:personalPilot.base_url,modelIds:[result.key.model_id],note:`这把测试 Key 只能调用此型号，只支持非流式纯文本，最多输入 4000 字符、输出 256 Token，每天最多 ${personalPilot.daily_limit} 次。`}));
    }
    else if(formId==='live-upgrade'){await api('/api/platform/upgrade',{legal_name:values.legal_name,credit_code:values.credit_code,contact_name:values.contact_name,contact_phone:values.contact_phone,confirm_irreversible:values.confirm_irreversible==='yes'});me=await api('/api/platform/me');upgradePage();showToast('申请已提交。');}
-   else if(formId==='live-ticket'){await api('/api/support/tickets',{subject:values.subject,body:values.body,category:values.category});supportDraft={category:'question',subject:'',body:''};supportDetail=null;supportPageNumber=0;delete panelData.tickets;delete panelData['loading:tickets'];delete panelData['error:tickets'];pageViews.support='list';await route(current);showToast('工单已提交。');}
+   else if(formId==='live-ticket'){await api('/api/support/tickets',{subject:values.subject,body:values.body,category:values.category});supportDraft={category:'question',subject:'',body:''};supportDetail=null;delete panelData.tickets;delete panelData['loading:tickets'];delete panelData['error:tickets'];pageViews.support='list';await route(current);showToast('工单已提交。');}
    else if(formId==='live-paid-key'){
     const scope=paidScope(),models=new FormData(form).getAll('models'),payload={label:values.label,models,limit_yuan:values.limit_yuan};
     if(values.limit_yuan==='')payload.expected_unallocated_fen=form.dataset.availableFen;

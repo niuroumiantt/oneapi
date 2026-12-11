@@ -101,7 +101,7 @@
   const tags=(m.tags||[]).map(t=>`<span>${esc(t)}</span>`).join('');
   return `<div class="mx-showcase" data-brand="${brand(m)}" data-model="${m.id}"><div class="mx-workspace"><section class="mx-story"><div class="mx-story-copy"><div class="mx-vendor">${brandLogo(m)}<span>${esc(m.subtitle||m.family||'模型')}</span></div><h2>${esc(m.name)}</h2><p class="mx-lead">${esc(m.description||'')}</p><p class="mx-scale"><span>${esc(m.context||'—')} 上下文 · ${esc(m.maxOutput||'—')} 最大输出</span></p><div class="mx-tags" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${tags}</div><button class="mx-use" data-action="model-personal" data-model-id="${m.id}">在工作台使用 <span aria-hidden="true">→</span></button><span class="mx-availability">线路已接通 · 由上游 Key 挂载</span></div></section>
   <nav class="mx-angles" aria-label="模型介绍角度"><button type="button" data-mx-angle="specs" aria-pressed="${angle==='specs'}">${icon('settings')}能力规格</button><button type="button" class="mx-price-tab" data-mx-angle="price" aria-pressed="${angle==='price'}">${icon('receipt-text')}官方价格</button><button type="button" data-mx-angle="billing" aria-pressed="${angle==='billing'}">${icon('receipt-text')}计费说明</button></nav>
-  <div class="mx-reader" data-screen-local><div id="mx-pane" data-screen-local">${angle==='price'?pricePanel(m):angle==='billing'?paneBillingLite(m):paneSpecsLite(m)}</div></div></div><div id="mx-price-host" data-screen-local>${pricePanel(m)}</div></div>`;
+  <div class="mx-reader"><div id="mx-pane" >${angle==='price'?pricePanel(m):angle==='billing'?paneBillingLite(m):paneSpecsLite(m)}</div></div></div><div id="mx-price-host">${pricePanel(m)}</div></div>`;
  }
  function paneSpecsLite(m){
   const c=m.capabilities||{};
@@ -118,7 +118,6 @@
   if(!m&&!missed)m=list[0]||null;
   current=m?.id||null;
   document.getElementById('model-grid').innerHTML=list.length?list.map(x=>`<a href="#market/${x.id}" class="mx-choice" ${x.id===current?'aria-current="true"':''}><span class="mx-choice-brand">${brandLogo(x)}</span><span class="mx-choice-copy"><strong>${esc(x.name)}</strong><span>${esc(profiles[x.id]?.label||x.subtitle||x.family||'可调用')}</span></span><span class="mx-choice-arrow">↗</span></a>`).join(''):'<p class="mx-route-notice" role="status">当前没有接通的上游型号。挂上 Key 并清除过期挂载后，这里会自动出现。</p>';
-  readerObserver.disconnect();
   if(!m){
    document.getElementById('market-detail').innerHTML=`<p class="mx-route-notice" role="status">${missed||'暂无公开模型详情。'}</p>`;
    return;
@@ -126,19 +125,14 @@
   if(!hasPage(m.id)){
    if(angle!=='price'&&angle!=='billing'&&angle!=='specs')angle='specs';
    document.getElementById('market-detail').innerHTML=compactDetail(m);
-   readerObserver.observe(document.querySelector('.mx-reader'));
-   fitReader();
    return;
   }
   const p=profiles[m.id],b=window.SemiflyModelBackground[m.id];
   document.getElementById('market-detail').innerHTML=`<div class="mx-showcase" data-brand="${brand(m)}" data-model="${m.id}"><div class="mx-workspace"><section class="mx-story"><div class="mx-story-copy"><div class="mx-vendor">${brandLogo(m)}<span>模型档案 / ${brand(m)==='deepseek'?'DEEPSEEK':brand(m)==='moonshot'?'KIMI':'GLM'}</span></div><h2>${m.name}</h2><p class="mx-lead">${p.lead}</p><p class="mx-scale">${b.scale} <span>· ${m.context} 上下文 · ${m.maxOutput} 最大输出</span></p><button class="mx-use" data-action="model-personal" data-model-id="${m.id}">在工作台使用 <span aria-hidden="true">→</span></button><span class="mx-availability">${open(m)?'线路已接通':'可用性以工作台为准'}</span></div><div class="mx-brand-art" aria-hidden="true"><div class="mx-orbit mx-orbit-one"></div><div class="mx-orbit mx-orbit-two"></div><div class="mx-art-core">${brandLogo(m)}</div><span class="mx-art-node node-code">${icon('code-xml')}</span><span class="mx-art-node node-think">${icon('brain-circuit')}</span><span class="mx-art-node node-file">${icon(m.capabilities.input.includes('image')?'scan-eye':'pencil-line')}</span><span class="mx-art-spark">✦</span></div></section><nav class="mx-angles" aria-label="模型介绍角度">${sections.map(([id,label,glyph])=>`<button type="button" class="${id==='price'?'mx-price-tab':''}" data-mx-angle="${id}" aria-pressed="${angle===id}">${icon(glyph)}${label}</button>`).join('')}</nav>
   <div class="mx-compact-nav"><select aria-label="选择模型栏目" data-mx-section>${sections.map(([id,label])=>`<option value="${id}" ${angle===id?'selected':''}>${label}</option>`).join('')}</select>
   <button type="button" data-mx-angle="price" aria-pressed="${angle==='price'}">${icon('receipt-text')}看价格</button></div>
-  <div class="mx-reader" data-screen-local><div id="mx-pane" data-screen-local>${pane(m)}</div>
-  <nav class="mx-reader-pager" aria-label="模型内容分页" hidden><button type="button" data-mx-page="-1">上一页</button><output aria-live="polite"></output><button type="button" data-mx-page="1">下一页</button></nav></div></div><div id="mx-price-host" data-screen-local>${pricePanel(m)}</div></div>`;
-  readerObserver.observe(document.querySelector('.mx-reader'));
-  fitReader();
- }
+  <div class="mx-reader"><div id="mx-pane">${pane(m)}</div></div></div><div id="mx-price-host">${pricePanel(m)}</div></div>`;
+}
  function render(models,isOpen){open=isOpen;draw();}
  function route(id,isOpen){
   open=isOpen;
@@ -171,31 +165,11 @@
   update();
   try{const r=await fetch('/api/public/official-prices',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('unavailable');const data=await r.json();if(!Array.isArray(data.models))throw Error('invalid');feed={...data,receivedAt:Date.now()};}catch{feed=null;}finally{loading=false;update();}
  }
- // Keep the controls in their own row, outside the clipped reading area.
- const readerObserver=new ResizeObserver(fitReader);
- function fitReader(){
-  const content=document.getElementById('mx-pane');
-  if(!content?.clientHeight)return;
-  const pager=content.nextElementSibling;
-  const fullHeight=content.parentElement.clientHeight;
-  const naturalHeight=content.scrollHeight;
-  const paged=naturalHeight>(pager.hidden?content.clientHeight:fullHeight)+1;
-  pager.hidden=!paged;
-  if(!paged){content.scrollTop=0;return;}
-  const step=Math.max(1,content.clientHeight-24);
-  const end=content.scrollHeight-content.clientHeight;
-  const pages=Math.ceil(end/step)+1;
-  const currentPage=content.scrollTop>=end-1?pages:Math.floor(content.scrollTop/step)+1;
-  pager.querySelector('output').textContent=`${currentPage} / ${pages}`;
-  pager.firstElementChild.disabled=content.scrollTop<1;
-  pager.lastElementChild.disabled=content.scrollTop>=end-1;
- }
  function updatePane(model,reset=false){
   const content=document.getElementById('mx-pane');
   if(!content||!model)return;
   content.innerHTML=hasPage(model.id)?pane(model):(angle==='price'?pricePanel(model):angle==='billing'?paneBillingLite(model):paneSpecsLite(model));
   if(reset)content.scrollTop=0;
-  fitReader();
  }
  function selectSection(section){
   angle=section;
@@ -209,22 +183,12 @@
  document.addEventListener('change',event=>{
   if(event.target.matches('[data-mx-section]'))selectSection(event.target.value);
  });
- document.addEventListener('scroll',event=>{
-  if(event.target.id==='mx-pane')fitReader();
- },true);
  document.addEventListener('click',event=>{
-  const button=event.target.closest('[data-mx-page],[data-mx-compare],[data-mx-scene],[data-mx-angle],[data-mx-period],[data-mx-refresh]');
+  const button=event.target.closest('[data-mx-compare],[data-mx-scene],[data-mx-angle],[data-mx-period],[data-mx-refresh]');
   if(!button)return;
-  const {mxPage,mxCompare,mxScene,mxAngle,mxPeriod}=button.dataset;
+  const {mxCompare,mxScene,mxAngle,mxPeriod}=button.dataset;
   const model=getModel(current);
-  if(mxPage){
-   const content=document.getElementById('mx-pane');
-   const step=Math.max(1,content.clientHeight-24);
-   const page=Math.ceil(content.scrollTop/step);
-   content.scrollTop=mxPage==='1'?(Math.floor(content.scrollTop/step)+1)*step
-     :Math.max(0,page-1)*step;
-   fitReader();
-  }else if(mxCompare || mxScene!==undefined){
+  if(mxCompare || mxScene!==undefined){
    if(mxCompare)compareGroup=mxCompare;
    else scene=Number(mxScene);
    updatePane(model,true);

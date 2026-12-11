@@ -1,17 +1,6 @@
 /* Personal workspace presentation. Shared compare.js owns requests, billing and exports. */
 (function(root){
  'use strict';
- function pages(text,width=40,rows=8){
-  const out=[];let page='',line=1,col=0;
-  for(const ch of Array.from(String(text))){
-   const breaks=ch==='\n'||col>=width;
-   if(breaks&&line>=rows){out.push(page);page='';line=1;col=0;}
-   if(ch==='\n'){line++;col=0;}else{if(col>=width){line++;col=0;}col++;}
-   page+=ch;
-  }
-  if(page||!out.length)out.push(page);return out;
- }
- if(typeof module==='object')module.exports={pages};
  if(typeof document==='undefined'||!document.documentElement.classList.contains('compare-personal'))return;
  const employee=new URLSearchParams(location.search).get('employee')==='1';
  const $=id=>document.getElementById(id),q=s=>document.querySelector(s);
@@ -51,7 +40,7 @@
  const previewDetails=composer.querySelector('.params');previewDetails.open=true;previewDetails.querySelector('summary').hidden=true;advViews.attachments.append($('file-input'),$('attach-btn'),$('attachments'),$('image-confirm-wrap'),previewDetails);
  const method=$('method');method.open=true;method.querySelector('summary').hidden=true;advViews.method.append(method);
  const exports=make('div','cp-extra-exports');exports.append($('export-btn'),$('replay'));advViews.method.append(exports,make('p','cp-note','报告含任务与回答，分享前请检查。刷新后清空本次内容。'));
- const preview=$('input-preview'),previewText=make('pre','cp-preview-text'),previewNav=make('nav','cp-pager');preview.hidden=true;preview.after(previewText,previewNav);
+ const preview=$('input-preview'),previewText=make('pre','cp-preview-text');preview.hidden=true;preview.after(previewText);
  const attachLink=button('附件与参数',()=>showAdvanced('attachments'));q('.composer-bottom').prepend(attachLink);q('.composer-bottom .hint').remove();
  const back=button('返回对比',()=>{panel('setup');$('setup-panel').hidden=false;$('results-panel').hidden=true;$('tab-setup').setAttribute('aria-pressed','true');$('tab-results').setAttribute('aria-pressed','false');});back.className='cp-back';advanced.append(back);
  // Mobile uses two short steps; desktop shows both columns together.
@@ -59,22 +48,17 @@
  ['平台','参照','任务'].forEach((label,i)=>steps.append(button(label,()=>step(stepNames[i]))));setup.prepend(steps);
  function step(name){setup.dataset.step=name;Array.from(steps.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(stepNames[i]===name)));next.textContent=name==='platform'?'下一步：参照 API':'下一步：填写任务';}
  const next=button('下一步：参照 API',()=>step(setup.dataset.step==='platform'?'reference':'task'));next.className='cp-next';connections.append(next);step('platform');
- let snapshot=null,running=false,view='setup',resultView='answers',advancedView='parameters',previewPage=0,resultPages={a:0,b:0};
+ let snapshot=null,running=false,view='setup',resultView='answers',advancedView='parameters';
  const resultNav=make('nav','cp-subnav');results.prepend(resultNav);
- for(const [id,label] of [['answers','回答'],['cost','费用'],['metrics','用量与速度'],['reasoning','推理与说明']])resultNav.append(button(label,()=>{resultView=id;resultPages={a:0,b:0};render();}));
+ for(const [id,label] of [['answers','回答'],['cost','费用'],['metrics','用量与速度'],['reasoning','推理与说明']])resultNav.append(button(label,()=>{resultView=id;render();}));
  const resultActions=make('div','cp-result-actions');resultActions.append($('clear'),$('pdf-btn'));resultNav.append(resultActions);
  const resultStatus=make('p','cp-note');results.append(resultStatus);
  const resultPair=make('div','cp-result-pair');results.append(resultPair);const panels={};
- for(const side of ['a','b']){const box=make('article','cp-result'),title=make('h2'),meta=make('p','cp-result-meta'),body=make('div','cp-result-body'),pager=make('nav','cp-pager');pager.setAttribute('aria-label',side==='a'?'平台回答分页':'参照回答分页');box.append(title,meta,body,pager);resultPair.append(box);panels[side]={title,meta,body,pager};}
+ for(const side of ['a','b']){const box=make('article','cp-result'),title=make('h2'),meta=make('p','cp-result-meta'),body=make('div','cp-result-body');box.append(title,meta,body);resultPair.append(box);panels[side]={title,meta,body};}
  const resultNote=make('p','cp-note');results.append(resultNote);
  function panel(name){view=name;advanced.hidden=true;advancedButton.setAttribute('aria-pressed','false');setup.hidden=name!=='setup';results.hidden=name!=='results';render();}
  function showAdvanced(name){view='advanced';advancedView=name;advanced.hidden=false;setup.hidden=true;results.hidden=true;advancedButton.setAttribute('aria-pressed','true');for(const b of toolbar.querySelectorAll('#tab-setup,#tab-results'))b.setAttribute('aria-pressed','false');for(const [id,box] of Object.entries(advViews))box.hidden=id!==name;Array.from(advNav.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.keys(headings)[i]===name)));renderPreview();}
- function paging(node,nav,text,index,set){
-  const rect=node.getBoundingClientRect(),style=getComputedStyle(node),font=parseFloat(style.fontSize)||14,line=parseFloat(style.lineHeight)||22;
-  const chunks=pages(text,Math.max(10,Math.floor((rect.width-4)/font)),Math.max(2,Math.floor((rect.height-4)/line))),at=Math.min(index,chunks.length-1);node.textContent=chunks[at];nav.replaceChildren();
-  if(chunks.length>1){const prev=button('上一页',()=>set(at-1)),next=button('下一页',()=>set(at+1));prev.disabled=at===0;next.disabled=at===chunks.length-1;nav.append(prev,make('span','',`${at+1} / ${chunks.length}`),next);}
- }
- function renderPreview(){if(view!=='advanced'||advancedView!=='attachments')return;paging(previewText,previewNav,preview.textContent,previewPage,n=>{previewPage=n;renderPreview();});}
+ function renderPreview(){if(view!=='advanced'||advancedView!=='attachments')return;previewText.textContent=preview.textContent;}
  const states={complete:'已完成',truncated:'达到输出上限',failed:'调用失败',cancelled:'已停止',timeout:'请求超时',filtered:'内容受限'};
  const money=v=>v==null?'待结算':'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:8});
  const count=v=>v==null?'未提供':Number(v).toLocaleString('zh-CN');
@@ -94,12 +78,12 @@
 }
     if(resultView==='reasoning')text=(last.outputs[side]?.reasoning||'未返回推理内容。')+'\n\n'+($('warning-'+side).textContent||'')+'\n'+($('conclusion').textContent||'');
    }
-   paging(p.body,p.pager,text,resultPages[side],n=>{resultPages[side]=n;render();});
+   p.body.textContent=text;
   }
   if(resultView==='cost'){const c=SemiflyCostComparison.compare(last?.results.a,last?.results.b);resultNote.textContent=c.status==='compared'?`${c.label} · ${c.direction==='more'?'多花':'少花'} ${money(c.absolute_difference_yuan)}${c.percentage==null?'':' · '+c.percentage+'%'}。参照费用为预估，以供应商账单为准。`:c.reason||'等待两侧完成及费用结算。';}
   else resultNote.textContent=resultView==='metrics'?'缓存命中属于输入子项；未提供的指标不按 0 处理。':'单次对比不能鉴定模型身份。完整结果可导出 PDF 或在更多设置中导出 JSON。';
  }
- root.PersonalCompare={panel,update(last,busy){connectionLayout();if(last!==snapshot)resultPages={a:0,b:0};snapshot=last;running=busy;render();renderPreview();},unavailable(status,message){setup.hidden=true;advanced.hidden=true;results.hidden=true;toolbar.hidden=true;$('auth-error').replaceChildren(make('h2','',status===401?'登录后开始对比':status===402?(employee?'公司额度不足':'充值后开始对比'):'暂时无法加载对比'),make('p','',message));const link=make('a','primary',status===401?'前往登录':status===402?(employee?'返回公司额度':'充值额度'):'返回工作台');link.href=employee?'/?#console/business/apioverview':status===401?'/#personal':status===402?'/#billing/personal':'/#personal';link.target='_parent';$('auth-error').append(link);}};
+ root.PersonalCompare={panel,update(last,busy){connectionLayout();snapshot=last;running=busy;render();renderPreview();},unavailable(status,message){setup.hidden=true;advanced.hidden=true;results.hidden=true;toolbar.hidden=true;$('auth-error').replaceChildren(make('h2','',status===401?'登录后开始对比':status===402?(employee?'公司额度不足':'充值后开始对比'):'暂时无法加载对比'),make('p','',message));const link=make('a','primary',status===401?'前往登录':status===402?(employee?'返回公司额度':'充值额度'):'返回工作台');link.href=employee?'/?#console/business/apioverview':status===401?'/#personal':status===402?'/#billing/personal':'/#personal';link.target='_parent';$('auth-error').append(link);}};
  new MutationObserver(renderPreview).observe(preview,{childList:true,characterData:true,subtree:true});
  window.addEventListener('resize',()=>{render();renderPreview();});
  panel('setup');

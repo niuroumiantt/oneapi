@@ -57,7 +57,7 @@
   document.title = 'semifly.ai · 实测报告：我们的 API vs 官方 API';
   if (REPORT === null && !loading) loading = fetch('/api/public/realtesting').then(r => r.ok ? r.json() : false).catch(() => false).then(d => { REPORT = d; loading = null; if (!host.hidden) render(); });
  }
- function showSection(id){const hero=host?.querySelector('.rt-hero');if(hero)hero.hidden=id!=='overview';host?.querySelectorAll('.rt-sec[id]').forEach(el=>el.hidden=el.id!==id);host?.querySelectorAll('[data-rt-jump]').forEach(el=>el.setAttribute('aria-current',el.dataset.rtJump===id?'page':'false'));const main=host?.querySelector('.rt-main');if(main)main.scrollTop=0;window.ScreenPages?.refresh();}
+ function showSection(id){const hero=host?.querySelector('.rt-hero');if(hero)hero.hidden=id!=='overview';host?.querySelectorAll('.rt-sec[id]').forEach(el=>el.hidden=el.id!==id);host?.querySelectorAll('[data-rt-jump]').forEach(el=>el.setAttribute('aria-current',el.dataset.rtJump===id?'page':'false'));const main=host?.querySelector('.rt-main');if(main)main.scrollTop=0;window.ScreenFit?.refresh();}
  function hide() { if (host) host.hidden = true; document.body.classList.remove('realtesting-active'); }
  document.addEventListener('click', e => { if (e.target.closest('[data-rt-print]')) { window.print(); return; } const j = e.target.closest('[data-rt-jump]'); if (!j) return; e.preventDefault(); showSection(j.dataset.rtJump); });
  // Printing (or saving as PDF) shows the full test list too.

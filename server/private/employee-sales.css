@@ -162,4 +162,3 @@
 
 /* Dashboard and queue use one continuous reading area inside the workspace frame. */
 html.framed .shell>main>#content:has(.sales-demo){overflow:auto!important;padding-bottom:2px!important}
-body:has(.sales-demo)>.sp-controls{display:none!important}

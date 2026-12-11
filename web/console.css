@@ -1,6 +1,6 @@
 /* 员工工作台 (#console/business): 纯员工登录使用的精简外壳。老板的后台在个人控制台侧栏里（#boss/*）。 */
 body.console-active{overflow:hidden}
-body.console-active>*:not(#console-view):not(.toast):not(dialog):not(script):not(.sp-controls){display:none!important}
+body.console-active>*:not(#console-view):not(.toast):not(dialog):not(script){display:none!important}
 #console-view{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg,#fffefb);color:var(--ink,#20263c)}
 #console-view[hidden]{display:none}
 .cs-live{margin-left:auto;min-width:0;overflow:hidden;color:var(--muted,#647084);font-size:12px;text-overflow:ellipsis;white-space:nowrap}

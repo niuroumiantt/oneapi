@@ -26,11 +26,9 @@ document.addEventListener('change',e=>{
    else if(action==='billing-subview'){billingView=b.dataset.billingView;panelRedraw?.();}
    else if(action==='billing-retry'){await route(current);}
    else if(action==='page-turn'){pageViews[b.dataset.group+':page']=Number(b.dataset.page);if(panelRedraw)panelRedraw();else if(panelOrg&&lastOrg)organizationV2(lastOrg);else updatePersonalDashboard();}
-   else if(action==='support-view'){pageViews.support=b.dataset.supportView;supportDetail=null;supportPageNumber=0;supportTextPage=0;supportPage();}
-   else if(action==='support-detail'){supportDetail=b.dataset.id;supportTextPage=0;supportPage();}
+   else if(action==='support-view'){pageViews.support=b.dataset.supportView;supportDetail=null;supportPage();}
+   else if(action==='support-detail'){supportDetail=b.dataset.id;supportPage();}
    else if(action==='support-back'){supportDetail=null;supportPage();}
-   else if(action==='support-page'){supportPageNumber=Math.max(0,Number(b.dataset.page)||0);supportPage();}
-   else if(action==='support-text-page'){supportTextPage=Math.max(0,Number(b.dataset.page)||0);supportPage();}
    else if(action==='support-retry'){const kind=b.dataset.kind;if(['tickets','answers'].includes(kind)){delete panelData['loading:'+kind];delete panelData['error:'+kind];panelData[kind]=null;supportPage();}}
    else if(action==='page-view'){
     pageViews[b.dataset.group]=b.dataset.pageView;

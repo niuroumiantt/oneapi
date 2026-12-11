@@ -37,22 +37,13 @@
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
  const panelLoading='<p class="personal-model-empty">正在读取…</p>';
  const settingRow=(label,value)=>`<div class="org-setting-row"><span>${label}</span><b>${value}</b></div>`;
- let supportDraft={category:'question',subject:'',body:''},supportOwner=null,supportDetail=null,supportPageNumber=0,supportTextPage=0;
- // Bound both characters and line breaks, preserving all text across pages.
- function supportTextPages(value,width=30,rows=6){
-  const pages=[];let page='',lines=0;
-  for(const line of String(value||'').split(/(?<=\n)/u)){
-   const chars=Array.from(line);for(let i=0;i<chars.length;i+=width){const part=chars.slice(i,i+width).join('');if(lines===rows){pages.push(page);page='';lines=0;}page+=part;lines++;}
-  }
-  if(page||!pages.length)pages.push(page);return pages;
- }
+ let supportDraft={category:'question',subject:'',body:''},supportOwner=null,supportDetail=null;
  function personalSupportContent(){
-  if(supportOwner!==me.user.id){supportOwner=me.user.id;supportDraft={category:'question',subject:'',body:''};supportDetail=null;supportPageNumber=0;}
+  if(supportOwner!==me.user.id){supportOwner=me.user.id;supportDraft={category:'question',subject:'',body:''};supportDetail=null;}
   const tickets=Array.isArray(panelData.tickets)?panelData.tickets:null,answers=Array.isArray(panelData.answers)?panelData.answers:null;
   const view=pageView('support',[['new'],['list'],['faq']]),labels={open:'待处理',in_progress:'处理中',closed:'已关闭'};
   const categories={question:'使用咨询',billing:'充值与扣费',invoice:'发票',bug:'故障',feedback:'意见反馈',complaint:'投诉'};
   const tabs=[['new','提交问题'],['list','我的工单'],['faq','常见问题']];
-  const pager=(page,pages,action)=>pages>1?`<nav class="pu-pages" aria-label="支持分页"><button type="button" data-live="${action}" data-page="${page-1}" aria-label="上一页" ${page===0?'disabled':''}>${ico('chevron-left')}</button><span>${page+1} / ${pages}</span><button type="button" data-live="${action}" data-page="${page+1}" aria-label="下一页" ${page===pages-1?'disabled':''}>${ico('chevron-right')}</button></nav>`:'';
   const cw=panelData.cwMe,vip=Boolean(me.user.vip&&!me.user.company_employee);
   const ownerName=cw?.owner_name||cw?.partner?.owner_name||'';
   const managerNote=vip?`<p class="support-manager" role="note">${ownerName?`你的 VIP 客户经理：<b>${esc(ownerName)}</b>。商务合作可优先联系客户经理；使用与扣费问题也可直接提交工单，回复会出现在「我的工单」。`:`你的 VIP 客户经理待分配。使用与扣费问题可先提交工单；也可在 <a href="#personal/vip">VIP 工作台</a> 查看合作资料。`}</p>`:'';
@@ -64,13 +55,12 @@
     ?replyRows.map((reply,index)=>({title:replyRows.length>1?`客服回复 · ${index+1}`:'客服回复',text:reply.body}))
     :(selected.staff_note?[{title:'客服回复',text:selected.staff_note}]:[{title:'客服回复',text:'暂无回复，处理中会更新到这里。'}]);
    const parts=view==='list'?[{title:'问题描述',text:selected.body},...replyParts]:[{title:'解答',text:selected.answer}];
-   const pages=parts.flatMap(part=>supportTextPages(part.text,window.innerWidth<=700?22:60,window.innerHeight<700?4:6).map(text=>({title:part.title,text}))),page=Math.min(supportTextPage,pages.length-1);
-   content=`<button class="ps-back" type="button" data-live="support-back">${ico('arrow-left')}返回${view==='list'?'我的工单':'常见问题'}</button><h2 class="support-subject">${esc(selected.subject||selected.question)}</h2>${view==='list'?`<p class="ps-muted">${esc(labels[selected.status]||selected.status)} · ${msTime(selected.created_at)}${replyRows.length?` · ${replyRows.length} 条回复`:''}</p>`:''}<article class="support-answer"><h3>${pages[page].title}</h3><p>${esc(pages[page].text)}</p></article>${pager(page,pages.length,'support-text-page')}`;
+   content=`<button class="ps-back" type="button" data-live="support-back">${ico('arrow-left')}返回${view==='list'?'我的工单':'常见问题'}</button><h2 class="support-subject">${esc(selected.subject||selected.question)}</h2>${view==='list'?`<p class="ps-muted">${esc(labels[selected.status]||selected.status)} · ${msTime(selected.created_at)}${replyRows.length?` · ${replyRows.length} 条回复`:''}</p>`:''}${parts.map(part=>`<article class="support-answer"><h3>${part.title}</h3><p>${esc(part.text)}</p></article>`).join('')}`;
   }else if(view==='new'){
    content=`${managerNote}<form id="live-ticket" class="live-form support-form"><div class="support-fields"><label>问题类型<select name="category">${Object.entries(categories).map(([key,label])=>`<option value="${key}" ${supportDraft.category===key?'selected':''}>${label}</option>`).join('')}</select></label><label>标题<input name="subject" required maxlength="120" value="${esc(supportDraft.subject)}" placeholder="简要说明遇到的问题"></label></div><label>问题描述<textarea name="body" required maxlength="4000" rows="4" placeholder="请说明现象、模型和发生时间。不要填写 API Key。">${esc(supportDraft.body)}</textarea></label><div id="live-form-message" role="status"></div><div class="support-submit"><button type="submit" class="live-button primary">提交问题</button><span>回复会显示在「我的工单」。</span></div></form>`;
   }else{
-   const kind=view==='list'?'tickets':'answers',error=panelData['error:'+kind],pages=Math.max(1,Math.ceil((rows?.length||0)/3)),page=Math.min(supportPageNumber,pages-1);
-   content=(view==='new'?'':managerNote)+(error?`<div class="pu-empty" role="alert"><p>暂时无法加载，请重试。</p><button type="button" data-live="support-retry" data-kind="${kind}">重新加载</button></div>`:!rows?panelLoading:!rows.length?`<div class="pu-empty"><h2>${view==='list'?'还没有工单':'暂无常见问题'}</h2><p>${view==='list'?'提交问题后，在这里查看回复。':'可先看使用文档，或直接提交问题。'}</p>${view==='faq'?'<a href="#docs">打开使用文档 '+ico('arrow-up-right')+'</a>':''}</div>`:`<div class="support-list">${rows.slice(page*3,page*3+3).map(row=>`<button type="button" data-live="support-detail" data-id="${esc(row.id)}"><span><strong>${esc(row.subject||row.question)}</strong><small>${view==='list'?msTime(row.created_at):esc(categories[row.category]||'使用帮助')}</small></span>${view==='list'?`<span class="support-status">${esc(labels[row.status]||row.status)}</span>`:''}${ico('chevron-right')}</button>`).join('')}</div>${pager(page,pages,'support-page')}${view==='list'&&rows.length>=50?'<p class="ps-muted">显示最近 50 条工单。</p>':''}`);
+   const kind=view==='list'?'tickets':'answers',error=panelData['error:'+kind];
+   content=(view==='new'?'':managerNote)+(error?`<div class="pu-empty" role="alert"><p>暂时无法加载，请重试。</p><button type="button" data-live="support-retry" data-kind="${kind}">重新加载</button></div>`:!rows?panelLoading:!rows.length?`<div class="pu-empty"><h2>${view==='list'?'还没有工单':'暂无常见问题'}</h2><p>${view==='list'?'提交问题后，在这里查看回复。':'可先看使用文档，或直接提交问题。'}</p>${view==='faq'?'<a href="#docs">打开使用文档 '+ico('arrow-up-right')+'</a>':''}</div>`:`<div class="support-list">${rows.map(row=>`<button type="button" data-live="support-detail" data-id="${esc(row.id)}"><span><strong>${esc(row.subject||row.question)}</strong><small>${view==='list'?msTime(row.created_at):esc(categories[row.category]||'使用帮助')}</small></span>${view==='list'?`<span class="support-status">${esc(labels[row.status]||row.status)}</span>`:''}${ico('chevron-right')}</button>`).join('')}</div>${view==='list'&&rows.length>=50?'<p class="ps-muted">显示最近 50 条工单。</p>':''}`);
   }
   return `<section class="personal-api personal-settings personal-support"><header class="pu-heading"><h1>支持</h1><a href="#docs">使用文档 ${ico('arrow-up-right')}</a></header><nav class="pu-tabs" aria-label="支持栏目">${tabs.map(([key,label])=>`<button type="button" data-live="support-view" data-support-view="${key}" aria-pressed="${view===key}">${label}</button>`).join('')}</nav>${content}</section>`;
  }

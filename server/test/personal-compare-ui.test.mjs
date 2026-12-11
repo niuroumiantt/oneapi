@@ -1,15 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import pager from '../../web/personal-compare.js';
 
-test('personal answer pagination preserves long Unicode, newlines and unbroken output',()=>{
- for(const value of ['第一行\n\n第二行\n','模型回答😀。'.repeat(900),'x'.repeat(5000),'\n'.repeat(100)]){
-  const pages=pager.pages(value,18,5);assert.equal(pages.join(''),value);
-  for(const page of pages){let rows=0,col=0;for(const ch of Array.from(page)){if(ch==='\n'||col>=18){rows++;col=0;}if(ch!=='\n')col++;}assert.ok(rows<=5);}
-  assert.ok(pages.length>=1);
- }
-});
 test('personal compare assets ship together and scoped mode retains enterprise renderer',()=>{
  const html=readFileSync(new URL('../../web/compare.html',import.meta.url),'utf8');
  const build=readFileSync(new URL('../../scripts/build_static.py',import.meta.url),'utf8');
@@ -27,4 +19,9 @@ test('third party endpoint and manual model stay in the reference connection',()
  assert.ok(source.includes('sourceRow.append(sourceLabel,refSettings)'));
  assert.ok(source.includes("modelRow.append(modelLabel,$('manual-model-wrap'))"));
  assert.ok(!source.includes("showAdvanced('reference')"));
+});
+test('long compare answers scroll inside their box instead of turning into pages',()=>{
+ const source=readFileSync(new URL('../../web/personal-compare.js',import.meta.url),'utf8');
+ assert.ok(!/上一页|下一页|paging\(|cp-pager/.test(source));
+ assert.match(readFileSync(new URL('../../web/personal-compare.css',import.meta.url),'utf8'),/\.cp-result-body\{[^}]*overflow:auto/);
 });
