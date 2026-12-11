@@ -4,7 +4,6 @@ import { employeeRoutes } from './employee-credit.mjs';
 import { OFFICIAL_MODELS,findOfficialModel } from './official-models.mjs';
 import { preferredTicketOwner } from './staff-policy.mjs';
 
-const CREDIT_CODE=/^[0-9A-Z]{18}$/;
 
 async function ticketsWithReplies(pool,userId){
  const tickets=(await pool.query('SELECT id,subject,body,status,category,staff_note,created_at,updated_at FROM support_tickets WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',[userId])).rows;
@@ -47,19 +46,6 @@ async function notifyTicketOwner(pool,cfg,mail,customer,ticket){
 }
 
 export function customerBackofficeRoutes(app,pool,requireCustomer,cfg,mail){
- app.post('/api/platform/upgrade',requireCustomer,async(req,res)=>{
-  const b=req.body||{};
-  const legal=text(b.legal_name,'企业全称',160),code=text(b.credit_code,'统一社会信用代码',18).toUpperCase(),contact=text(b.contact_name,'联系人',80),phone=text(b.contact_phone,'联系电话',40);
-  if(!CREDIT_CODE.test(code))throw new HttpError(400,'统一社会信用代码应为 18 位数字或大写字母');
-  if(b.confirm_irreversible!==true)throw new HttpError(400,'请确认升级后不能降级');
-  const row=await transaction(pool,async db=>{
-   await db.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE',[req.customer.id]);
-   if((await db.query("SELECT 1 FROM account_upgrade_requests WHERE user_id=$1 AND status IN ('pending','approved')",[req.customer.id])).rowCount)throw new HttpError(409,'已有升级申请或已完成升级');
-   const created=(await db.query('INSERT INTO account_upgrade_requests(user_id,legal_name,credit_code,contact_name,contact_phone) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at',[req.customer.id,legal,code,contact,phone])).rows[0];
-   await audit(db,req.actor,'account_upgrade.requested',null,created.id);return created;
-  });
-  res.status(201).json(row);
- });
  app.get('/api/support/tickets',requireCustomer,async(req,res)=>res.json(await ticketsWithReplies(pool,req.customer.id)));
  app.post('/api/support/tickets',requireCustomer,async(req,res)=>{
   const subject=text(req.body?.subject,'问题标题',120),body=text(req.body?.body,'问题描述',4000),category=req.body?.category===undefined?'question':req.body.category;
@@ -161,36 +147,15 @@ export function staffBackofficeRoutes(app,pool,cfg,requireStaff){
  };
  app.get('/api/staff/workspace/business',requireStaff,async(req,res)=>{
   requireBusiness(req);
-  const [models,customers,upgrades,tickets,cash,credit]=await Promise.all([channelList(),
+  const [models,customers,tickets,cash,credit]=await Promise.all([channelList(),
    pool.query(`SELECT u.id,u.name,u.email,u.disabled,o.orgs,coalesce(a.spent_yuan,0) AS spent_yuan,coalesce(a.granted_yuan,0) AS granted_yuan,coalesce(c.calls,0)::int AS calls_30d,c.last_call_at
     FROM "user" u LEFT JOIN LATERAL (SELECT string_agg(g.name,'、') AS orgs FROM memberships m JOIN organizations g ON g.id=m.organization_id WHERE m.user_id=u.id AND m.status='active') o ON true
     LEFT JOIN employee_credit_accounts a ON a.user_id=u.id LEFT JOIN LATERAL (SELECT count(*) AS calls,max(created_at) AS last_call_at FROM employee_calls WHERE owner_id=u.id AND created_at>=now()-interval '30 days') c ON true
     ORDER BY coalesce(a.spent_yuan,0) DESC,u."createdAt" DESC LIMIT 200`),
-   pool.query(`SELECT r.id,r.legal_name,r.credit_code,r.contact_name,r.contact_phone,r.status,r.reject_reason,r.created_at,r.reviewed_at,u.name,u.email FROM account_upgrade_requests r JOIN "user" u ON u.id=r.user_id ORDER BY r.status='pending' DESC,r.created_at DESC LIMIT 100`),
    pool.query(`SELECT t.id,t.subject,t.body,t.status,t.staff_note,t.created_at,t.updated_at,u.name,u.email FROM support_tickets t JOIN "user" u ON u.id=t.user_id ORDER BY t.status='closed',t.created_at DESC LIMIT 100`),
    pool.query("SELECT coalesce(sum(cash_balance_fen),0)::bigint AS balance_fen,coalesce(sum(total_spent_fen),0)::bigint AS spent_fen,(SELECT coalesce(sum(amount_fen),0)::bigint FROM billing_ledger WHERE kind='recharge') AS recharged_fen FROM billing_accounts"),
    pool.query('SELECT coalesce(sum(granted_yuan),0) AS granted_yuan,coalesce(sum(spent_yuan),0) AS spent_yuan,count(*)::int AS accounts FROM employee_credit_accounts')]);
-  res.json({models,customers:customers.rows,upgrades:upgrades.rows,tickets:tickets.rows,cash:cash.rows[0],credit:credit.rows[0]});
- });
- app.post('/api/staff/upgrades/:request/:decision',requireStaff,async(req,res)=>{
-  requireBusiness(req);const decision=req.params.decision,requestId=id(req.params.request);
-  if(!['approve','reject'].includes(decision))throw new HttpError(404,'操作不存在');
-  const reason=decision==='reject'?text(req.body?.reason,'驳回原因',500):null;
-  const result=await transaction(pool,async db=>{
-   const row=(await db.query('SELECT * FROM account_upgrade_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
-   if(!row)throw new HttpError(404,'申请不存在');if(row.status!=='pending')throw new HttpError(409,'申请已处理');
-   if(decision==='reject'){
-    await db.query("UPDATE account_upgrade_requests SET status='rejected',reject_reason=$2,reviewed_by=$3,reviewed_at=now() WHERE id=$1",[row.id,reason,req.staff.subject]);
-    await audit(db,req.actor,'account_upgrade.rejected',null,row.id,{reason});return {status:'rejected'};
-   }
-   const org=(await db.query('INSERT INTO organizations(name,created_by) VALUES($1,$2) RETURNING id',[row.legal_name,row.user_id])).rows[0];
-   await db.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'owner')",[org.id,row.user_id]);
-   // The cash account keeps its id, so the append-only ledger stays untouched.
-   await db.query('UPDATE billing_accounts SET owner_id=NULL,organization_id=$2 WHERE owner_id=$1',[row.user_id,org.id]);
-   await db.query("UPDATE account_upgrade_requests SET status='approved',organization_id=$2,reviewed_by=$3,reviewed_at=now() WHERE id=$1",[row.id,org.id,req.staff.subject]);
-   await audit(db,req.actor,'account_upgrade.approved',org.id,row.id);return {status:'approved',organization_id:org.id};
-  });
-  res.json(result);
+  res.json({models,customers:customers.rows,tickets:tickets.rows,cash:cash.rows[0],credit:credit.rows[0]});
  });
  app.get('/api/staff/lab/channels',requireStaff,async(req,res)=>{requireTechnical(req);res.json(await channelList());});
  app.post('/api/staff/lab/channels/:model',requireStaff,async(req,res)=>{

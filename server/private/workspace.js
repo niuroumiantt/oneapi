@@ -6,7 +6,7 @@ const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
 const att = v => esc(v ?? '');
 const COMMERCE_NAV = [
  ['工作台', [['home','商务工作台']]],
- ['客户', [['customers','客户档案'], ['upgrades','企业认证审核']]],
+ ['客户', [['customers','客户档案']]],
  ['客户支持', [['tickets','工单与反馈'], ['answers','快捷问答库']]],
  ['推广与合作', [['acquisition','商务概览'], ['cw','VIP 招募与管理'], ['direct','直营客户与折扣码'], ['promotions','VIP 推广与返佣'], ['approvals','审批中心']]],
  ['产品与供应', [['products','模型与产品'], ['suppliers','上游供应商'], ['discounts','促销与折扣']]]
@@ -48,8 +48,8 @@ const SUBTITLES = {
  overview: '收入、成本、利润和今天要处理的事。', pnl: '按月看收入、成本和毛利，按产品、客户、上游拆开。', payments: '客户付款订单与原路退款。',
  transfers: '对公转账：财务登记实付与官价面额，复核后入账。',
  invoices: '开给客户的销项发票，和上游开给我们的进项发票。', payables: '付给上游的充值和结算款，对照收到的发票。',
- suppliers: '上游档案、编码、联系人和采购成本。', customers: '下游客户档案、编码、分群和跟进记录。', upgrades: '个人账号升级为企业账号的审核。',
- products: '在售产品的价格、用量和上架流程。', discounts: '促销活动，以及对客户、分群授予的折扣。', tickets: '一线支持：回复、分类、转技术。', answers: '标准问答，回复工单时一键引用。'
+ suppliers: '上游档案、编码、联系人和采购成本。', customers: '下游客户档案、编码、分群和跟进记录。',
+ products: '在售模型的价格、近 30 天用量、失败率与风险，一页看全。', discounts: '促销活动，以及对客户、分群授予的折扣。', tickets: '一线支持：回复、分类、转技术。', answers: '标准问答，回复工单时一键引用。'
 };
 if(!ownerSurface)Object.assign(SUBTITLES,{direct:'生成与管理自己的客户推广码。',promotions:'查看负责 VIP 的推广码与使用情况。'});
 if(!ownerSurface)Object.assign(SUBTITLES,{
@@ -74,14 +74,10 @@ const LABEL = {
  method: { bank: '对公转账', alipay: '支付宝', wechat: '微信', card: '信用卡', other: '其他' },
  supplier: { candidate: '待核验', reviewing: '核验中', blocked: '暂停' },
  source: { official: '官方', authorized_reseller: '授权经销商', cloud_provider: '云服务商', unconfirmed: '待核验' },
- conclusion: { passed: '基础验收通过', failed: '测试失败', inconclusive: '待核验' },
- usage: { matched: '金额已核对', mismatched: '金额存在差异', not_checked: '账单待核' },
- listing: { requested: '等待技术发布', published: '目录已发布', withdrawn: '已撤回' },
  refund: { pending: '处理中', succeeded: '已退回', failed: '渠道拒绝' },
  transfer: { pending: '待复核', approved: '已入账', rejected: '已驳回' },
  channel: { alipay_f2f: '支付宝（电脑网站）', wechat_native: '微信支付' },
  order: { pending: '待付款', paid: '已付款', closed: '已关闭' },
- upgrade: { pending: '待审核', approved: '已通过', rejected: '已驳回' }
 };
 const TONE = { issued: 'good', active: 'good', paid: 'good', approved: 'good', succeeded: 'good', requested: 'warn', pending: 'warn', open: 'warn', in_progress: 'warn', scheduled: 'warn', key: 'good', risk: 'bad', failed: 'bad', rejected: 'off', voided: 'off', reversed: 'off', expired: 'off', revoked: 'off', closed: 'off', lost: 'off' };
 const pill = (group, key) => `<span class="pill ${TONE[key] || ''}">${esc(LABEL[group][key] || key)}</span>`;
@@ -222,7 +218,6 @@ const ownerTasks = [
  ['approvals','vip_activation_exception_pending','VIP 开通特批'],
  ['approvals','direct_discounts_pending','客户推广折扣待审批'],
  ['discounts','discounts_pending','通用折扣待审批'],
- ['upgrades','upgrades','企业认证待审核'],
  ['tickets','tickets','客户工单待处理'],
  ['transfers','bank_transfers_pending','对公到账待复核'],
  ['invoices','invoices_requested','发票待开具'],
@@ -296,7 +291,7 @@ pages.overview = () => {
   html += `<div class="metrics">${metric('本月已确认收入', yuan(a.revenue), '客户现金实际扣费')}${metric('本月上游成本', yuan(a.upstream_cost), `其中销售 ${yuan(a.sales_cost)}，测试与系统 ${yuan(a.other_cost)}`)}${metric('本月毛利', yuan(a.gross_profit), '已确认收入 − 上游成本', a.gross_profit < 0)}${metric('本月净现金流', yuan(k.net), `收款 ${yuan(k.received)} − 退款 ${yuan(k.refunded)} − 付上游 ${yuan(k.supplier_paid)} − 渠道费 ${yuan(k.channel_cost)}`, k.net < 0)}</div>`;
   if (!a.revenue && a.credit_list) html += `<div class="callout">本月还没有现金收入：客户调用目前只扣公司发放的内部额度（按标价 ${yuan(a.credit_list)}），不计入收入。按标价计算的毛利率为 ${pct(a.list_margin)}。</div>`;
  }
- html += section('今天要处理', `<div class="todo">${todo('cw', c.vip_pending, '待面试的 VIP 申请')}${todo('approvals', c.vip_discount_pending, '待特批的 VIP 付款折扣')}${todo('approvals', c.vip_activation_exception_pending, '待审批的 VIP 原单特批')}${todo('upgrades', c.upgrades, '待审企业认证')}${todo('tickets', c.tickets, '未关闭工单')}${todo('invoices', c.invoices_requested, '待开票申请')}${todo('transfers', c.bank_transfers_pending, '对公待复核')}${todo('payments', c.refunds_pending, '退款待确认')}${todo('discounts', c.discounts_pending, '待审批折扣')}${todo('products', c.models_paused, '已暂停的产品')}</div>`);
+ html += section('今天要处理', `<div class="todo">${todo('cw', c.vip_pending, '待面试的 VIP 申请')}${todo('approvals', c.vip_discount_pending, '待特批的 VIP 付款折扣')}${todo('approvals', c.vip_activation_exception_pending, '待审批的 VIP 原单特批')}${todo('tickets', c.tickets, '未关闭工单')}${todo('invoices', c.invoices_requested, '待开票申请')}${todo('transfers', c.bank_transfers_pending, '对公待复核')}${todo('payments', c.refunds_pending, '退款待确认')}${todo('discounts', c.discounts_pending, '待审批折扣')}${todo('products', c.models_paused, '已暂停的产品')}</div>`);
  html += section('经营概况', `<div class="metrics">${metric('企业客户', c.enterprises, `个人客户 ${c.individuals}，近 30 天新增 ${c.customers_new_30d}`)}${metric('近 30 天活跃用户', c.users_active_30d, '有过模型调用')}${metric('在售产品运行中', `${running} / ${models.length}`, '运行状态由技术后台维护')}${metric('上游供应商', c.suppliers, `生效中的折扣授权 ${c.discounts_active} 条`)}</div>`);
  if (f) html += section('近 12 个月', `<div class="panel pad">${monthChart(f.series)}</div>`, '<button class="link" data-go="pnl">查看经营损益 →</button>');
  html += section('近 30 天调用最多的客户', table(['编码', '客户', '类型', ['30 天调用'], '最近调用'], state.dash.top_customers.map(r => `<tr class="clickable" data-customer="${att(r.id)}"><td><code>${esc(r.code)}</code></td><td><b>${esc(r.name)}</b><small>${esc(r.kind === 'personal' ? r.orgs || r.email : r.email)}</small></td><td>${pill('kind', r.kind)}</td>${num(r.calls_30d)}<td>${when(r.last_call_at)}</td></tr>`).join(''), '近 30 天还没有客户调用。'));
@@ -378,15 +373,54 @@ pages.customers = d => {
   + `<p style="margin-top:10px">${ownerSurface?'点一行查看详情、分配负责人、管理客户阶段和分群。':'点一行查看资料、更新跟进阶段、添加联系记录。客户归属和优惠分群由老板维护。'}</p>`;
 };
 
-pages.upgrades = () => section('企业升级申请', table(['企业', '信用代码', '联系人', '申请人', '状态', '操作'], state.biz.upgrades.map(u => `<tr><td><b>${esc(u.legal_name)}</b><small>${when(u.created_at)}</small></td><td>${esc(u.credit_code)}</td><td>${esc(u.contact_name)}<small>${esc(u.contact_phone)}</small></td><td>${esc(u.name)}<small>${esc(u.email)}</small></td><td>${pill('upgrade', u.status)}${u.reject_reason ? `<small>${esc(u.reject_reason)}</small>` : ''}</td><td>${u.status === 'pending' ? `<button data-act="upgrade" data-id="${att(u.id)}" data-decision="approve" data-name="${att(u.legal_name)}">通过</button> <button data-act="upgrade" data-id="${att(u.id)}" data-decision="reject" data-name="${att(u.legal_name)}">驳回</button>` : '—'}</td></tr>`).join(''), '没有升级申请。'), '', '通过后该账号转为企业账号并获得企业客户编码，不能降级。');
 
+// 模型与产品：一页高度的看板。数字在上，一览表在左，占比与关注事项在右；上架、发布和验收属于技术后台。
+const PRODUCT_COLORS = ['#ff4f00', '#2f7de1', '#17a673', '#8e2deb', '#f5a009', '#e0457b', '#0fb5ba', '#5b6478'];
+const shortNumber = v => { const n = Number(v || 0); return n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)); };
+const ago = v => { if (!v) return '—'; const s = (Date.now() - Date.parse(v)) / 1000; return s < 90 ? '刚刚' : s < 3600 ? Math.round(s / 60) + ' 分钟前' : s < 86400 ? Math.round(s / 3600) + ' 小时前' : Math.round(s / 86400) + ' 天前'; };
 pages.products = () => {
- const o = state.overview, byProduct = new Map((fin()?.current.by_product || []).map(p => [p.model_id, p])), finance = Boolean(fin());
- const reports = o.reports.map(r => `<tr><td><b>${esc(r.model_name)}</b><small>${esc(r.supplier_name)}</small></td><td>${esc(LABEL.conclusion[r.conclusion])}<small>${r.success_count}/${r.sample_count} · ${r.lab_run_id ? '服务器测试批次 ' + esc(r.lab_run_id.slice(0, 8)) : '历史人工报告，不能据此发布'}</small></td><td>${esc(LABEL.usage[r.usage_check])}</td><td>${when(r.created_at)}</td></tr>`).join('');
- return section('在售产品', table(['产品', '上游', '状态', ['标价（元 / 百万 Token）'], ['30 天调用'], ['失败'], ['30 天消耗（标价）'], ...(finance ? [['本月成本'], ['标价毛利率']] : []), '最近调用'], state.biz.models.map(m => { const p = byProduct.get(m.id); return `<tr><td><b>${esc(m.name)}</b><small>${esc(m.upstream_model)}</small></td><td>${esc(m.upstream)}</td><td>${m.paused ? `<span class="pill warn">已暂停</span><small>${esc(m.reason)}</small>` : m.routed ? '<span class="pill good">运行中</span>' : '<span class="pill off">无可用上游</span>'}</td>${num(`输入 ${esc(m.input_yuan)} · 输出 ${esc(m.output_yuan)}`, m.output_yuan)}${num(m.calls)}${num(m.failed)}${num(yuan(m.yuan), m.yuan)}${finance ? num(yuan(p?.cost), p?.cost || 0) + num(p && Number(p.list_yuan) > 0 ? pct((p.list_yuan - p.cost) / p.list_yuan) : '—') : ''}<td>${when(m.last_call_at)}</td></tr>`; }).join(''), '还没有可用的产品。'), '', '标价是官网公开价。运行、暂停和路由由技术后台维护。')
-  + section('上架准备', '<div class="workflow"><span>① 采购登记</span><span>② 技术验收</span><span>③ 商品与售价复核</span><span>④ 申请上架 → 技术发布</span></div>' + table(['商品', '上架条件', '操作'], o.products.map(p => `<tr><td><b>${esc(p.display_name)}</b><small>${esc(p.product_code)}</small></td><td>${p.ready ? '<strong class="good">验收与商业复核已齐备</strong>' : esc(p.reason)}</td><td>${o.can_manage ? `<button data-act="listing" data-id="${att(p.id)}" ${p.ready ? '' : 'disabled'}>申请上架</button>` : '只读'}</td></tr>`).join(''), '还没有商品草稿。'), '<a href="/#ops/products">商品与售价复核 ↗</a>')
-  + section('发布记录', table(['商品', '状态', '操作'], o.listings.map(l => `<tr><td>${esc(l.display_name)}<small>版本 ${esc(l.id.slice(0, 8))}</small></td><td>${esc(LABEL.listing[l.status])}</td><td>${o.can_manage && l.status !== 'withdrawn' ? `<button data-act="withdraw" data-id="${att(l.id)}">撤回 / 下架</button>` : '—'}</td></tr>`).join(''), '还没有发布记录。'), '', '目录发布只展示已批准的产品与价格；不自动开启收款或客户调用。依据改变后，旧发布会自动隐藏。')
-  + section('技术验收结果', table(['供应商 / 型号', '真实测试', '计量核对', '交付时间'], reports, '还没有验收报告。'), '', '基础题验收不等于型号真实性、容量或 SLA 全面验收。');
+ const models = state.biz.models, byProduct = new Map((fin()?.current.by_product || []).map(p => [p.model_id, p])), finance = Boolean(fin());
+ const color = new Map(models.map((m, i) => [m.id, PRODUCT_COLORS[i % PRODUCT_COLORS.length]]));
+ const sum = key => models.reduce((n, m) => n + Number(m[key] || 0), 0);
+ const calls = sum('calls'), failed = sum('failed'), spend = sum('yuan'), tokens = sum('tokens');
+ const running = models.filter(m => m.routed && !m.paused).length, paused = models.filter(m => m.paused).length;
+ const byCalls = [...models].sort((a, b) => Number(b.calls) - Number(a.calls) || String(a.name).localeCompare(String(b.name)));
+ const top = byCalls[0] && Number(byCalls[0].calls) > 0 ? byCalls[0] : null, maxCalls = Math.max(1, ...models.map(m => Number(m.calls)));
+ const margin = p => p && Number(p.list_yuan) > 0 ? (Number(p.list_yuan) - Number(p.cost)) / Number(p.list_yuan) : null;
+ const all = [...byProduct.values()], listSum = all.reduce((n, p) => n + Number(p.list_yuan || 0), 0), costSum = all.reduce((n, p) => n + Number(p.cost || 0), 0);
+ const overall = listSum > 0 ? (listSum - costSum) / listSum : null;
+ const kpi = (label, value, hint, accent = false) => `<div class="fk${accent ? ' accent' : ''}"><span>${label}</span><strong>${value}</strong><small>${hint}</small></div>`;
+ const kpis = kpi('在售模型', `${models.length}`, `运行中 ${running}${paused ? ` · <b class="warn-text">暂停 ${paused}</b>` : ''}`)
+  + kpi('30 天调用', Number(calls).toLocaleString('zh-CN'), failed ? `失败 ${failed} · 失败率 ${pct(failed / Math.max(1, calls))}` : '全部成功', true)
+  + kpi('30 天消耗（标价）', yuan(spend), `${shortNumber(tokens)} Token`)
+  + kpi('最热模型', top ? esc(top.name) : '—', top ? `占调用 ${pct(Number(top.calls) / Math.max(1, calls))}` : '30 天内还没有调用')
+  + (finance ? kpi('本月标价毛利率', pct(overall), `标价 ${yuan(listSum)} · 上游成本 ${yuan(costSum)}`) : '');
+ const rows = byCalls.map(m => {
+  const p = byProduct.get(m.id), mg = margin(p), rate = Number(m.calls) ? Number(m.failed) / Number(m.calls) : null;
+  const flag = m.paused ? ` <span class="pill warn" title="${att(m.reason)}">已暂停</span>` : m.routed ? '' : ' <span class="pill off">无上游</span>';
+  return `<tr><td><i class="fdot" style="background:${color.get(m.id)}"></i><b>${esc(m.name)}</b>${flag}<small>${esc(m.upstream_model)}</small></td>`
+   + num(`${esc(m.input_yuan)} / <b>${esc(m.output_yuan)}</b>`, m.output_yuan)
+   + `<td class="num" data-sort="${att(m.calls)}"><span class="fbar"><i style="width:${Math.round(Number(m.calls) / maxCalls * 100)}%;background:${color.get(m.id)}"></i></span><b>${Number(m.calls).toLocaleString('zh-CN')}</b></td>`
+   + num(rate === null ? '—' : `<span class="${rate >= 0.05 ? 'neg-text' : ''}">${pct(rate)}</span>`, rate ?? -1)
+   + num(yuan(m.yuan), m.yuan) + (finance ? num(mg === null ? '—' : `<span class="${mg < 0 ? 'neg-text' : ''}">${pct(mg)}</span>`, mg ?? -9) : '')
+   + `<td class="num" data-sort="${att(m.last_call_at || '')}">${ago(m.last_call_at)}</td></tr>`;
+ }).join('');
+ const grid = `<table><thead><tr><th>模型</th><th class="num">标价 入 / <b>出</b></th><th class="num">30 天调用</th><th class="num">失败率</th><th class="num">消耗（标价）</th>${finance ? '<th class="num">本月毛利率</th>' : ''}<th class="num">最近调用</th></tr></thead><tbody>${rows || `<tr><td colspan="${finance ? 7 : 6}" class="empty">还没有可用的产品。</td></tr>`}</tbody></table>`;
+ const bySpend = [...models].sort((a, b) => Number(b.yuan) - Number(a.yuan)), shareBase = spend > 0 ? spend : 1;
+ const stack = spend > 0 ? `<div class="fstack">${bySpend.filter(m => Number(m.yuan) > 0).map(m => `<i style="width:${Number(m.yuan) / shareBase * 100}%;background:${color.get(m.id)}" title="${att(m.name)} ${pct(Number(m.yuan) / shareBase)}"></i>`).join('')}</div>` : '<p class="note">30 天内还没有消耗。</p>';
+ const legend = bySpend.filter(m => Number(m.yuan) > 0).slice(0, 5).map(m => `<li><i class="fdot" style="background:${color.get(m.id)}"></i><span>${esc(m.name)}</span><b>${pct(Number(m.yuan) / shareBase)}</b><small>${yuan(m.yuan)}</small></li>`).join('');
+ const watch = [];
+ for (const m of models) {
+  const p = byProduct.get(m.id), mg = margin(p), rate = Number(m.calls) ? Number(m.failed) / Number(m.calls) : 0;
+  if (m.paused) watch.push(['warn', `${m.name} 已暂停`, m.reason || '技术后台暂停了这个模型']);
+  if (Number(m.calls) >= 20 && rate >= 0.05) watch.push(['bad', `${m.name} 失败率 ${pct(rate)}`, `${m.failed} / ${m.calls} 次调用失败`]);
+  if (finance && mg !== null && mg < 0) watch.push(['warn', `${m.name} 本月毛利率 ${pct(mg)}`, '上游成本高于标价']);
+  if (!m.paused && Number(m.calls) === 0) watch.push(['info', `${m.name} 30 天无调用`, '在售但没有客户使用']);
+ }
+ const order = { bad: 0, warn: 1, info: 2 }, shown = watch.sort((a, b) => order[a[0]] - order[b[0]]).slice(0, 6);
+ const attention = shown.length ? `<ul class="fwatch">${shown.map(([tone, title, hint]) => `<li class="${tone}"><i></i><span><b>${esc(title)}</b><small>${esc(hint)}</small></span></li>`).join('')}</ul>` : '<p class="note">运行正常，没有需要关注的事项。</p>';
+ return `<div class="fit-dash"><div class="fit-kpis">${kpis}</div><div class="fit-main"><section class="fit-card fit-table"><header><h2>模型一览</h2><small>近 30 天 · 价格单位：元 / 百万 Token · 标价为官网公开价</small></header><div class="fit-scroll">${grid}</div></section>`
+  + `<div class="fit-side"><section class="fit-card"><header><h2>消耗占比</h2><small>近 30 天 · 按标价</small></header>${stack}<ul class="flegend">${legend}</ul></section><section class="fit-card fit-watch"><header><h2>需要关注</h2>${shown.length ? `<span class="pill ${shown[0][0] === 'bad' ? 'bad' : 'warn'}">${shown.length}</span>` : ''}</header>${attention}</section></div></div></div>`;
 };
 
 const audienceText = g => g.audience === 'customer' ? `<code>${esc(g.customer_code)}</code> ${esc(g.customer_name)}` : g.audience === 'tag' ? `分群 <span class="pill">${esc(g.tag)}</span>` : '全部客户';
@@ -499,7 +533,7 @@ document.addEventListener('toggle',e=>{const group=e.target;if(!group.matches?.(
 function drawNav(page) {
  for(const group of document.querySelectorAll?.('#nav details[data-nav-group]')||[])navOpen.set(group.dataset.navGroup,group.open);
 
- const c = state.dash.counts, counts = { pending: state.sales?.actionCount, tickets: c.tickets, upgrades: c.upgrades, invoices: c.invoices_requested, transfers: c.bank_transfers_pending, discounts: c.discounts_pending };
+ const c = state.dash.counts, counts = { pending: state.sales?.actionCount, tickets: c.tickets, invoices: c.invoices_requested, transfers: c.bank_transfers_pending, discounts: c.discounts_pending };
  $('#nav').innerHTML = NAV.filter(([, , gate]) => !gate || state.dash.staff[gate]).map(([group, items]) => {
   const buttons=items.map(([key,label])=>`<button data-tab="${key}" class="${page===key?'active':''}" ${page===key?'aria-current="page"':''}>${label}${counts[key]?`<span class="count">${counts[key]}</span>`:''}</button>`).join('');
   if(group==='工作台'||group==='员工工作台')return `<div class="nav-home">${buttons}</div>`;
@@ -511,6 +545,7 @@ function drawNav(page) {
 async function draw() {
  const page = currentPage(), content = $('#content');
  document.body.classList.toggle('code-screen',['direct','promotions'].includes(page)||Boolean(ui.codeActivity));
+ document.body.classList.toggle('fit-screen',page==='products');
  if(ui.codeActivity&&['direct','promotions'].includes(page)){content.innerHTML=`<iframe class="staff-code-activity" title="推广码收支明细" src="/code-activity.html?audience=staff&amp;kind=${ui.codeActivity.kind}&amp;code=${encodeURIComponent(ui.codeActivity.id)}"></iframe>`;return;}
  const channel=promotionChannel(page);
  if(!ownerSurface&&channel&&channel!==ui.promotionChannel){ui.promotionSearch||={};if(ui.promotionChannel)ui.promotionSearch[ui.promotionChannel]=ui.acquisitionQuery||'';ui.acquisitionQuery=ui.promotionSearch[channel]||'';ui.promotionChannel=channel;}
@@ -543,8 +578,8 @@ async function draw() {
   return;
  }
  const source = SOURCES[page]?.();
- const needsOverview = ['suppliers', 'products'].includes(page);
- const needsBusiness = ['overview', 'products', 'upgrades'].includes(page);
+ const needsOverview = ['suppliers'].includes(page);
+ const needsBusiness = ['overview', 'products'].includes(page);
  const needsFinance = ['overview', 'products', 'home'].includes(page)&& (page!=='home'||financeSurface||Boolean(state.dash?.finance));
  const needsChannel = financeSurface && page==='home';
  content.innerHTML = '<div class="panel empty">正在读取…</div>';
@@ -705,12 +740,6 @@ const ACTIONS = {
  'transfer-reject': b => simple('驳回对公登记', '<label>驳回原因<textarea name="note" required rows="3" maxlength="500"></textarea></label>', async v => { await api(`business/bank-transfers/${b.dataset.id}/reject`, v); return '已驳回。'; }, '驳回'),
  'supplier-new': () => simple('建立供应商档案', `<label>供应商名称<input name="display_name" required maxlength="100"></label><label>签约主体<input name="legal_name" required maxlength="160" placeholder="以合同或营业执照为准"></label><label>服务地区<input name="region" required maxlength="80" placeholder="未知请填待确认"></label><label>来源<select name="source_type">${options(LABEL.source, 'unconfirmed')}</select></label><p>保存后自动生成供应商编码，技术人员即可录入 Key。采购授权、合同和价格仍需在档案中核验。</p>`, async v => { await api('suppliers', { ...v, service_type: 'model_api' }); return '档案已建立并共享给技术后台。'; }, '保存档案'),
  'supplier-contact'(b) { const s = cache['business/suppliers'].suppliers.find(x => x.id === b.dataset.id); simple(`<code>${esc(s.code)}</code> ${esc(s.display_name)} 的联系人`, `<label>联系人<input name="contact_name" maxlength="80" value="${att(s.contact_name)}"></label><div class="row2"><label>电话<input name="contact_phone" maxlength="40" value="${att(s.contact_phone)}"></label><label>邮箱<input name="contact_email" type="email" maxlength="254" value="${att(s.contact_email)}"></label></div>`, async v => { await api(`business/suppliers/${s.id}/contact`, v); return '联系人已保存。'; }); },
- upgrade(b) {
-  const reject = b.dataset.decision === 'reject';
-  simple(`${reject ? '驳回' : '通过'}企业升级：${esc(b.dataset.name)}`, reject ? '<label>驳回原因（申请人可见）<textarea name="reason" required rows="3" maxlength="500"></textarea></label>' : '<p>通过后该账号转为企业账号，现金账户归入企业，不能降级。</p><label class="check"><input type="checkbox" required> 我已核对企业全称和统一社会信用代码</label>', async v => { await api(`upgrades/${b.dataset.id}/${b.dataset.decision}`, { reason: v.reason || '' }); return reject ? '申请已驳回。' : '已通过，企业客户编码已生成。'; }, reject ? '驳回' : '通过');
- },
- async listing(b) { await api('workspace/listings', { product_id: b.dataset.id }); await reload(); notify('申请已送达技术后台。', true); },
- async withdraw(b) { await api(`workspace/listings/${b.dataset.id}/withdraw`, {}); await reload(); notify('已撤回。', true); },
  'acquisition-search':()=>{ui.acquisitionQuery=$('#acquisitionQuery')?.value.trim()||'';return draw();},
  'sales-ticket':async b=>{const ticket=b.dataset.id;return ticketDialog(ticket,await api('business/support?ticket='+encodeURIComponent(ticket)));},
  'vip-open':b=>{ui.vipPartner=b.dataset.id;location.hash='cw';if(currentPage()==='cw')return draw();},

@@ -1,6 +1,6 @@
  // ===== 老板的商务、财务、技术工作台：和个人控制台同一套侧栏，内容区装载对应后台。 =====
  const bossSpaces={
-  commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['upgrades','企业认证审核'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
+  commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
   finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['overview','经营概况'],['pnl','经营损益']]},
   technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };

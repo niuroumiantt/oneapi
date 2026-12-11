@@ -21,7 +21,6 @@
   return target||'personal';
  }
  function personalRedirect(view){
-  if(view==='upgrade'&&customerOrganizations().length)return workspaceTarget('workspace');
   if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'))return 'personal';
   if(personalVisible()||view==='personal/vip')return '';
   const home=workspaceTarget('workspace'),manager=me.organizations.find(o=>home==='organization/'+o.id)?.is_manager;
@@ -33,7 +32,7 @@
   const orgs=customerOrganizations();
   const intent=readModelIntent();
   if(view!=='enterprise'&&personalVisible()&&intent?.scope==='personal')return 'personal/connect/'+intent.id;
-  if(view==='enterprise'&&!orgs.length)return 'upgrade';
+  if(view==='enterprise'&&!orgs.length)return 'personal';
   if(entry&&view!=='enterprise'&&me.user.vip&&!me.user.company_employee)return 'personal/vip';
   let saved='';try{saved=localStorage.getItem(spaceKey)||'';}catch{}
   if(view!=='enterprise'&&saved==='personal'&&personalVisible())return 'personal';

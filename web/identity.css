@@ -1743,11 +1743,11 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
 .ps-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;padding:12px 0;border-bottom:1px solid var(--ph-line);font-size:13px}
 .ps-row>span,.ps-muted{color:var(--ph-muted)}
 .ps-value{overflow-wrap:anywhere}
-.personal-settings button:not(.primary),.ps-upgrade{background:none;border:0;color:var(--ph-ink);font:inherit;cursor:pointer}
+.personal-settings button:not(.primary){background:none;border:0;color:var(--ph-ink);font:inherit;cursor:pointer}
 .personal-settings .ps-row button,.ps-device-head button{font-size:12px;min-height:32px;padding:4px 0;white-space:nowrap}
 .personal-settings button:disabled{opacity:.5;cursor:default}
 .personal-settings :is(a,button):focus-visible{outline:2px solid #637a9c;outline-offset:3px}
-.ps-upgrade{display:inline-flex;align-items:center;gap:6px;margin-top:28px;font-size:12px;color:var(--ph-muted)}
+
 .personal-settings .ps-back{display:inline-flex;align-items:center;gap:6px;padding:0;min-height:32px;font-size:13px;color:var(--ph-muted);margin-bottom:20px}
 .ps-detail .panel-form{max-width:460px;margin:0}
 .ps-detail .panel-title{font-size:24px;line-height:32px;margin:0 0 12px}
@@ -1773,7 +1773,7 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
  .ps-columns{grid-template-columns:1fr;gap:22px}
  .personal-settings h2{font-size:13px;margin-bottom:4px}
  .ps-row{min-height:44px;padding:7px 0;font-size:12px}
- .ps-upgrade{margin-top:18px;font-size:11px}
+
  .ps-devices li{align-items:flex-start;justify-content:center;flex-direction:column;gap:4px;padding:12px 0}
  .ps-devices time{font-size:11px}.ps-device-head h1{margin:0}
  .ps-detail .live-form{gap:8px}.ps-detail .live-form .live-button{min-height:36px}

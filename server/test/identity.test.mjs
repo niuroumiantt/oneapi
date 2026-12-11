@@ -956,30 +956,16 @@ test('cloud cost and capacity page reads real gateway calls, is technical-staff 
  assert.ok(Math.abs(cheaper.data.model.window.bandwidth*2-r.data.model.window.bandwidth)<0.0001);
  assert.equal((await ops.call('/api/staff/capacity?days=2')).status,400);assert.equal((await ops.call('/api/staff/capacity?gateway_share=5')).status,400);
 });
-test('back office: two switches, one-way enterprise upgrade, tickets, channel pause and budgeted stress runs',async()=>{
+test('back office: two switches, tickets, channel pause and budgeted stress runs',async()=>{
  assert.equal(hasBusiness({status:'active',role:'support'}),true);assert.equal(hasBusiness({status:'active',role:'pending'}),false);assert.equal(hasBusiness({status:'suspended',role:'operations'}),false);
  const u=await user('upgrade-person'),other=await user('upgrade-other');
  assert.equal((await u.j.call('/api/platform/organizations',{method:'POST',body:{name:'Direct'}})).status,403);
- const form={legal_name:'升级测试有限公司',credit_code:'91440300ABCDEFGH1X',contact_name:'联系人',contact_phone:'13800000000'};
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:form})).status,400,'must confirm');
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,credit_code:'bad',confirm_irreversible:true}})).status,400);
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,confirm_irreversible:true}})).status,201);
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,confirm_irreversible:true}})).status,409);
- assert.equal((await u.j.call('/api/platform/me')).data.upgrade.status,'pending');
+ // The enterprise-upgrade flow is gone: no way to apply, nothing to review.
+ assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{legal_name:'x'}})).status,404);
  assert.equal((await jar().call('/api/staff/workspace/business')).status,401);
  identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
- let biz=(await admin.call('/api/staff/workspace/business')).data;let request=biz.upgrades.find(x=>x.email===u.user.email);assert.equal(request.status,'pending');assert.ok(biz.models.length>=1&&biz.models.every(m=>m.routed),'only models some upstream serves are listed');
- assert.equal((await admin.call(`/api/staff/upgrades/${request.id}/reject`,{method:'POST',body:{}})).status,400,'needs reason');
- assert.equal((await admin.call(`/api/staff/upgrades/${request.id}/reject`,{method:'POST',body:{reason:'资料不全'}})).status,200);
- assert.equal((await u.j.call('/api/platform/me')).data.upgrade.reject_reason,'资料不全');
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,confirm_irreversible:true}})).status,201,'can reapply');
- const cash=(await pool.query('INSERT INTO billing_accounts(owner_id,cash_balance_fen) VALUES($1,500) RETURNING id',[u.user.id])).rows[0].id;
- biz=(await admin.call('/api/staff/workspace/business')).data;request=biz.upgrades.find(x=>x.email===u.user.email&&x.status==='pending');
- const approved=await admin.call(`/api/staff/upgrades/${request.id}/approve`,{method:'POST',body:{}});assert.equal(approved.status,200);
- assert.equal((await admin.call(`/api/staff/upgrades/${request.id}/approve`,{method:'POST',body:{}})).status,409);
- const me=(await u.j.call('/api/platform/me')).data;assert.equal(me.upgrade.status,'approved');assert.equal(me.organizations[0].name,form.legal_name);assert.equal(me.organizations[0].is_manager,true);
- const moved=(await pool.query('SELECT owner_id,organization_id,cash_balance_fen FROM billing_accounts WHERE id=$1',[cash])).rows[0];assert.equal(moved.owner_id,null);assert.equal(moved.organization_id,approved.data.organization_id);assert.equal(Number(moved.cash_balance_fen),500);
- assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{...form,confirm_irreversible:true}})).status,409,'no second upgrade or downgrade path');
+ const biz=(await admin.call('/api/staff/workspace/business')).data;assert.equal(biz.upgrades,undefined);assert.ok(biz.models.length>=1&&biz.models.every(m=>m.routed),'only models some upstream serves are listed');
+ assert.equal((await admin.call('/api/staff/upgrades/00000000-0000-0000-0000-000000000000/approve',{method:'POST',body:{}})).status,404);
  const ticket=await other.j.call('/api/support/tickets',{method:'POST',body:{subject:'调用失败',body:'GLM 返回 500'}});assert.equal(ticket.status,201);assert.equal((await u.j.call('/api/support/tickets')).data.length,0,'tickets are private');
  assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:''}})).status,400);assert.equal((await admin.call('/api/staff/business/tickets/'+ticket.data.id+'/reply',{method:'POST',body:{body:'已恢复',close:true}})).status,200);
  const closed=(await other.j.call('/api/support/tickets')).data[0];

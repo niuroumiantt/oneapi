@@ -28,7 +28,7 @@
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
- const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/')||v.startsWith('boss/');
+ const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/')||v.startsWith('boss/');
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
@@ -1590,7 +1590,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  });
  // ===== 老板的商务、财务、技术工作台：和个人控制台同一套侧栏，内容区装载对应后台。 =====
  const bossSpaces={
-  commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['upgrades','企业认证审核'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
+  commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
   finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['overview','经营概况'],['pnl','经营损益']]},
   technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };
@@ -1826,13 +1826,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const passwordAvailable=!byPhone||phonePasswordAvailable&&typeof binding?.hasPassword==='boolean';
   const needsFreshSession=/重新登录/.test(panelData['error:sessions']||'');
   const deviceValue=needsFreshSession?'需重新登录验证':panelData['error:sessions']?'暂时无法读取':sessions?`${sessions.length} 个有效会话`:'正在读取…';
-  const upgrade=!(me.organizations||[]).length?`<a class="ps-upgrade" href="#upgrade">${me.upgrade?.status==='pending'?'企业升级审核中':'升级为企业账号'}${ico('arrow-up-right')}</a>`:'';
   const vipBlock=vip?`<section><h2>VIP</h2>${row('月账单','每月 1 日送达',action('查看','vip-inbox'))}${row('资料与合同','编号、合同与收款账户',action('查看','vip-profile'))}<p class="ps-muted"><a href="#personal/vip">打开 VIP 工作台</a></p></section>`:'';
-  return `<section class="personal-api personal-settings"><h1>账户设置</h1><div class="ps-columns"><section><h2>账户资料</h2>${row('姓名',esc(me.user.name||'—'))}${!byPhone&&me.user.email?row('登录邮箱',esc(me.user.email)):''}${phone?row('手机号',phoneValue,phoneAction):''}</section><section><h2>账户安全</h2>${row('登录密码',byPhone?(binding?.hasPassword?'已设置':'短信验证码登录'):'密码登录',passwordAvailable?action(passwordLabel,'password'):'')}${row('登录设备',deviceValue,needsFreshSession?action('查看说明','devices'):panelData['error:sessions']?errorRetry('sessions'):action('查看','devices',!sessions))}</section>${vipBlock}</div>${upgrade}</section>`;
+  return `<section class="personal-api personal-settings"><h1>账户设置</h1><div class="ps-columns"><section><h2>账户资料</h2>${row('姓名',esc(me.user.name||'—'))}${!byPhone&&me.user.email?row('登录邮箱',esc(me.user.email)):''}${phone?row('手机号',phoneValue,phoneAction):''}</section><section><h2>账户安全</h2>${row('登录密码',byPhone?(binding?.hasPassword?'已设置':'短信验证码登录'):'密码登录',passwordAvailable?action(passwordLabel,'password'):'')}${row('登录设备',deviceValue,needsFreshSession?action('查看说明','devices'):panelData['error:sessions']?errorRetry('sessions'):action('查看','devices',!sessions))}</section>${vipBlock}</div></section>`;
  }
  function settingsContent(org=null){
   if(!org)return personalSettingsContent();
-  const manager=Boolean(org&&lastOrg?.permissions?.manager),role=lastOrg?.membership?.role,list=panelData.sessions,u=me.upgrade;
+  const manager=Boolean(org&&lastOrg?.permissions?.manager),role=lastOrg?.membership?.role,list=panelData.sessions;
   const depts=org?lastOrg?.departments||[]:[];
   const smsBinding=panelData.smsBinding;
   const phone=phoneLoginAvailable||me.user.phoneOnly;
@@ -1847,17 +1846,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const infoGroup=(title,rows)=>`<div class="settings-info-group"><h3>${esc(title)}</h3>${rows.join('')}</div>`;
   const infoRow=window.SiteHeader.profileRow;
   const phoneRow=phone?infoRow('短信登录',smsBinding?.lastFour?'手机号尾号 '+esc(smsBinding.lastFour):smsBinding?'未绑定手机号':panelData['error:smsBinding']?'暂时无法读取':'正在读取…',!me.user.phoneOnly?`<div class="settings-info-action">${btn(smsBinding?.lastFour?'更换手机号':'绑定手机号','sms-bind','','quiet')}</div>`:'')+'':infoRow('短信登录','未开放');
-  const account=`<div class="panel-settings">${accountHead}${infoGroup('账户资料',[infoRow('姓名',esc(name)),...(!me.user.phoneOnly&&me.user.email?[infoRow('登录邮箱',esc(me.user.email))]:[]),...(phone?[phoneRow]:[])])}${infoGroup('企业资料',org?[infoRow('企业',esc(org.name)),infoRow('我的身份',customerRoles[role]||'企业成员'),infoRow('权限范围',manager?'管理全公司的员工、额度和用量':'使用自己的额度和 Key'),infoRow('服务区域',org.region==='CN'?'中国区':esc(org.region||'中国区'))]:[infoRow('姓名',esc(name)),infoRow('登录邮箱',esc(me.user.email||'未绑定邮箱')),infoRow('账户类型','个人账号')])}${u?.status==='pending'?infoGroup('企业升级',[infoRow('状态','审核中')]):''}${manager&&teamUsage?infoGroup('企业设置',[infoRow('调用摘要记录',teamUsage.summaries_enabled?'已开启 · 保存最后一条提问的前 60 个字，30 天后删除':'未开启 · 只记录时间、模型、来源和费用',`<div class="settings-info-action">${btn(teamUsage.summaries_enabled?'关闭调用摘要':'开启调用摘要','toggle-summaries','','quiet')}${btn('查看操作记录','org-audit','','quiet')}</div>`)]):''}</div>`;
+  const account=`<div class="panel-settings">${accountHead}${infoGroup('账户资料',[infoRow('姓名',esc(name)),...(!me.user.phoneOnly&&me.user.email?[infoRow('登录邮箱',esc(me.user.email))]:[]),...(phone?[phoneRow]:[])])}${infoGroup('企业资料',org?[infoRow('企业',esc(org.name)),infoRow('我的身份',customerRoles[role]||'企业成员'),infoRow('权限范围',manager?'管理全公司的员工、额度和用量':'使用自己的额度和 Key'),infoRow('服务区域',org.region==='CN'?'中国区':esc(org.region||'中国区'))]:[infoRow('姓名',esc(name)),infoRow('登录邮箱',esc(me.user.email||'未绑定邮箱')),infoRow('账户类型','个人账号')])}${manager&&teamUsage?infoGroup('企业设置',[infoRow('调用摘要记录',teamUsage.summaries_enabled?'已开启 · 保存最后一条提问的前 60 个字，30 天后删除':'未开启 · 只记录时间、模型、来源和费用',`<div class="settings-info-action">${btn(teamUsage.summaries_enabled?'关闭调用摘要':'开启调用摘要','toggle-summaries','','quiet')}${btn('查看操作记录','org-audit','','quiet')}</div>`)]):''}</div>`;
   const password=passwordSettings(smsBinding);
   const devices=panelData['error:sessions']?`<p class="live-small" role="status">${esc(panelData['error:sessions'])}</p>`:!list?panelLoading:`<p class="live-small">${list.length} 个有效会话。需要时可一次退出其他设备。</p>${btn('退出其他设备','revoke-others','','quiet')}<div class="live-session-list">${list.map(s=>`<article><b>${esc((s.userAgent||'未知设备').slice(0,100))}</b><small>创建于 ${new Date(s.createdAt).toLocaleString('zh-CN')}</small></article>`).join('')}</div>`;
   const departments=`<div class="dept-panel"><p class="live-small">员工申请加入、管理者编辑成员时，只能从这里选部门。改名会同步到所有成员；改成已有部门的名字会把两个部门合并；删除后，成员回到“未分组”。</p><form id="live-dept-create" class="dept-add"><input name="name" maxlength="40" required placeholder="新部门名称，例如：销售部" aria-label="新部门名称"><button class="live-button primary" type="submit">添加部门</button><div role="status"></div></form><div class="dept-list">${depts.map(d=>`<div class="dept-row"><span><b>${esc(d.name)}</b><small>${d.members} 位成员</small></span>${btn('改名','dept-rename',`data-id="${esc(d.id)}" data-name="${esc(d.name)}"`,'quiet')}${btn('删除','dept-delete',`data-id="${esc(d.id)}" data-name="${esc(d.name)}" data-members="${d.members}"`,'quiet')}</div>`).join('')||'<p class="personal-model-empty">还没有部门。添加后，员工和管理者就能从列表中选择。</p>'}</div></div>`;
   // 合并为单页：账户资料、修改密码、登录会话（企业再附部门），去掉多余 tab。
   return `<div class="settings-single"><section class="settings-block"><div class="settings-block-head">${ico('user-round')}<h2>${org?'企业与账户':'账户资料'}</h2></div>${account}</section><section class="settings-block"><div class="settings-block-head">${ico('shield-check')}<h2>${passwordLabel}</h2></div>${password}</section>${manager?`<section class="settings-block"><div class="settings-block-head">${ico('users-round')}<h2>部门管理</h2></div>${departments}</section>`:''}<section class="settings-block"><div class="settings-block-head">${ico('clock')}<h2>登录会话</h2></div>${devices}</section></div>`;
- }
- function upgradePage(){
-  const u=me.upgrade,pending=u?.status==='pending',rejected=u?.status==='rejected';
-  if(u?.status==='approved'){location.hash='organization/'+u.organization_id;return;}
-  panelOrg=null;panelRedraw=null;mount(panelPage(null,'settings',panelBody(`<section class="pc-tab-page"><div class="pc-tab-body"><div class="panel-form"><h2 class="panel-title">升级为企业账号</h2><p class="live-small">企业账号在个人账号全部功能上，增加员工管理、全公司用量和额度分配。</p>${pending?`<h3>申请审核中</h3><p class="live-small">${esc(u.legal_name)} 的升级申请已提交，审核通过后个人工作区会转为企业空间。审核期间可以照常使用。</p>`:`${rejected?note('上次申请未通过：'+u.reject_reason,true):''}<form id="live-upgrade" class="live-form"><label>企业全称<input name="legal_name" required maxlength="160"></label><label>统一社会信用代码<input name="credit_code" required minlength="18" maxlength="18"></label><label>联系人<input name="contact_name" required maxlength="80"></label><label>联系电话<input name="contact_phone" required maxlength="40"></label><label class="demo-check"><input type="checkbox" name="confirm_irreversible" value="yes" required> 我确认升级后不能降级，现有余额和 Key 归入企业。</label><div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">提交升级申请</button></form>`}</div></div></section>`)));
  }
  function supportPage(){if(supportOwner&&supportOwner!==me.user.id)panelData={tickets:null,sessions:null};panelOrg=null;panelRedraw=supportPage;const redraw=()=>{if(current==='support')supportPage();};loadPanelData('tickets','/api/support/tickets',redraw);loadPanelData('answers','/api/support/answers',redraw);if(me.user.vip&&!me.user.company_employee)loadPanelData('cwMe','/api/cw/me',redraw);mount(panelPage(null,'support',panelBody(supportContent())));}
  function securityPage(){
@@ -2760,7 +2754,6 @@ const rechargeAmounts=data=>{
   return target||'personal';
  }
  function personalRedirect(view){
-  if(view==='upgrade'&&customerOrganizations().length)return workspaceTarget('workspace');
   if(me?.user?.company_employee&&(personalBillingRoute(view)||view==='support'||view==='personal/compare'))return 'personal';
   if(personalVisible()||view==='personal/vip')return '';
   const home=workspaceTarget('workspace'),manager=me.organizations.find(o=>home==='organization/'+o.id)?.is_manager;
@@ -2772,7 +2765,7 @@ const rechargeAmounts=data=>{
   const orgs=customerOrganizations();
   const intent=readModelIntent();
   if(view!=='enterprise'&&personalVisible()&&intent?.scope==='personal')return 'personal/connect/'+intent.id;
-  if(view==='enterprise'&&!orgs.length)return 'upgrade';
+  if(view==='enterprise'&&!orgs.length)return 'personal';
   if(entry&&view!=='enterprise'&&me.user.vip&&!me.user.company_employee)return 'personal/vip';
   let saved='';try{saved=localStorage.getItem(spaceKey)||'';}catch{}
   if(view!=='enterprise'&&saved==='personal'&&personalVisible())return 'personal';
@@ -2877,7 +2870,7 @@ const rechargeAmounts=data=>{
    if(personalBillingRoute(view)||view.startsWith('billing/organization/'))await billingPage(ticket,earlyBilling);
    else if(view==='demo/personal'||view.startsWith('demo/organization/'))await demoPage(ticket);
    else if(view.startsWith('organization/')){const [orgId,section]=view.slice(13).split('/');if(lastOrg?.organization?.id===orgId&&Date.now()-orgLoadedAt<orgFreshMs){orgTab=orgSection(section);organizationV2(lastOrg);warmOrg(orgId);}else{const creditPromise=fetchOrgCredit(orgId,Boolean(me.organizations?.find(o=>o.id===orgId)?.is_manager));const data=await api('/api/platform/organizations/'+encodeURIComponent(orgId));const credit=await creditPromise;if(ticket===generation){orgTab=orgSection(section);employeeCredit=credit.status;teamUsage=credit.team;orgLoadedAt=Date.now();organizationV2(data);warmOrg(orgId);}}}
-   else if(view==='upgrade')upgradePage();else if(view==='support')supportPage();
+   else if(view==='support')supportPage();
    else if(view==='security')securityPage();else await account(ticket,earlyBilling,earlyAccount);
   }catch(e){if(ticket!==generation)return;if(e.status===401){me=null;authForm();}else mount(hero('YOUR WORKSPACE','暂时无法打开这个空间。','请核对账号及企业权限。')+note(e.message,true)+'<a class="live-button" href="#workspace">返回工作台</a>');}
  }
@@ -3131,7 +3124,6 @@ document.addEventListener('change',e=>{
    else if(action==='resend'){const email=host.querySelector('[name=email]').value;if(!email)throw Error('请先填写邮箱。');await api('/api/auth/send-verification-email',{email,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+current});message.innerHTML=verificationHelp(false);}
    else if(action==='boss-fold'){bossFold(b.dataset.group);}
    else if(action==='logout'){if(b.dataset.sessionKind==='staff'){await api('/api/staff/logout',{});window.ConsoleUI?.clearAccess();}else await api('/api/auth/sign-out',{});me=null;staff=null;lastOrg=null;lastOrgBilling=null;personalPilot=null;employeeCredit=null;personalConnectIssued=null;panelOrg=null;teamUsage=null;opsPageCache.clear();try{localStorage.removeItem(modelIntentKey);}catch{}publicTicket++;document.querySelectorAll('[data-account-slot]').forEach(slot=>slot.innerHTML=accountMenu(null));document.querySelectorAll('.account-menu').forEach(el=>el.removeAttribute('open'));if(location.hash==='#universe')refreshPublic();else location.hash='universe';}
-   else if(action==='create-org')location.hash='upgrade';
    else if(action==='org-tab'){location.hash='organization/'+lastOrg.organization.id+'/'+b.dataset.tab;}
    else if(action==='demo-select'){form('选择可用模型',`<p class="live-small">可同时选择多个演示型号。更改选择不会挪动余额；停用相关演示接入后可取消型号。</p>${demoState.models.map(m=>`<label class="demo-check"><input type="checkbox" name="model_codes" value="${esc(m.code)}" ${demoState.selected_models.includes(m.code)?'checked':''}><span><b>${esc(m.name)}</b><small>${esc(m.kind)} · 输入 ¥${(m.input_fen_per_1000*10).toFixed(2)} / 百万 Token · 输出 ¥${(m.output_fen_per_1000*10).toFixed(2)} / 百万 Token（演示）</small></span></label>`).join('')}`,'live-demo-select','保存模型选择');}
    else if(action==='demo-order'){form('创建模拟充值单',`<label>充值金额（元，最低 ¥5）<input name="amount_yuan" type="number" min="5" max="100000" step="1" value="100" required></label><p class="live-small">这笔模拟充值进入当前个人或企业钱包，可供已授权的不同型号共用。确认后仍需点击“模拟付款”；不会请求真实收银台。</p>`,'live-demo-order','创建充值单');}
@@ -3294,7 +3286,6 @@ document.addEventListener('change',e=>{
     personalPilot=await api('/api/pilot/status');updatePersonalDashboard();
     dialog('平台测试 Key 已创建',keyIssuedGuide({secret:result.secret,baseUrl:personalPilot.base_url,modelIds:[result.key.model_id],note:`这把测试 Key 只能调用此型号，只支持非流式纯文本，最多输入 4000 字符、输出 256 Token，每天最多 ${personalPilot.daily_limit} 次。`}));
    }
-   else if(formId==='live-upgrade'){await api('/api/platform/upgrade',{legal_name:values.legal_name,credit_code:values.credit_code,contact_name:values.contact_name,contact_phone:values.contact_phone,confirm_irreversible:values.confirm_irreversible==='yes'});me=await api('/api/platform/me');upgradePage();showToast('申请已提交。');}
    else if(formId==='live-ticket'){await api('/api/support/tickets',{subject:values.subject,body:values.body,category:values.category});supportDraft={category:'question',subject:'',body:''};supportDetail=null;delete panelData.tickets;delete panelData['loading:tickets'];delete panelData['error:tickets'];pageViews.support='list';await route(current);showToast('工单已提交。');}
    else if(formId==='live-paid-key'){
     const scope=paidScope(),models=new FormData(form).getAll('models'),payload={label:values.label,models,limit_yuan:values.limit_yuan};

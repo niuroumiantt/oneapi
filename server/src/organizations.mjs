@@ -59,7 +59,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  });
  app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed,EXISTS(SELECT 1 FROM \"user\" u WHERE lower(u.email)=lower(l.recipient_email)) AS has_account FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=(await pool.query('SELECT name FROM organization_departments WHERE organization_id=$1 ORDER BY lower(name)',[row.organization_id])).rows.map(r=>r.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,hasAccount:row.has_account,departments});});
  // Enterprises are created only by an approved personal-account upgrade.
- app.post(prefix+'/organizations',requireCustomer,()=>{throw new HttpError(403,'请提交企业升级申请，审核通过后开通企业空间');});
+ app.post(prefix+'/organizations',requireCustomer,()=>{throw new HttpError(403,'企业空间由平台开通，暂不支持自助创建');});
  app.get(prefix+'/organizations/:org',requireCustomer,async(req,res)=>{
   const m=await member(pool,req.params.org,req.customer.id),org=(await pool.query('SELECT id,name,region,created_at FROM organizations WHERE id=$1',[m.organization_id])).rows[0];
   const conditions=isManager(m.role)?'':' AND m.user_id=$2';

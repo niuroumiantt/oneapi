@@ -187,6 +187,31 @@ main,aside,.panel{scrollbar-color:#c5ccd8 #fafbfc;scrollbar-width:thin}
 .owner-home-tools a,.owner-home-tools button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:inherit}
 html.framed #content:has(.owner-home){height:auto!important;overflow:visible!important}
 @media(max-width:860px){.owner-home{grid-template-columns:minmax(0,1fr)}}
+
+/* 模型与产品：一页高度的看板（不出现页面滚动，模型多时只有表格内部滚动） */
+.fit-screen .shell>main{display:flex;flex-direction:column;overflow:hidden!important;padding:14px 26px 16px!important;height:100%}.fit-screen #content{flex:1;min-height:0;display:flex;flex-direction:column}.fit-screen .heading{margin-bottom:6px}.fit-screen h1{font-size:20px!important}.fit-screen #subtitle{display:none}
+.fit-dash{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.fit-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.fk{background:#fff;border:1px solid var(--ph-line,#e8ebf0);border-radius:12px;padding:10px 16px;min-width:0}
+.fk span{display:block;color:var(--ph-muted,#647084);font-size:12px;letter-spacing:.02em}.fk strong{display:block;margin:1px 0;font-size:clamp(19px,2vw,24px);line-height:1.2;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#1b2238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fk small{display:block;color:var(--ph-muted,#647084);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fk.accent strong{color:#ff4f00}.fk .warn-text{color:#b7791f}
+.fit-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:12px}
+.fit-card{margin:0!important;background:#fff;border:1px solid var(--ph-line,#e8ebf0);border-radius:12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.fit-card>header{display:flex;align-items:baseline;gap:10px;padding:12px 16px 8px}.fit-card>header h2{margin:0;font-size:15px;font-weight:650}.fit-card>header small{color:var(--ph-muted,#647084);font-size:12px;margin-right:auto}
+.fit-scroll{flex:1;min-height:0;overflow:auto}.fit-scroll table{width:100%;border-collapse:collapse}.fit-scroll th{position:sticky;top:0;z-index:1;background:#f6f7fa;padding:7px 12px;font-size:12px;border-bottom:1px solid var(--ph-line,#e8ebf0);white-space:nowrap}
+.fit-scroll td{padding:6px 12px;vertical-align:middle;border-bottom:1px solid #f0f2f5;font-size:13px;white-space:nowrap}.fit-scroll td small{display:inline;font-size:11px;color:var(--ph-muted,#647084);margin-left:8px}.fit-scroll tr:last-child td{border-bottom:0}
+.fit-scroll .num{text-align:right;font-variant-numeric:tabular-nums}.fit-scroll td b{font-weight:600}
+.fdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px;flex:none}
+.fbar{display:inline-block;width:44px;height:5px;background:#eef0f4;border-radius:3px;margin-right:8px;vertical-align:middle;overflow:hidden}.fbar i{display:block;height:100%;border-radius:3px}
+.neg-text{color:#c0392b;font-weight:600}
+.fit-side{display:flex;flex-direction:column;gap:12px;min-height:0}.fit-side .fit-card:last-child{flex:1}
+.fstack{display:flex;height:12px;margin:2px 16px 10px;border-radius:6px;overflow:hidden;background:#eef0f4;gap:2px}.fstack i{display:block;height:100%}
+.flegend{list-style:none;margin:0;padding:0 16px 12px;display:grid;gap:6px}.flegend li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;font-size:13px}.flegend li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flegend li b{font-variant-numeric:tabular-nums}.flegend li small{color:var(--ph-muted,#647084);min-width:64px;text-align:right}.flegend .fdot{margin:0}
+.fit-side .note{margin:0;padding:0 16px 14px;color:var(--ph-muted,#647084);font-size:13px}
+.fwatch{list-style:none;margin:0;padding:0 16px 12px;display:grid;gap:10px;overflow:auto;min-height:0}.fwatch li{display:grid;grid-template-columns:8px minmax(0,1fr);gap:10px}.fwatch li i{width:8px;height:8px;border-radius:50%;margin-top:6px;background:#98a2b3}.fwatch li.bad i{background:#c0392b}.fwatch li.warn i{background:#f5a009}
+.fwatch b{display:block;font-size:13px;font-weight:600}.fwatch small{display:block;color:var(--ph-muted,#647084);font-size:12px}
+@media(max-width:1180px){.fit-scroll td small{display:none}.fit-scroll td,.fit-scroll th{padding-left:9px;padding-right:9px}}
+@media(max-width:900px){.fit-screen .shell>main{height:auto;overflow:auto!important}.fit-main{grid-template-columns:1fr}.fit-scroll{max-height:60vh}}
 </style><header><b>semifly.ai</b><span>商务后台</span><div class="right"><a id="technical" href="/api/staff/lab/console" hidden>切换技术后台 ↗</a><a href="/#staff-account">账户与权限</a></div></header>
 <div class="shell"><aside><nav id="nav" aria-label="员工工作台导航"></nav></aside>
 <main><div class="heading"><div><h1 id="title">商务后台</h1><p id="subtitle">正在读取实际业务数据…</p></div><div class="tools" id="tools"><button id="refresh">刷新</button></div></div>

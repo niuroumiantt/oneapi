@@ -256,8 +256,7 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
 
   await ensureCustomersSoon(pool);
   const [counts, top] = await Promise.all([
-   pool.query(`SELECT (SELECT count(*) FROM account_upgrade_requests WHERE status='pending')::int AS upgrades,
-    (SELECT count(*) FROM support_tickets WHERE status<>'closed' AND tier='first_line')::int AS tickets,
+   pool.query(`SELECT (SELECT count(*) FROM support_tickets WHERE status<>'closed' AND tier='first_line')::int AS tickets,
     (SELECT count(*) FROM support_tickets WHERE status<>'closed' AND tier='technical')::int AS tickets_technical,
     (SELECT count(*) FROM discount_grants WHERE business_line='general' AND status='pending')::int AS discounts_pending,
     (SELECT count(*) FROM discount_grants WHERE business_line='direct' AND status='pending')::int AS direct_discounts_pending,
