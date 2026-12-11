@@ -128,23 +128,57 @@ function label({period,bucket,earlier},snapshotDay) {
  return `${day.slice(5,7)}.${day.slice(8,10)}–${Math.min(start+6,Number(snapshotDay.slice(8,10)))}`;
 }
 
-export async function loadEmployeeSales(pool, subject) {
- const [metrics,queue]=await Promise.all([pool.query(scopedMetrics,[subject]),pool.query(scopedQueue,[subject])]);
- const snapshotDay=metrics.rows[0]?.snapshot_day||shanghaiDay.format(new Date());
- const buckets={ today:new Map(),month:new Map(),all:new Map() };
- for(const row of metrics.rows){
-  const bucket=buckets[row.period];
-  if(!bucket.has(row.bucket))bucket.set(row.bucket,{...blank(),label:label(row,snapshotDay)});
-  bucket.get(row.bucket)[fields[row.channel][row.metric]]=Number(row.amount);
+const totalsOf = rows => rows.reduce((total, row) => { for (const key of Object.keys(total)) total[key] += Number(row[key] || 0); return total; }, blank());
+
+// One or several employees at once. The boss's company view is the sum over every active employee, so it is
+// the same shape as a single employee's page and the page needs no second layout.
+async function salesPeriods(pool, subjects) {
+ const results = await Promise.all(subjects.map(subject => pool.query(scopedMetrics, [subject])));
+ const snapshotDay = results.find(result => result.rows[0])?.rows[0].snapshot_day || shanghaiDay.format(new Date());
+ const buckets = { today: new Map(), month: new Map(), all: new Map() };
+ for (const result of results) for (const row of result.rows) {
+  const bucket = buckets[row.period];
+  if (!bucket.has(row.bucket)) bucket.set(row.bucket, { ...blank(), label: label(row, snapshotDay) });
+  const entry = bucket.get(row.bucket), field = fields[row.channel][row.metric];
+  entry[field] = (entry[field] || 0) + Number(row.amount);
  }
- const periods=Object.fromEntries(Object.entries(buckets).map(([key,bucket])=>[key,[...bucket.values()]]));
- const tasks=queue.rows.map(({ total_count,action_count,...task })=>task);
- return {snapshotDay,periods,tasks,actionCount:queue.rows[0]?.action_count||0,truncated:(queue.rows[0]?.total_count||0)>tasks.length};
+ const periods = Object.fromEntries(Object.entries(buckets).map(([key, bucket]) => [key, [...bucket.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, value]) => value)]));
+ return { snapshotDay, periods };
+}
+
+export async function loadEmployeeSales(pool, subject, scope = [subject]) {
+ const [{ snapshotDay, periods }, queue] = await Promise.all([salesPeriods(pool, scope), pool.query(scopedQueue, [subject])]);
+ const tasks = queue.rows.map(({ total_count, action_count, ...task }) => task);
+ return { snapshotDay, periods, tasks, actionCount: queue.rows[0]?.action_count || 0, truncated: (queue.rows[0]?.total_count || 0) > tasks.length };
+}
+
+export async function activeSalesStaff(pool) {
+ return (await pool.query("SELECT subject,name,role FROM staff_members WHERE status='active' AND role<>'pending' ORDER BY name,subject")).rows;
 }
 
 export function employeeSalesRoutes(app,pool,requireStaff) {
+ const boss = req => req.staff.role === 'platform_admin' && req.staff.status === 'active';
  app.get('/api/staff/business/sales',requireStaff,async(req,res)=>{
   if(!hasBusiness(req.staff))throw new HttpError(403,'需要业务运营权限');
-  res.set('Cache-Control','no-store').json(await loadEmployeeSales(pool,req.staff.subject));
+  let scope=[req.staff.subject];
+  const owner=typeof req.query.owner==='string'?req.query.owner:'';
+  // Only the boss may look at someone else's numbers; for anyone else the parameter is ignored.
+  if(owner&&owner!=='self'&&boss(req)&&owner!==req.staff.subject){
+   const staff=await activeSalesStaff(pool);
+   if(owner==='all')scope=staff.map(row=>row.subject);
+   else if(staff.some(row=>row.subject===owner))scope=[owner];
+   else throw new HttpError(404,'找不到这位员工');
+  }
+  res.set('Cache-Control','no-store').json(await loadEmployeeSales(pool,req.staff.subject,scope));
+ });
+ // Boss only: one line per employee with the same numbers an employee sees on their own overview.
+ app.get('/api/staff/business/team',requireStaff,async(req,res)=>{
+  if(!boss(req))throw new HttpError(403,'仅老板可以查看员工业绩');
+  const staff=await activeSalesStaff(pool);
+  const rows=await Promise.all(staff.map(async member=>{
+   const {periods}=await salesPeriods(pool,[member.subject]);
+   return {subject:member.subject,name:member.name,role:member.role,periods:Object.fromEntries(Object.entries(periods).map(([key,list])=>[key,totalsOf(list)]))};
+  }));
+  res.set('Cache-Control','no-store').json({employees:rows});
  });
 }

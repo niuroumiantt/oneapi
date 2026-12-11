@@ -22,7 +22,8 @@ export function acquisitionRoutes(app,pool,requireStaff,cfg) {
      FROM payment_orders o WHERE o.discount_snapshot->>'grant_id'=d.id::text) x ON true
     WHERE d.business_line='direct' AND ($1 OR d.created_by=$2) AND ($3='' OR d.promo_code ILIKE '%'||$3||'%' OR d.name ILIKE '%'||$3||'%' OR s.name ILIKE '%'||$3||'%') ORDER BY d.created_at DESC LIMIT 501`,args),
    pool.query(`SELECT o.id,o.out_trade_no,o.amount_fen::text,o.face_fen::text,o.refunded_fen::text,o.status,o.created_at,o.paid_at,
-    o.account_id,coalesce(org.name,u.name) AS customer_name,d.promo_code,d.customer_price_percent,d.created_by,s.name AS owner_name
+    o.account_id,coalesce(org.name,u.name) AS customer_name,d.promo_code,d.customer_price_percent,d.created_by,s.name AS owner_name,
+    (SELECT coalesce(sum(p.consumed_cash_fen),0) FROM credit_packs p WHERE p.source_kind='payment' AND p.source_id=o.id)::text AS used_fen
     FROM payment_orders o JOIN discount_grants d ON d.id::text=o.discount_snapshot->>'grant_id'
     JOIN staff_members s ON s.subject=d.created_by JOIN billing_accounts a ON a.id=o.account_id
     LEFT JOIN "user" u ON u.id=a.owner_id LEFT JOIN organizations org ON org.id=a.organization_id

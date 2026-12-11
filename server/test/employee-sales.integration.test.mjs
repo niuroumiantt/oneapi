@@ -23,7 +23,7 @@ test('employee sales and work queue respect current owners and reconcile billing
  const requireStaff=(req,_res,next)=>{
   const subject=req.get('x-test-staff');
   if(!subject)throw new HttpError(401,'请先登录');
-  req.staff={subject,name:'Test',role:'operations',status:'active',finance_access:true};
+  req.staff={subject,name:'Test',role:req.get('x-test-role')||'operations',status:'active',finance_access:true};
   enforceStaffSurface(req);
   next();
  };
@@ -31,8 +31,8 @@ test('employee sales and work queue respect current owners and reconcile billing
  businessConsoleRoutes(app,db,requireStaff,cfg);
  app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message,code:error.code}));
  server=await new Promise(resolve=>{const listener=app.listen(0,'127.0.0.1',()=>resolve(listener));});
- const get=async(path,who)=>{
-  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/staff/business/'+path,{headers:who?{'x-test-staff':who}:{}});
+ const get=async(path,who,role)=>{
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/staff/business/'+path,{headers:{...(who?{'x-test-staff':who}:{}),...(role?{'x-test-role':role}:{})}});
   return {status:response.status,data:await response.json()};
  };
  const totals=(data,period='month')=>Object.fromEntries(['customerRevenue','vipRevenue','customerSpend','vipSpend','customers','vips','customerCodes','vipCodes']
@@ -49,6 +49,26 @@ test('employee sales and work queue respect current owners and reconcile billing
   }
   assert.deepEqual(totals(a.data,'all'),{...expectedA,customerRevenue:425});
   assert.deepEqual(totals(b.data,'all'),expectedB);
+ });
+ await t.test('the boss sees the same overview for the company or one employee; an employee cannot widen the view',async()=>{
+  const expectedA={customerRevenue:300,vipRevenue:1200,customerSpend:27.15,vipSpend:86.25,customers:1,vips:1,customerCodes:1,vipCodes:1};
+  const expectedB={customerRevenue:846,vipRevenue:1800,customerSpend:75,vipSpend:0,customers:1,vips:0,customerCodes:1,vipCodes:1};
+  const own=await get('sales',fixture.a);
+  assert.deepEqual(totals((await get('sales?owner=all',fixture.a)).data),totals(own.data),'an employee asking for the company still gets only their own numbers');
+  assert.deepEqual(totals((await get('sales?owner='+fixture.b,fixture.a)).data),totals(own.data));
+  assert.equal((await get('team',fixture.a)).status,403);
+  const boss=owner=>get('sales?owner='+owner,fixture.a,'platform_admin');
+  assert.deepEqual(totals((await boss(fixture.b)).data),expectedB);
+  assert.deepEqual(totals((await boss(fixture.a)).data),expectedA);
+  assert.deepEqual(totals((await boss('self')).data),expectedA);
+  const company=totals((await boss('all')).data);
+  assert.ok(company.customerRevenue>=expectedA.customerRevenue+expectedB.customerRevenue&&company.vipRevenue>=expectedA.vipRevenue+expectedB.vipRevenue);
+  assert.equal((await boss('nobody-here')).status,404);
+  const team=await get('team',fixture.a,'platform_admin');
+  assert.equal(team.status,200,JSON.stringify(team.data));
+  const row=subject=>team.data.employees.find(e=>e.subject===subject);
+  assert.deepEqual(Object.fromEntries(Object.keys(expectedA).map(key=>[key,row(fixture.a).periods.month[key]])),expectedA);
+  assert.deepEqual(Object.fromEntries(Object.keys(expectedB).map(key=>[key,row(fixture.b).periods.month[key]])),expectedB);
  });
  await t.test('queue sources and direct ticket read filter by employee identity',async()=>{
   const [a,b]=await Promise.all([get('sales',fixture.a),get('sales',fixture.b)]);

@@ -52,22 +52,36 @@ export function promoFunnelRoutes(app,pool,requireCustomer,requireStaff){
  app.get('/api/staff/business/funnel',requireStaff,async(req,res)=>{
   if(!hasBusiness(req.staff))throw new HttpError(403,'需要业务运营权限');
   const period=PERIODS.has(req.query.period)?req.query.period:'month';
-  const admin=req.staff.role==='platform_admin'&&req.staff.status==='active';
+  let admin=req.staff.role==='platform_admin'&&req.staff.status==='active',subject=req.staff.subject;
+  // The boss can look at one employee's funnel; the page then reads exactly like that employee's own.
+  const owner=typeof req.query.owner==='string'?req.query.owner:'';
+  if(admin&&owner==='self')admin=false;
+  else if(admin&&owner&&owner!=='all'){
+   if(!(await pool.query("SELECT 1 FROM staff_members WHERE subject=$1 AND status='active' AND role<>'pending'",[owner])).rowCount)throw new HttpError(404,'找不到这位员工');
+   admin=false;subject=owner;
+  }
   const start=`CASE $3 WHEN 'today' THEN (now() AT TIME ZONE 'Asia/Shanghai')::date
    WHEN 'month' THEN date_trunc('month',now() AT TIME ZONE 'Asia/Shanghai')::date ELSE date '2000-01-01' END`;
-  const [touches,invites]=await Promise.all([pool.query(`
+  const [touches,invites,codes]=await Promise.all([pool.query(`
    SELECT t.kind,count(DISTINCT t.visitor)::int AS visitors,count(t.user_id)::int AS registered,
     count(*) FILTER (WHERE t.user_id IS NOT NULL AND EXISTS (SELECT 1 FROM billing_accounts a JOIN payment_orders o ON o.account_id=a.id
      WHERE a.owner_id=t.user_id AND o.status='paid'))::int AS paid
-   FROM promo_touches t WHERE ($1 OR t.owner_subject=$2) AND t.day>=${start} GROUP BY t.kind`,[admin,req.staff.subject,period]),
+   FROM promo_touches t WHERE ($1 OR t.owner_subject=$2) AND t.day>=${start} GROUP BY t.kind`,[admin,subject,period]),
    // A VIP candidate applies with the employee-issued invite code, so the application itself is the sign-up step.
    pool.query(`
    SELECT count(*) FILTER (WHERE (p.created_at AT TIME ZONE 'Asia/Shanghai')::date>=${start})::int AS applied,
     count(*) FILTER (WHERE p.activated_at IS NOT NULL AND (p.activated_at AT TIME ZONE 'Asia/Shanghai')::date>=${start})::int AS activated
-   FROM cw_partners p JOIN vip_invite_codes i ON i.id=p.invite_code_id WHERE $1 OR i.created_by=$2`,[admin,req.staff.subject,period])]);
+   FROM cw_partners p JOIN vip_invite_codes i ON i.id=p.invite_code_id WHERE $1 OR i.created_by=$2`,[admin,subject,period]),
+   // The same three steps for each code, so every code can be followed from open to payment.
+   pool.query(`
+   SELECT t.code,count(DISTINCT t.visitor)::int AS visitors,count(t.user_id)::int AS registered,
+    count(*) FILTER (WHERE t.user_id IS NOT NULL AND EXISTS (SELECT 1 FROM billing_accounts a JOIN payment_orders o ON o.account_id=a.id
+     WHERE a.owner_id=t.user_id AND o.status='paid'))::int AS paid
+   FROM promo_touches t WHERE ($1 OR t.owner_subject=$2) AND t.day>=${start} GROUP BY t.code`,[admin,subject,period])]);
   const pick=kind=>touches.rows.find(row=>row.kind===kind)||{visitors:0,registered:0,paid:0};
   const invite=pick('invite'),counts=invites.rows[0]||{applied:0,activated:0};
-  res.set('Cache-Control','no-store').json({period,customer:pick('direct'),vip_customer:pick('vip_code'),
+  const byCode=Object.fromEntries(codes.rows.map(({code,...row})=>[code,row]));
+  res.set('Cache-Control','no-store').json({period,by_code:byCode,customer:pick('direct'),vip_customer:pick('vip_code'),
    vip_invite:{visitors:invite.visitors,registered:counts.applied,activated:counts.activated}});
  });
 }

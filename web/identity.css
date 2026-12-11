@@ -2837,3 +2837,7 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .pb-pack small span{display:block;white-space:nowrap}
 .pb-pack small b{color:var(--ph-ink);font-weight:600}
 .pb-pack-note{font-size:12px;color:var(--ph-muted)}
+.biz-owner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.biz-owner label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ph-muted)}
+.biz-owner select{font:inherit;padding:6px 10px;border:1px solid #d5dbe5;border-radius:8px;background:#fff;color:var(--ph-ink)}
+.biz-total td{border-top:2px solid #d5dbe5;font-weight:600}

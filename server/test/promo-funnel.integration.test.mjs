@@ -63,6 +63,17 @@ test('promotion funnel counts visits, new sign-ups and payments per employee',{s
   assert.equal(mine.customer.visitors,2);assert.equal(mine.customer.registered,1);assert.equal(mine.customer.paid,0);
   assert.equal((await funnel(bob)).customer.visitors,0);
   assert.ok((await funnel(boss)).customer.visitors>=2);
+  assert.deepEqual(mine.by_code[directCode],{visitors:2,registered:1,paid:0},'every code can be followed on its own');
+ });
+
+ await t.test('the boss can open one employee funnel; others cannot widen theirs',async()=>{
+  const as=async(subject,query)=>(await fetch(base+'/api/staff/business/funnel?period=all&'+query,{headers:{'x-staff':subject}}));
+  assert.equal((await (await as(boss,'owner='+alice)).json()).customer.visitors,2);
+  assert.equal((await (await as(boss,'owner='+bob)).json()).customer.visitors,0);
+  assert.equal((await (await as(boss,'owner=self')).json()).customer.visitors,0);
+  assert.ok((await (await as(boss,'owner=all')).json()).customer.visitors>=2);
+  assert.equal((await as(boss,'owner=nobody-'+tag)).status,404);
+  assert.equal((await (await as(bob,'owner='+alice)).json()).customer.visitors,0);
  });
 
  await t.test('a payment by the attached account moves the funnel to paid',async()=>{
