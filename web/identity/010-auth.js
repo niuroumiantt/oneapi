@@ -84,7 +84,7 @@ function refreshResetLinkCooldown(){
     ${emailSignup?'<label>姓名或昵称<input name="name" autocomplete="name" required maxlength="80"></label>':''}
     <label>邮箱<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
     ${recovery?'':passwordField('password','密码',emailSignup)}
-    ${emailSignup?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}
+    ${emailSignup?'<p class="live-small">提交后，请到邮箱里继续验证。这个邮箱如果以前注册过，不会再收到验证邮件，请改用「已有账号登录」。</p>':''}
     <div id="live-form-message" role="status"></div>
     <button class="live-button primary" type="submit">${recovery?'发送重设链接':emailSignup?'注册并验证邮箱':'登录'}</button>
    </form>`;
