@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
 const source=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const adapter=readFileSync(new URL('../../web/employee-api-context.js',import.meta.url),'utf8');
 const usageCss=readFileSync(new URL('../../web/personal-usage-charts.css',import.meta.url),'utf8');
@@ -60,7 +61,7 @@ test('a missing or failed label endpoint cannot fall back to quota management',a
  await assert.rejects(window.EmployeeApiContext.request('/api/customer-credit/keys/own/label',{label:'New'}),{status:404});
  assert.deepEqual(requests,['/api/staff/self-api/keys/own/label']);
 });
-const companyUi=(employeeApi,me)=>({employeeApi,me,companyEmployeeUi:()=>Boolean(employeeApi||me?.user?.company_employee)});
+const companyUi=(employeeApi,me)=>({truncYuan,employeeApi,me,companyEmployeeUi:()=>Boolean(employeeApi||me?.user?.company_employee)});
 test('same personal key template renders company mode without payment flows',()=>{
  const {context:c}=context(),paidCredit=c.normalize(data),me={user:{id:'u'}};
  const html=vm.runInNewContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',{...companyUi(c,me),paidCredit,ico:()=>'',esc:x=>String(x??''),personalMoney:n=>String(n),cleanYuan:n=>String(n??'')});

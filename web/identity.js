@@ -418,7 +418,9 @@ function refreshResetLinkCooldown(){
   const usageViews=[['overview','用量概览'],['calls',`调用历史 · ${calls.length}`],['about','统计说明']],usageView=pageView('pilot-usage',usageViews);
   return tabbedPage('pilot-usage',usageViews,usageView==='calls'?`<div class="personal-table-wrap"><table><thead><tr><th>时间</th><th>模型 / Key</th><th>输入 / 缓存 / 输出</th><th>耗时</th><th>客户扣费</th><th>结果</th></tr></thead><tbody>${callRows||'<tr><td colspan="6" class="personal-model-empty">尚无真实调用记录。</td></tr>'}</tbody></table></div>${callPage.pager}`:usageView==='about'?`<p class="personal-pilot-disclaimer">当前为限量试用，不产生客户扣款，因此左图展示真实 Token 消耗，不虚构付费金额。缓存包含在输入中，不重复相加；RPM / TPM 为 24 小时平均值。尚未返回的 Token 不计入已知用量。上游采购账单仅在管理员后台查看。</p>`:`<div class="personal-pilot-usage"><div class="personal-usage-intro"><div><strong>用量统计</strong><span>最近 24 小时 · 当前个人空间</span></div><button data-live="pilot-refresh">刷新数据</button><a href="#billing/personal">付款与资金记录 →</a></div><div class="personal-pilot-metrics"><div><span>请求总数</span><strong>${count(requests)}</strong></div><div><span>${personalPilot?.enabled?'客户扣费 · 试用':'客户扣费 · 尚未调用'}</span><strong>¥0.00</strong></div><div><span>总 Token / 其中缓存</span><strong>${count(tokens)} / ${count(sum('cache_hit_tokens'))}</strong></div><div><span>平均 RPM</span><strong>${(requests/Math.max(1,minutes)).toFixed(3)}</strong></div><div><span>平均 TPM</span><strong>${(tokens/Math.max(1,minutes)).toFixed(2)}</strong></div></div><div class="customer-chart-grid"><section><div class="personal-section-title"><h2>Token 消耗分布</h2><span>按模型 · 每小时</span></div>${svg('tokens')}<div class="chart-legend">${legend}</div></section><section><div class="personal-section-title"><h2>模型调用趋势</h2><span>每小时请求数</span></div>${svg('calls')}<div class="chart-legend">${legend}</div></section></div></div>`);
  }
- const employeeYuan=v=>{const n=Number(v||0);return '¥'+(n>0&&n<0.01?n.toFixed(6):n.toFixed(2));};
+ // Every yuan amount of the company ledger is cut (never rounded) to whole fen, the same rule as the fen balances, so the same money reads the same on every page.
+ const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
+ const employeeYuan=v=>{const n=Number(v||0);return '¥'+(n>0&&n<0.01?n.toFixed(6):truncYuan(n));};
  // Key 只显示一次，发放时必须同时给出接入地址、模型名称和可直接运行的示例。
  const curlExample=(baseUrl,model,key)=>`curl ${baseUrl}/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -H "X-Semifly-Client: my-script" \\\n  -d '{"model":"${model}","messages":[{"role":"user","content":"你好"}]}'`;
  const nodeExample=(baseUrl,model,key)=>`import OpenAI from "openai";\n\nconst client = new OpenAI({\n  baseURL: "${baseUrl}",\n  apiKey: "${key}",\n  defaultHeaders: { "X-Semifly-Client": "my-script" },\n});\nconst reply = await client.chat.completions.create({\n  model: "${model}",\n  messages: [{ role: "user", content: "你好" }],\n});\nconsole.log(reply.choices[0].message.content);`;
@@ -498,7 +500,7 @@ const pythonExample=(baseUrl,model,key)=>`from openai import OpenAI\n\nclient = 
  const usageMeter=(used,granted)=>{const x=usageShare(used,granted);return `<span class="usage-meter ${x.tone}" title="已用 ${x.label}%"><i style="width:${x.pct.toFixed(2)}%"></i></span>`;};
  const usagePct=(used,granted)=>`<b class="usage-pct">${usageShare(used,granted).label}%</b>`;
  const usageBar=(used,granted)=>usageMeter(used,granted)+usagePct(used,granted);
- const yuan2=v=>{const n=Number(v||0);return n>0&&n<0.01?'<¥0.01':'¥'+n.toFixed(2);};
+ const yuan2=v=>{const n=Number(v||0);return n>0&&n<0.01?'<¥0.01':'¥'+truncYuan(n);};
  const rolePill=role=>{const manager=['owner','admin','billing'].includes(role);return `<span class="role-pill ${manager?'manager':''}">${customerRoles[role]||'企业成员'}</span>`;};
  const LIVE_MS=5*60*1000;
  const isLive=(lastAt,active)=>Number(active)>0||(lastAt&&Date.now()-Date.parse(lastAt)<LIVE_MS);
@@ -578,7 +580,7 @@ const pythonExample=(baseUrl,model,key)=>`from openai import OpenAI\n\nclient = 
   if(compact)return `<a class="pc-purchase-link" href="${href}">${label}</a>`;
   const low=available!==null&&available<=0,title=low?'可用额度已用完':place==='models'?'按用量付费，额度可用于已开放模型':place==='keys'?'Key 负责接入，额度用于调用':'查看消耗，随时补充额度';
   const detail=org?'充值进入当前企业账户，员工使用公司分配的额度。':low?'充值后继续使用现有 Key；创建 Key 或设置上限不会增加余额。':'充值进入当前个人账户，按实际调用扣除对应模型的可用额度。';
-  return `<aside class="purchase-entry${low?' purchase-entry-low':''}"><div><b>${title}</b><p>${available===null?'':`可用实付 ¥${available.toFixed(2)} · `}${detail}</p></div><a href="${href}">${label}</a></aside>`;
+  return `<aside class="purchase-entry${low?' purchase-entry-low':''}"><div><b>${title}</b><p>${available===null?'':`可用实付 ¥${truncYuan(available)} · `}${detail}</p></div><a href="${href}">${label}</a></aside>`;
  }
 // Red/green progress bar: dashed outline = historical maximum list total.
 // Inside, left green (gift, expires in 180d) then red (paid cash, never expires),
@@ -820,7 +822,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   // 个人账户：已充值显示红绿条，未充值显示「待充值」引导，去掉复杂标签。
   const isPersonalEmpty=!panelOrg&&!creditActive()&&!(personalBilling?.credit_split&&BigInt(personalBilling.credit_split.remaining_fen||0)>0);
   const personalEmpty=`<div class="overview-empty-state"><p>还没有可用额度。充值后这里会显示你的累计实付进度；使用促销码时，不同模型会按各自折扣显示可实际使用的额度。</p><a class="overview-primary" href="#billing/personal">${ico('server')} 去充值</a></div>`;
-  const hero=`<section class="overview-hero"><div class="overview-balance"><span>${d.title}</span><strong>${d.balance===null?'未开通':'¥'+d.balance.toFixed(2)}</strong><small>${isPersonalEmpty?'待充值 · 充值后按官价使用':left===null?d.note:`按近 7 天消费，预计可用 ${left.toLocaleString('zh-CN')} 天 · ${d.note}`}</small></div>${isPersonalEmpty?personalEmpty:creditBarBlock()}<div class="overview-figures">${d.figures.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${isPersonalEmpty?'':recharge}</section>`;
+  const hero=`<section class="overview-hero"><div class="overview-balance"><span>${d.title}</span><strong>${d.balance===null?'未开通':'¥'+truncYuan(d.balance)}</strong><small>${isPersonalEmpty?'待充值 · 充值后按官价使用':left===null?d.note:`按近 7 天消费，预计可用 ${left.toLocaleString('zh-CN')} 天 · ${d.note}`}</small></div>${isPersonalEmpty?personalEmpty:creditBarBlock()}<div class="overview-figures">${d.figures.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${isPersonalEmpty?'':recharge}</section>`;
   const trend=`<section class="personal-pilot-log"><div class="personal-section-title"><h2>消费趋势</h2><span>最近 14 天 · 按模型</span></div>${d.daily.length?`<div class="team-bars">${bars}</div><div class="chart-legend trend-legend">${modelIds.map(id=>`<span><i class="team-dot" style="background:${color(id)}"></i>${esc(id)}</span>`).join('')}</div>`:`<div class="overview-empty"><p>还没有消费记录。生成 Key 并发起第一次调用后，这里会显示真实消费。</p>${tabLink('keys','去生成 Key')}</div>`}</section>`;
   const credit=creditActive(),base=credit?employeeCredit.base_url:paidCredit?.enabled?paidCredit.base_url:(!panelOrg&&personalPilot?.enabled?personalPilot.base_url:null),keyCount=credit?(employeeCredit.keys||[]).filter(k=>!k.revoked_at).length:paidCredit?.enabled?(paidCredit.keys||[]).filter(k=>!k.revoked_at).length:(!panelOrg&&personalPilot?.enabled?(personalPilot.keys||[]).filter(k=>!k.revoked_at).length:0),sampleModel=credit?employeeCredit.model_ids?.[0]:paidCredit?.enabled?paidCredit.models?.[0]?.id:(!panelOrg?personalPilot?.model_ids?.[0]:null);
   const sample=base&&sampleModel?`curl ${base}/chat/completions -H "Authorization: Bearer 你的Key" -H "Content-Type: application/json" -d '{"model":"${sampleModel}","messages":[{"role":"user","content":"你好"}]}'`:'';
@@ -1082,8 +1084,8 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  function keyLimitFields(key,{used=0,available=null,optional=false}={}){
   const max=available===null?null:Math.max(0,used+available);
   const hint=max===null
-   ?`已用及预占 <b>¥${used.toFixed(2)}</b>。可设到「已用 + 该员工当前可用额度」，不能低于已用和预占。`
-   :`现在可用额度 <b>¥${available.toFixed(2)}</b>，这把 Key 最多可设 <b>¥${max.toFixed(2)}</b>（含已用 ¥${used.toFixed(2)}）。不能低于已用和预占的额度。`;
+   ?`已用及预占 <b>¥${truncYuan(used)}</b>。可设到「已用 + 该员工当前可用额度」，不能低于已用和预占。`
+   :`现在可用额度 <b>¥${truncYuan(available)}</b>，这把 Key 最多可设 <b>¥${truncYuan(max)}</b>（含已用 ¥${truncYuan(used)}）。不能低于已用和预占的额度。`;
   return `<label>新的消费上限（元）<input name="limit_yuan" ${optional?'':'required '}inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="${optional?'留空则共用额度':'例如 10'}"></label><p class="live-small">${hint} 直接输入想要的数字，不是增减。各 Key 共用同一额度池，哪把先用完哪把先停。</p>`;
  }
  function keyBudget(key){
@@ -1099,9 +1101,9 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  }
  function keyMeter(key,budget,{detail=false}={}){
   const {used,limit,percent}=budget;
-  if(limit===null)return `<span class="ak-meter"><b>¥${used.toFixed(2)}</b> 共用公司额度</span>`;
-  const text=`已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)}`;
-  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${used.toFixed(2)}</b> / ¥${limit.toFixed(2)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?`<small class="ak-meter-note">${companyEmployeeUi()?'此上限只约束本 Key；所有 Key 共用公司分配额度。':'此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。'}</small>`:''}</div>`;
+  if(limit===null)return `<span class="ak-meter"><b>¥${truncYuan(used)}</b> 共用公司额度</span>`;
+  const text=`已用 ¥${truncYuan(used)} / 上限 ¥${truncYuan(limit)}`;
+  return `<div class="ak-meter${detail?' ak-meter-detail':''}"><span class="ak-meter-text"><b>¥${truncYuan(used)}</b> / ¥${truncYuan(limit)}</span><span class="ak-meter-track" data-tone="${percent>=100?'full':percent>=80?'near':'active'}" role="progressbar" aria-label="${esc(key.label)}额度占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(2)}" aria-valuetext="${text}"><i style="width:${percent}%"></i></span>${detail?`<small class="ak-meter-note">${companyEmployeeUi()?'此上限只约束本 Key；所有 Key 共用公司分配额度。':'此上限只约束本 Key；账户实付 / 赠送构成见概览与充值页。'}</small>`:''}</div>`;
  }
  const keyModelNames=key=>{
   // Pool-bound keys follow the live sell-pool allowlist at call time; prefer that for display.
@@ -1156,7 +1158,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const s=personalBilling?.credit_split;
   // 余额构成红绿条：与概览一致（虚线框=历史累计，左绿右红，已用实付透明露出）。
   const creditBar=s&&BigInt(s.max_face_fen||s.face_fen||0)?(f=>{const max=BigInt(f.max_face_fen||f.face_fen),green=BigInt(f.green_fen||0),red=BigInt(f.red_fen||0),spent=BigInt(f.spent_red_fen||0),pct=v=>Number(max)>0?Math.max(0,Math.min(100,Number(v)/Number(max)*100)):0,gw=pct(green),rw=pct(red),sw=pct(spent);return `<div class="credit-bar-block"><div class="credit-bar-head"><span>官价额度构成</span><b>可用 ${personalMoney(f.remaining_fen)} / 历史累计 ${personalMoney(f.max_face_fen||f.face_fen)}</b></div><div class="credit-bar-outline"><div class="credit-bar" role="img" aria-label="赠送 ${personalMoney(String(green))}，实付剩余 ${personalMoney(String(red))}，已用实付 ${personalMoney(String(spent))}"><i class="seg-green" style="width:${gw}%">${gw>=18?personalMoney(String(green)):''}</i><i class="seg-red" style="width:${rw}%">${rw>=18?personalMoney(String(red)):''}</i><i class="seg-spent-red" style="width:${sw}%"></i></div></div><div class="credit-bar-legend"><span><i class="dot-green"></i>赠送 ${personalMoney(String(green))}</span><span><i class="dot-red"></i>实付剩余 ${personalMoney(String(red))}</span><span><i class="dot-spent"></i>已用实付 ${personalMoney(String(spent))}</span></div></div>`;})(s):'';
-  const keyRows=p.keys.map(k=>{const used=Number(k.used_yuan||0),limit=Number(k.limit_yuan||0),pct=limit>0?Math.min(100,used/limit*100):0;return `<div class="paid-key-row"><div class="paid-key-main"><b>${esc(k.label)}</b><small>尾号 ${esc(k.key_hint)} · ${(k.model_ids||[]).map(esc).join(' / ')} · ${new Date(k.created_at).toLocaleDateString('zh-CN')}${k.revoked_at?' · 已停用':''}</small></div><div class="paid-key-meter"><div class="paid-key-meter-bar"><i style="width:${pct}%"></i></div><small>已用 ¥${used.toFixed(2)} / 上限 ¥${limit.toFixed(2)} · ${k.calls||0} 次调用</small></div><div class="paid-key-actions">${k.revoked_at?'<span class="live-pill muted">已停用</span>':`<button type="button" data-live="paid-limit" data-id="${esc(k.id)}">调额度</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}">停用</button>`}</div></div>`;}).join('');
+  const keyRows=p.keys.map(k=>{const used=Number(k.used_yuan||0),limit=Number(k.limit_yuan||0),pct=limit>0?Math.min(100,used/limit*100):0;return `<div class="paid-key-row"><div class="paid-key-main"><b>${esc(k.label)}</b><small>尾号 ${esc(k.key_hint)} · ${(k.model_ids||[]).map(esc).join(' / ')} · ${new Date(k.created_at).toLocaleDateString('zh-CN')}${k.revoked_at?' · 已停用':''}</small></div><div class="paid-key-meter"><div class="paid-key-meter-bar"><i style="width:${pct}%"></i></div><small>已用 ¥${truncYuan(used)} / 上限 ¥${truncYuan(limit)} · ${k.calls||0} 次调用</small></div><div class="paid-key-actions">${k.revoked_at?'<span class="live-pill muted">已停用</span>':`<button type="button" data-live="paid-limit" data-id="${esc(k.id)}">调额度</button><button type="button" data-live="paid-revoke" data-id="${esc(k.id)}">停用</button>`}</div></div>`;}).join('');
   return `${purchaseEntry('keys')}<section class="personal-state-panel paid-keys-panel"><div class="paid-keys-head"><div><h2>我的付费 API Key</h2><p>调用按官方 Token 价 × 模型倍率扣同一额度池；每把 Key 单独选模型、设消费上限，用到上限即停止。</p></div>${p.enabled?`<button class="live-button primary" data-live="paid-create">${ico('command')} 生成 Key</button>`:''}</div>${creditBar}<div class="paid-key-list">${keyRows||'<p class="personal-model-empty">还没有 Key。生成第一把 Key 后，这里会显示它的模型、消费上限和已用额度。</p>'}</div>${p.enabled?`<p class="live-small">最多保留 10 把有效 Key；Key 只在创建时显示一次。已停用的 Key 仍保留用量记录。</p>`:'<p class="live-small">付费调用尚未开放，生成 Key 的入口会在验收后开启。</p>'}<div class="paid-keys-foot"><a href="${bill}">${ico('receipt-text')} 购买额度 / 账单与退款</a><a href="#realtesting">${ico('arrow-left-right')} API 对比（我们与官方 API 逐项实测）</a></div></section>`; }
  let personalUsagePeriod='month',personalUsageView='models',personalUsagePage=0,personalUsageRequest=0,personalUsageState=null;
  let personalUsageKey=null,openKeyFromUsage='';
@@ -3293,7 +3295,7 @@ document.addEventListener('change',e=>{
      throw err;
     }
     if(!panelOrg){try{localStorage.removeItem(modelIntentKey);}catch{}}
-    dialog('Key 只显示一次',keyIssuedGuide({secret:result.secret,baseUrl:result.base_url,modelIds:result.key.model_ids,note:`本 Key 消费上限 ¥${Number(result.key.limit_yuan).toFixed(2)}。调用按官方 Token 单价、高峰倍率和模型倍率计算。`}));
+    dialog('Key 只显示一次',keyIssuedGuide({secret:result.secret,baseUrl:result.base_url,modelIds:result.key.model_ids,note:`本 Key 消费上限 ¥${truncYuan(result.key.limit_yuan)}。调用按官方 Token 单价、高峰倍率和模型倍率计算。`}));
     // Show the one-time secret even if refreshing the list fails.
     const credit=await api('/api/customer-credit/status'+scope).catch(()=>null);
     if(credit&&paidScope()===scope){

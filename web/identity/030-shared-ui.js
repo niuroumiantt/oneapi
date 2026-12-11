@@ -57,7 +57,7 @@
  const usageMeter=(used,granted)=>{const x=usageShare(used,granted);return `<span class="usage-meter ${x.tone}" title="已用 ${x.label}%"><i style="width:${x.pct.toFixed(2)}%"></i></span>`;};
  const usagePct=(used,granted)=>`<b class="usage-pct">${usageShare(used,granted).label}%</b>`;
  const usageBar=(used,granted)=>usageMeter(used,granted)+usagePct(used,granted);
- const yuan2=v=>{const n=Number(v||0);return n>0&&n<0.01?'<¥0.01':'¥'+n.toFixed(2);};
+ const yuan2=v=>{const n=Number(v||0);return n>0&&n<0.01?'<¥0.01':'¥'+truncYuan(n);};
  const rolePill=role=>{const manager=['owner','admin','billing'].includes(role);return `<span class="role-pill ${manager?'manager':''}">${customerRoles[role]||'企业成员'}</span>`;};
  const LIVE_MS=5*60*1000;
  const isLive=(lastAt,active)=>Number(active)>0||(lastAt&&Date.now()-Date.parse(lastAt)<LIVE_MS);
@@ -137,7 +137,7 @@
   if(compact)return `<a class="pc-purchase-link" href="${href}">${label}</a>`;
   const low=available!==null&&available<=0,title=low?'可用额度已用完':place==='models'?'按用量付费，额度可用于已开放模型':place==='keys'?'Key 负责接入，额度用于调用':'查看消耗，随时补充额度';
   const detail=org?'充值进入当前企业账户，员工使用公司分配的额度。':low?'充值后继续使用现有 Key；创建 Key 或设置上限不会增加余额。':'充值进入当前个人账户，按实际调用扣除对应模型的可用额度。';
-  return `<aside class="purchase-entry${low?' purchase-entry-low':''}"><div><b>${title}</b><p>${available===null?'':`可用实付 ¥${available.toFixed(2)} · `}${detail}</p></div><a href="${href}">${label}</a></aside>`;
+  return `<aside class="purchase-entry${low?' purchase-entry-low':''}"><div><b>${title}</b><p>${available===null?'':`可用实付 ¥${truncYuan(available)} · `}${detail}</p></div><a href="${href}">${label}</a></aside>`;
  }
 // Red/green progress bar: dashed outline = historical maximum list total.
 // Inside, left green (gift, expires in 180d) then red (paid cash, never expires),

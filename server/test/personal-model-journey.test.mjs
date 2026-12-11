@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {marketCatalog} from '../src/official-models.mjs';
+const truncYuan=v=>{const n=Number(v)||0,fen=Math.floor(Math.abs(n)*100+1e-7);return (n<0&&fen?'-':'')+(fen/100).toFixed(2);};
 
 const source=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
@@ -10,14 +11,14 @@ const catalog=marketCatalog();
 const wholeFen=value=>BigInt(String(value).split('.')[0]);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=catalog.slice(0,1)}={}){
- const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
+ const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
  return vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
 test('model market hides unmounted models and keeps unknown routes off the wrong model',()=>{
  const nodes={'market-detail':{},'model-grid':{},'mx-price-host':{}};
  const window={SemiflyModels:catalog};
  const document={getElementById:id=>nodes[id]??null,querySelector:()=>null,addEventListener(){}};
- const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:false})});
+ const context=vm.createContext({truncYuan,window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:false})});
  for(const path of ['model-background.js','model-explorer.js'])vm.runInContext(readFileSync(new URL('../../web/'+path,import.meta.url),'utf8'),context);
  // FlashX / unknown not in live mounts → notice, do not open another model's page
  const live=m=>m && ['deepseek-flash','glm-5.3','glm-5.3-flash'].includes(m.id);
@@ -39,7 +40,7 @@ test('personal and embedded employee workspaces only link to public model profil
  const window={innerWidth:1440,innerHeight:900};
  const background=readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8');
  for(const employeeApi of [null,{}]){
-  const context=vm.createContext({window,employeeApi,catalog,esc,ico:()=>'',personalModelPages:{selected:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({}),personalModelBalance:()=>''});
+  const context=vm.createContext({truncYuan,window,employeeApi,catalog,esc,ico:()=>'',personalModelPages:{selected:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({}),personalModelBalance:()=>''});
   vm.runInContext(background,context);
   const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,true)',context);
   assert.match(html,/<a href="#market\/glm-5\.3"/);
@@ -52,7 +53,7 @@ test('personal and embedded employee workspaces only link to public model profil
 
 test('direct Key action is offered in the candidate library and capability tags never wrap',()=>{
  const window={innerWidth:1500,innerHeight:900};
- const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:()=>'',personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
+ const context=vm.createContext({truncYuan,window,employeeApi:null,catalog,esc,ico:()=>'',personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
  vm.runInContext(readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8'),context);
  const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection(catalog,false)',context);
  assert.match(html,/生成单模型 Key<\/button>/);
@@ -72,7 +73,7 @@ test('direct Key action is offered in the candidate library and capability tags 
 
 test('empty selected models show a right-to-left pick guide',()=>{
  const window={innerWidth:1500,innerHeight:900};
- const context=vm.createContext({window,employeeApi:null,catalog,esc,ico:n=>`<i data-icon="${n}"></i>`,personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
+ const context=vm.createContext({truncYuan,window,employeeApi:null,catalog,esc,ico:n=>`<i data-icon="${n}"></i>`,personalModelPages:{selected:0,available:0},personalBaseRate:()=>({}),personalPrice:()=>'',personalModelAccess:()=>({action:'paid-create',label:'可用'}),personalModelBalance:()=>''});
  const html=vm.runInContext(section(' const personalModelLibraryTitle=', '\n }\n')+'\n }\npersonalModelCollection([],true)',context);
  assert.match(html,/mm-empty-guide/);
  assert.match(html,/加入模型库/);
@@ -86,7 +87,7 @@ test('empty selected models show a right-to-left pick guide',()=>{
 test('historical model balances render decimal principal and tiny gifts without integer conversion errors',()=>{
  const model={model_id:'deepseek-flash',name:'DeepSeek Flash',paid_fen:'911.1452360000',gift_fen:'0.0000000001',gift_code_fen:'0.0000000001'};
  let detail;
- const ctx=vm.createContext({personalBilling:{credit_scopes:[model],model_balances:[model]},esc,btn:()=>'',billingPager:()=>'',personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,dialog:(_title,html)=>detail=html});
+ const ctx=vm.createContext({truncYuan,personalBilling:{credit_scopes:[model],model_balances:[model]},esc,btn:()=>'',billingPager:()=>'',personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,dialog:(_title,html)=>detail=html});
  vm.runInContext(section(' function personalScopeRows(',' function personalModelBalance('),ctx);
  const html=vm.runInContext('personalScopedBalance(personalBilling)',ctx);
  assert.match(html,/历史专属余额/);assert.match(html,/¥9.11/);assert.match(html,/赠送/);
@@ -102,7 +103,7 @@ test('public market displays an observed peak price or labels the catalog fallba
  const background=readFileSync(new URL('../../web/model-background.js',import.meta.url),'utf8');
  for(const peak of [null,{miss:2.5,hit:0.04,output:8}]){
   const feed={current_period:'peak',models:[{id:'deepseek-flash',status:'fresh',checked_at:'2026-11-27T02:00:00Z',rates:{miss:1,hit:0.02,output:4},peak_rates:peak}]};
-  const context=vm.createContext({window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:true,json:async()=>feed})});
+  const context=vm.createContext({truncYuan,window,document,ResizeObserver:class{disconnect(){} observe(){}},setInterval(){},AbortSignal,fetch:async()=>({ok:true,json:async()=>feed})});
   vm.runInContext(background,context);vm.runInContext(explorer,context);
   await new Promise(resolve=>setImmediate(resolve));
   window.ModelExplorer.route('deepseek-flash',()=>true);
@@ -117,7 +118,7 @@ test('market estimator rejects fractional or out-of-range Token counts without a
  const out={}, token={value:'100000',dataset:{mxTokens:'miss'},validity:{badInput:false},setAttribute(name,value){this[name]=value;}};
  const explorer=readFileSync(new URL('../../web/model-explorer.js',import.meta.url),'utf8');
  const doc={getElementById:()=>out,querySelectorAll:()=>[token]};
- const context=vm.createContext({document:doc,current:'glm-5.3',getModel:()=>({}),pricing:()=>({rates:{miss:8}}),money:n=>'¥'+n});
+ const context=vm.createContext({truncYuan,document:doc,current:'glm-5.3',getModel:()=>({}),pricing:()=>({rates:{miss:8}}),money:n=>'¥'+n});
  vm.runInContext(explorer.slice(explorer.indexOf(' function estimate(){'),explorer.indexOf(' async function refresh()')),context);
  const estimate=()=>vm.runInContext('estimate()',context);
  estimate();assert.equal(out.textContent,'¥0.8');assert.equal(token['aria-invalid'],'false');
@@ -137,7 +138,7 @@ test('key manager keeps creation in model setup and retains revoked key records'
  assert.match(html,/>可调用模型<\/th>/);assert.match(html,/aria-valuetext="已用 ¥2.00 \/ 上限 ¥10.00"/);assert.match(html,/aria-valuenow="20.00"/);
 });
 test('dedicated creation posts exactly one model even when other models are available',async()=>{
- const calls=[],context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:catalog,keys:[key],list_credit_fen:'10000',unallocated_fen:'9000'};}});
+ const calls=[],context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:catalog,keys:[key],list_credit_fen:'10000',unallocated_fen:'9000'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await vm.runInContext("createPersonalModelKey('glm-5.3','My tool','10.00')",context);
  assert.deepEqual(JSON.parse(JSON.stringify(calls[1].body)),{label:'My tool',models:['glm-5.3'],limit_yuan:'10.00'});
@@ -145,14 +146,14 @@ test('dedicated creation posts exactly one model even when other models are avai
 test('dedicated creation rechecks availability, credit, key count and cap before issuing',async()=>{
  const base={enabled:true,models:catalog,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
  for(const [patch,limit] of [[{models:[]},'10'],[{list_credit_fen:'0'},'10'],[{unallocated_fen:'100'},'10'],[{},'0'],[{},'bad']]){
-  let posts=0;const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {...base,...patch};}});
+  let posts=0;const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {...base,...patch};}});
   vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
   await assert.rejects(vm.runInContext(`createPersonalModelKey('deepseek-flash','label',${JSON.stringify(limit)})`,context));assert.equal(posts,0);
  }
 });
 test('model intent supports every catalog entry and rejects stale or invalid persisted data',()=>{
  let stored=null;
- const context=vm.createContext({employeeApi:null,window:{SemiflyModels:catalog},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v}});
+ const context=vm.createContext({truncYuan,employeeApi:null,window:{SemiflyModels:catalog},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v}});
  vm.runInContext("const modelIntentKey='test';"+section(' function readModelIntent(){',' function modelIntentNote('),context);
  for(const m of catalog){assert.equal(vm.runInContext(`chooseModelIntent(${JSON.stringify(m.id)},'personal')`,context),true);assert.equal(vm.runInContext('readModelIntent().id',context),m.id);}
  for(const value of ['invalid',JSON.stringify({...intent,at:Date.now()-8*86400000}),JSON.stringify({...intent,scope:'unknown',at:Date.now()}),JSON.stringify({...intent,at:Date.now()+86400000})]){stored=value;assert.equal(vm.runInContext('readModelIntent()',context),null);}
@@ -161,18 +162,18 @@ test('model intent supports every catalog entry and rejects stale or invalid per
 test('creation preselects the chosen model, or the saved selection for direct personal entry',()=>{
  for(const [saved,panelOrg,expected] of [[intent,null,1],[null,null,2],[null,{},1]]){
   let html='';
-  const context=vm.createContext({employeeApi:null,panelOrg,personalChosenModels:()=>['deepseek-flash','deepseek-v4-pro'],readModelIntent:()=>saved,personalSelected:'deepseek-flash',esc,form:(_,markup)=>html=markup,document:{querySelector:()=>({dataset:{}})},updatePaidKeyPreview:()=>{}});
+  const context=vm.createContext({truncYuan,employeeApi:null,panelOrg,personalChosenModels:()=>['deepseek-flash','deepseek-v4-pro'],readModelIntent:()=>saved,personalSelected:'deepseek-flash',esc,form:(_,markup)=>html=markup,document:{querySelector:()=>({dataset:{}})},updatePaidKeyPreview:()=>{}});
   vm.runInContext(section(' function paidKeyCreateForm(credit){'," document.addEventListener('change',e=>{")+`;paidKeyCreateForm(${JSON.stringify({models:catalog.slice(0,3),unallocated_fen:'10000'})});`,context);
   assert.equal((html.match(/name="models"[^>]* checked/g)||[]).length,expected);
  }
 });
 test('recharge preserves chosen model context and offers a return route before and after funding',()=>{
- const context=vm.createContext({employeeApi:null,readModelIntent:()=>intent,window:{SemiflyModels:catalog},esc,ico:()=>''});
+ const context=vm.createContext({truncYuan,employeeApi:null,readModelIntent:()=>intent,window:{SemiflyModels:catalog},esc,ico:()=>''});
  vm.runInContext(section(' function personalRechargeNext(data){',' function personalApiContent('),context);
  for(const balance of ['0','10000']){const html=vm.runInContext(`personalRechargeNext({list_credit_fen:'${balance}'})`,context);assert.match(html,/已记住 DeepSeek Flash/);assert.match(html,/#personal\/connect\/deepseek-flash/);assert.match(html,balance==='0'?/返回 API 配置/:/继续配置 API Key/);}
 });
 test('my models remembers additions and removals per account without modifying key permissions',()=>{
- const storage=new Map(),me={user:{id:'a'}},paidCredit={keys:[key]},context=vm.createContext({employeeApi:null,modelIntentKey:'intent',me,paidCredit,personalPilot:null,personalCatalog:()=>catalog,readModelIntent:()=>null,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}});
+ const storage=new Map(),me={user:{id:'a'}},paidCredit={keys:[key]},context=vm.createContext({truncYuan,employeeApi:null,modelIntentKey:'intent',me,paidCredit,personalPilot:null,personalCatalog:()=>catalog,readModelIntent:()=>null,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}});
  vm.runInContext(section(' const personalModelChoices=new Map();',' function personalModelCollection('),context);
  const ids=()=>Array.from(vm.runInContext('personalChosenModels()',context));
  assert.deepEqual(ids(),[]);
@@ -192,20 +193,20 @@ test('my models remembers additions and removals per account without modifying k
 
 test('universal key uses all currently open models with one shared spending cap',async()=>{
  const open=[catalog[0],catalog[3],catalog[4]],calls=[];
- const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:open,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
+ const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:open,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await vm.runInContext(`createPersonalModelKey('all','通用 Key','10.00',${JSON.stringify(open.map(m=>m.id))})`,context);
  assert.deepEqual(JSON.parse(JSON.stringify(calls[1].body)),{label:'通用 Key',models:open.map(m=>m.id),limit_yuan:'10.00'});
 });
 test('universal key refuses issuance when no models are open',async()=>{
  let posts=0;
- const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {enabled:true,models:[],keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
+ const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {enabled:true,models:[],keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await assert.rejects(vm.runInContext("createPersonalModelKey('all','通用 Key','10',['deepseek-flash'])",context));assert.equal(posts,0);
 });
 test('universal selection survives recharge without changing enterprise model intent',()=>{
  let stored=null;
- const context=vm.createContext({employeeApi:null,window:{SemiflyModels:catalog},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v},esc,ico:()=>''});
+ const context=vm.createContext({truncYuan,employeeApi:null,window:{SemiflyModels:catalog},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v},esc,ico:()=>''});
  vm.runInContext("const modelIntentKey='test';"+section(' function readModelIntent(){',' function modelIntentNote(')+section(' function personalRechargeNext(data){',' function personalApiContent('),context);
  assert.equal(vm.runInContext("chooseModelIntent('all','personal')",context),true);
  assert.match(vm.runInContext("personalRechargeNext({list_credit_fen:'0'})",context),/#personal\/connect\/all/);
@@ -213,20 +214,20 @@ test('universal selection survives recharge without changing enterprise model in
 });
 
 test('universal key posts only the reviewed subset and never re-adds removed models',async()=>{
- const calls=[],context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:catalog,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
+ const calls=[],context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{calls.push({path,body});return body?{secret:'fake'}:{enabled:true,models:catalog,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await vm.runInContext("createPersonalModelKey('all','subset','10',['glm-5.3','glm-5.3'])",context);
  assert.deepEqual(JSON.parse(JSON.stringify(calls[1].body)),{label:'subset',models:['glm-5.3'],limit_yuan:'10'});
 });
 test('universal key rejects empty, unknown and newly unavailable selections before posting',async()=>{
  for(const ids of [[],['unknown'],['glm-5.3']]){
-  let posts=0;const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {enabled:true,models:[catalog[0]],keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
+  let posts=0;const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {enabled:true,models:[catalog[0]],keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};}});
   vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
   await assert.rejects(vm.runInContext(`createPersonalModelKey('all','test','10',${JSON.stringify(ids)})`,context));assert.equal(posts,0);
  }
 });
 test('universal selection starts with open models and remains scoped to each account',()=>{
- const me={user:{id:'a'}},context=vm.createContext({employeeApi:null,me,paidCredit:{models:catalog.slice(0,3)},personalConnectDraftKey:id=>me.user.id+':'+id});
+ const me={user:{id:'a'}},context=vm.createContext({truncYuan,employeeApi:null,me,paidCredit:{models:catalog.slice(0,3)},personalConnectDraftKey:id=>me.user.id+':'+id});
  vm.runInContext(section(' const personalUnifiedSelections=new Map();',' function personalConnectModelId()'),context);
  assert.equal(vm.runInContext('personalUnifiedSelectedModels().length',context),3);
  vm.runInContext("personalUnifiedSelections.set('a:all',[])",context);
@@ -237,7 +238,7 @@ test('universal selection starts with open models and remains scoped to each acc
 
 // PostgreSQL numeric(30,10) balances must pass through the actual UI formatter.
 test('key manager renders decimal-fen production balances without a BigInt exception',()=>{
- const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models:catalog,keys:[key],list_credit_fen:'0.0000000000',unallocated_fen:'0'},ico:()=>'',esc});
+ const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models:catalog,keys:[key],list_credit_fen:'0.0000000000',unallocated_fen:'0'},ico:()=>'',esc});
  vm.runInContext(section(' const wholeFen=', ' const employeeCatalog='),context);
  vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){'),context);
  assert.match(vm.runInContext('personalApiContent()',context),/账户可用额度<\/span><b>¥0.00<\/b>/);
@@ -248,7 +249,7 @@ test('key manager renders decimal-fen production balances without a BigInt excep
 test('model key creation accepts decimal-fen balances and still blocks zero credit',async()=>{
  for(const balance of ['10000.1234567890','0.0000000000']){
   let posts=0;
-  const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body){posts++;return {secret:'fake'};}return {enabled:true,models:catalog,keys:[],list_credit_fen:balance,unallocated_fen:'10000'};}});
+  const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body){posts++;return {secret:'fake'};}return {enabled:true,models:catalog,keys:[],list_credit_fen:balance,unallocated_fen:'10000'};}});
   vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
   const call=()=>vm.runInContext("createPersonalModelKey('deepseek-flash','test','10')",context);
   if(balance.startsWith('0.')){await assert.rejects(call);assert.equal(posts,0);}else{await call();assert.equal(posts,1);}
@@ -260,7 +261,7 @@ test('selected collection scopes a new shared key to only chosen open models',as
  let chosen=[open[0].id,open[2].id,catalog[2].id];
  const saved=new Map(),sessionStorage={getItem:key=>saved.get(key)||null,setItem:(key,value)=>saved.set(key,value)};
  const credit={enabled:true,models:open,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
- const context=vm.createContext({employeeApi:null,companyEmployeeUi:()=>false,sessionStorage,me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
+ const context=vm.createContext({truncYuan,employeeApi:null,companyEmployeeUi:()=>false,sessionStorage,me,paidCredit:credit,personalChosenModels:()=>chosen,personalConnectDraftKey:id=>me.user.id+':'+id,wholeFen,personalCatalog:()=>catalog,api:async(path,body)=>{if(body)calls.push(body);return body?{secret:'fake'}:credit;}});
  vm.runInContext(section(' const personalUnifiedSelections=new Map();',' function personalConnectModelId()')+section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  assert.equal(vm.runInContext('prepareSelectedModelKey()',context),true);
  await vm.runInContext("createPersonalModelKey('all','selected','10',personalUnifiedSelectedModels().map(m=>m.id))",context);
@@ -278,12 +279,12 @@ test('selected collection scopes a new shared key to only chosen open models',as
 
 
 test('model key form accepts decimal-fen API values and still renders generation',()=>{
- const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,personalConnectIssued:null,personalConnectModelId:()=> 'deepseek-flash',personalCatalog:()=>catalog,personalModelAccess:()=>({action:'paid-create'}),personalConnectDrafts:new Map(),personalConnectDraftKey:id=>id,personalConnectStep:'key',personalConnectBusy:false,personalConnectConfig:()=>'',wholeFen,esc,ico:()=>'',personalMoney:n=>String(n),paidCredit:{enabled:true,models:catalog,keys:[],list_credit_fen:'14000.0000000000',unallocated_fen:'14000.0000000000'}});
+ const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,personalConnectIssued:null,personalConnectModelId:()=> 'deepseek-flash',personalCatalog:()=>catalog,personalModelAccess:()=>({action:'paid-create'}),personalConnectDrafts:new Map(),personalConnectDraftKey:id=>id,personalConnectStep:'key',personalConnectBusy:false,personalConnectConfig:()=>'',wholeFen,esc,ico:()=>'',personalMoney:n=>String(n),paidCredit:{enabled:true,models:catalog,keys:[],list_credit_fen:'14000.0000000000',unallocated_fen:'14000.0000000000'}});
  const html=vm.runInContext(section(' function personalConnectContent(){',' async function createPersonalModelKey(')+'personalConnectContent()',context);
  assert.match(html,/id="live-model-key"/);assert.match(html,/生成专属 Key/);assert.match(html,/value="140.00"/);
 });
 test('decimal unallocated credit permits issuing a reviewed key without rounding up',async()=>{
- let posts=0;const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body){posts++;return {secret:'fixture'};}return {enabled:true,models:catalog,keys:[],list_credit_fen:'1000.9999999999',unallocated_fen:'1000.9999999999'};}});
+ let posts=0;const context=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body){posts++;return {secret:'fixture'};}return {enabled:true,models:catalog,keys:[],list_credit_fen:'1000.9999999999',unallocated_fen:'1000.9999999999'};}});
  vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
  await vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.00')",context);
  await assert.rejects(vm.runInContext("createPersonalModelKey('deepseek-flash','decimal','10.01')",context));assert.equal(posts,1);
@@ -305,7 +306,7 @@ test('key manager shows a single account balance and keeps stopped keys in their
 test('Key details and limit editor use the same budget as the list',()=>{
  const selected={...key,used_yuan:'0.86',limit_yuan:'9.96'},paidCredit={list_credit_fen:'0',unallocated_fen:'0',keys:[selected]};
  let dialog='';
- const ctx=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit,esc,cleanYuan:v=>Number(v).toFixed(2),ico:()=>'',showDialog:value=>dialog=value,document:{getElementById:()=>null},form:(title,body)=>{dialog=body;},b:{dataset:{id:selected.id},closest:()=>true},action:'paid-limit'});
+ const ctx=vm.createContext({truncYuan,employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit,esc,cleanYuan:v=>Number(v).toFixed(2),ico:()=>'',showDialog:value=>dialog=value,document:{getElementById:()=>null},form:(title,body)=>{dialog=body;},b:{dataset:{id:selected.id},closest:()=>true},action:'paid-limit'});
  vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){')+'personalKeyDetail(paidCredit.keys[0])',ctx);
  assert.match(dialog,/¥0.86<\/b> \/ ¥9.96/);
  assert.match(dialog,/含未结算调用的预占/);
@@ -316,7 +317,7 @@ test('Key details and limit editor use the same budget as the list',()=>{
 });
 test('usage by key renders each key name as a link back to key management',()=>{
  // No `org` in the context on purpose: personalUsageContent() must not reference it.
- const ctx=vm.createContext({me:{user:{id:'u'}},companyEmployeeUi:()=>false,personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,personalUsageView:'keys'});
+ const ctx=vm.createContext({truncYuan,me:{user:{id:'u'}},companyEmployeeUi:()=>false,personalUsagePeriod:'month',personalUsageView:'keys',personalUsagePage:0,personalUsageState:{owner:'u',period:'month',data:{totals:{input_tokens:'100',output_tokens:'50',cash_fen:'100',unsettled_calls:0},keys:[{id:'k1',name:'Main',key_hint:'abc123',input_tokens:'100',output_tokens:'50',cash_fen:'100',revoked_at:null}]}},window:{innerWidth:1200,innerHeight:900},esc,ico:()=>'',personalMoney:n=>'¥'+n,employeeApi:null,personalUsageView:'keys'});
  const html=vm.runInContext(section(' function personalUsageContent(){',' function paidUsagePanel(){')+'personalUsageContent()',ctx);
  assert.match(html,/<h1 id="pu-title">API 密钥用量<\/h1>/);assert.match(html,/data-live="usage-key-open"/);
  assert.match(html,/href="#personal\/keys"/);assert.match(html,/data-id="k1"/);assert.match(html,/Main/);
