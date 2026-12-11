@@ -24,7 +24,7 @@ export function trialCreditRoutes(app,pool,requireStaff){
     WHERE ($1 OR t.owner_subject=$2) AND NOT u.disabled
      AND NOT EXISTS(SELECT 1 FROM billing_accounts a JOIN payment_orders o ON o.account_id=a.id WHERE a.owner_id=u.id AND o.status='paid')
     ORDER BY u.id,t.created_at DESC`,[admin,req.staff.subject]),
-   pool.query(`SELECT c.id,c.status,c.face_fen,c.days,c.reason,c.decision_note,c.created_at,c.decided_at,c.expires_at,
+   pool.query(`SELECT c.id,c.status,c.requested_by,c.face_fen,c.days,c.reason,c.decision_note,c.created_at,c.decided_at,c.expires_at,
      u.name,u.email,r.name AS requested_by_name,d.name AS decided_by_name,
      (SELECT remaining_fen FROM credit_packs p WHERE p.id=c.pack_id) AS remaining_fen
     FROM trial_credits c JOIN "user" u ON u.id=c.user_id JOIN staff_members r ON r.subject=c.requested_by

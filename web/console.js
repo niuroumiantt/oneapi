@@ -171,12 +171,14 @@
  }
 
  const businessTab = {home:'',overview:'',customers:'/customers',customeroverview:'/customers',customerapplications:'/customers',direct:'/customers',acquisition:'/customers',cw:'/vip',vipcodes:'/vip',vipoverview:'/vip',vipapplications:'/vip',tickets:'/feedback'};
- async function businessTabFor(tab) {
+ // The boss console no longer has its own promotion, VIP recruiting and approval pages: they open in 商务管理.
+ const commerceMoved = {acquisition:'/customers',direct:'/customers',promotions:'/vip',approvals:'/customers',cw:'/vip'};
+ async function businessTabFor(tab, includeBoss = false) {
   try {
    const response = await fetch('/api/platform/me', {credentials:'same-origin'});
    if (!response.ok) return null;
    const info = await response.json();
-   return info.backoffice?.business && !info.backoffice?.technical ? tab : null;
+   return info.backoffice?.business && (includeBoss || !info.backoffice?.technical) ? tab : null;
   } catch { return null; }
  }
 
@@ -193,6 +195,10 @@
   const [, requested = '', section = ''] = path.split('/');
   if (personalApiRedirect[section]) { location.replace(personalApiRedirect[section]); return; }
   // Employees who also have a customer account use the business tab inside the personal console; the old pages stay for staff-only logins and the owner.
+  if ((requested === 'commerce' || requested === 'owner') && Object.hasOwn(commerceMoved, section)) {
+   const tab = await businessTabFor(commerceMoved[section], true);
+   if (tab !== null) { location.replace('#personal/business' + tab); return; }
+  }
   if (requested === 'business' && Object.hasOwn(businessTab, section || 'home')) {
    const tab = await businessTabFor(businessTab[section || 'home']);
    if (tab !== null) { location.replace('#personal/business' + tab); return; }

@@ -30,7 +30,9 @@ const EMPLOYEE_NAV = [
  ['VIP推广', [['vipoverview','VIP概览'],['vipcodes','VIP推广码'],['vipapplications','我的申请']]],
  ['客户服务', [['customers','我的客户'],['tickets','客户服务']]]
 ];
-const NAV = financeSurface ? FINANCE_NAV : commerceSurface ? COMMERCE_NAV : EMPLOYEE_NAV;
+// Promotion, VIP recruiting and approvals now live in 商务管理 (#personal/business); the boss console keeps no separate entries for them.
+const MOVED_TO_BUSINESS = {acquisition:'/customers',direct:'/customers',promotions:'/vip',approvals:'/customers',cw:'/vip'};
+const NAV = financeSurface ? FINANCE_NAV : commerceSurface ? COMMERCE_NAV.filter(([group]) => group !== '推广与合作') : EMPLOYEE_NAV;
 const employeePages = new Set([...EMPLOYEE_NAV.flatMap(([,items])=>items.map(([key])=>key)),'cw','answers','promotions']);
 const PAGES = Object.fromEntries(COMMERCE_NAV.flatMap(([, items]) => items.map(([key, label]) => [key, { label }])));
 for(const [,items] of FINANCE_NAV)for(const [key,label] of items){
@@ -525,6 +527,7 @@ async function draw() {
  document.querySelector('.shell')?.classList.toggle('shared-api',false);
  document.title=financeSurface?'semifly.ai · 财务工作台':commerceSurface?'semifly.ai · 商务工作台':'semifly.ai · 员工工作台';
  if(API_REDIRECT[page]){location.replace(API_REDIRECT[page]);return;}
+ if(commerceSurface&&MOVED_TO_BUSINESS[page]){const target='/#personal/business'+MOVED_TO_BUSINESS[page];try{parent.location.replace(target);}catch{location.replace(target);}return;}
  $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):(page==='home'&&financeSurface?'财务工作台':page==='home'&&commerceSurface?'商务工作台':PAGES[page].label);
  $('#subtitle').textContent = financeSurface&&page==='home'?'上游收费、预售留存、实际使用与支付宝/微信进退。':!ownerSurface&&page==='customers'?'管理自己负责的客户，记录跟进并提供服务。':SUBTITLES[page];
  if (!state) { content.innerHTML = `<div class="panel empty">${esc(loadError || '正在读取…')}</div>`; return; }
