@@ -209,3 +209,11 @@ test('a mismatched analytics response becomes a retryable error, not a reload lo
  const h=analyticsHarness();h.draw();h.requests[0].resolve(analyticsData('30d'));await settle();
  assert.match(h.root.innerHTML,/统计时间范围不匹配/);h.draw();assert.equal(h.requests.length,1);
 });
+test('switching the trend range keeps the previous chart (dimmed) instead of a blank loading state',async()=>{
+ const h=analyticsHarness();h.draw();h.requests[0].resolve(analyticsData('24h','day-model'));await settle();
+ h.click({live:'analytics-range',range:'7d'});
+ assert.match(h.root.innerHTML,/day-model/);assert.match(h.root.innerHTML,/an-stale/);assert.doesNotMatch(h.root.innerHTML,/正在读取统计/);
+ h.requests[1].resolve(analyticsData('7d','week-model'));await settle();
+ assert.match(h.root.innerHTML,/week-model/);assert.doesNotMatch(h.root.innerHTML,/an-stale/);
+ h.click({live:'analytics-range',range:'24h'});assert.match(h.root.innerHTML,/day-model|week-model/);assert.doesNotMatch(h.root.innerHTML,/正在读取统计/);
+});

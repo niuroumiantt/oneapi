@@ -2933,3 +2933,6 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .member-keys .mk-btn.danger{color:#c0392b;border-color:#f0c5bf}
 .member-keys .mk-btn.danger:hover{background:#fff4f2}
 .member-keys .mk-legend{margin:6px 0 0}
+
+/* 切换统计时间段：先保留上一张图（变淡），新数据到了再替换，不再闪一下空白。 */
+.an-body{transition:opacity .15s}.an-body.an-stale{opacity:.45;pointer-events:none}

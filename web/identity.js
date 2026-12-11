@@ -1894,7 +1894,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const workspace=spaces.length>1?`<label class="pc-workspace">${ico('building-2')}<select data-workspace-select aria-label="当前工作空间">${spaces.map(s=>`<option value="${esc(s.value)}" ${s.current?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:org?`<span class="pc-workspace">${ico('building-2')}<span class="pc-workspace-name" title="${esc(org.name)}">${esc(org.name)}</span></span>`:'';
   return window.SiteHeader.render('workspace',{className:'pc-topbar',account:accountMenu(me.user,'customer',settings),tools:`<strong class="pc-product-title">工作台</strong><div class="pc-topbar-actions"><span class="pc-identity">${role}</span>${workspace}${purchaseEntry('header',true)}</div>`});
  }
- const analytics={range:'24h',request:null,cost:'bar',calls:'trend'};
+ const analytics={range:'24h',request:null,cost:'bar',calls:'trend',done:{},shown:null};
  const analyticsCooldown=60000;
  function analyticsKey(){
   const org=panelOrg?.organization?.id,owner=me?.user?.id;
@@ -1903,6 +1903,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   // response, even if the account, organization and range happen to match again.
   return JSON.stringify([staffCompany()?'staff':'customer',owner,org,generation,analytics.range]);
  }
+ const analyticsNs=key=>key?JSON.stringify(JSON.parse(key).slice(0,4)):'';
  function analyticsRequest(){
   const key=analyticsKey();
   if(analytics.request?.key!==key)analytics.request={key,data:null,error:null,loading:false,retryAfter:0};
@@ -1918,6 +1919,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    if(!active())return;
    if(data.range!==range)throw Error('统计时间范围不匹配，请重试。');
    request.data=data;
+   // Remember what was last drawn so a range switch keeps showing the previous chart (dimmed) until the new one arrives.
+   analytics.done[request.key]=data;analytics.shown={ns:analyticsNs(request.key),data};
   }catch(error){
    if(!active())return;
    request.data=null;request.error=error.message||'暂时无法读取统计。';
@@ -1945,10 +1948,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   return `<svg class="an-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="图表">${g}${body}</svg>`;
  }
  function analyticsPanel(){
-  const request=analyticsRequest(),d=request.data,palette=['#8e2deb','#17a673','#f58d09','#2f7de1','#e0457b','#5b6478','#0fb5ba','#c2410c'];
+  const request=analyticsRequest(),live=request.data,palette=['#8e2deb','#17a673','#f58d09','#2f7de1','#e0457b','#5b6478','#0fb5ba','#c2410c'];
   const ranges=`<div class="an-ranges">${[['24h','24 小时'],['7d','7 天'],['30d','30 天']].map(([k,l])=>`<button type="button" data-live="analytics-range" data-range="${k}" class="${analytics.range===k?'active':''}">${l}</button>`).join('')}</div>`;
   if(request.error)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><div class="personal-model-empty" role="alert"><p>统计读取失败：${esc(request.error)}</p><button type="button" class="live-button quiet" data-live="analytics-retry">重新读取统计</button></div>`;
-  if(!d||d.range!==analytics.range)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><p class="personal-model-empty" role="status" aria-busy="true">正在读取统计…</p>`;
+  const fresh=Boolean(live&&live.range===analytics.range),stale=fresh?null:(analytics.done[request.key]||(analytics.shown?.ns===analyticsNs(request.key)?analytics.shown.data:null));
+  if(!fresh&&!stale)return `<div class="an-head"><h3>调用统计</h3>${ranges}</div><p class="personal-model-empty" role="status" aria-busy="true">正在读取统计…</p>`;
+  const d=fresh?live:stale;
   const hourly=d.unit==='hour',count=hourly?24:d.range==='7d'?7:30,now=new Date(Date.now()+8*3600000);
   const keys=Array.from({length:count},(_,i)=>{const t=new Date(now.getTime()-(count-1-i)*(hourly?3600000:86400000));const iso=t.toISOString();return hourly?`${iso.slice(0,10)} ${iso.slice(11,13)}:00`:`${iso.slice(0,10)} 00:00`;});
   const labels=keys.map(k=>hourly?k.slice(11,16):k.slice(5,10)),ids=d.models.map(m=>m.model_id),color=id=>palette[ids.indexOf(id)%palette.length];
@@ -1964,7 +1969,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const top=Math.max(1,...d.models.map(m=>m.calls));
   const callsBody=!calls?empty:analytics.calls==='share'?`<div class="an-donut-wrap"><div class="an-donut" style="background:${donut}"><span><b>${calls}</b><small>次调用</small></span></div><div class="an-donut-legend">${d.models.map(m=>`<div><i class="team-dot" style="background:${color(m.model_id)}"></i><span>${esc(m.model_id)}</span><b>${(m.calls/total*100).toFixed(1)}%</b><small>${m.calls} 次</small></div>`).join('')}</div></div>`:analytics.calls==='rank'?`<div class="an-rank">${d.models.map((m,i)=>`<div><span class="an-rank-no">${i+1}</span><span class="an-rank-name">${esc(m.model_id)}</span><span class="an-rank-bar"><i style="width:${(m.calls/top*100).toFixed(1)}%;background:${color(m.model_id)}"></i></span><b>${m.calls} 次</b><small>${perMinute(m.calls,d.minutes)} RPM</small></div>`).join('')}</div>`:svgChart({labels,series:series('calls'),mode:'line'})+legend;
   const callsCard=`<section class="an-card"><div class="an-card-head"><h3>模型调用分析 <small>总计 ${calls} 次</small></h3>${toggle('calls',[['trend','调用趋势'],['share','调用次数分布'],['rank','调用次数排行']])}</div>${callsBody}</section>`;
-  return `<div class="an-head"><h3>调用统计 <small>${hourly?'按小时':'按天'} · RPM / TPM 为所选时段的平均值</small></h3>${ranges}</div>${kpis}<div class="an-grid">${cost}${callsCard}</div>`;
+  return `<div class="an-head"><h3>调用统计 <small>${hourly?'按小时':'按天'} · RPM / TPM 为所选时段的平均值</small></h3>${ranges}</div><div class="an-body${fresh?'':' an-stale'}"${fresh?'':' aria-busy="true"'}>${kpis}<div class="an-grid">${cost}${callsCard}</div></div>`;
  }
  function teamUsageContent(team){
   const t=team.totals,palette=['#8e2deb','#17a673','#f58d09','#2f7de1','#e0457b','#5b6478'],modelIds=[...new Set(team.daily.map(d=>d.model_id))],color=id=>palette[modelIds.indexOf(id)%palette.length];
