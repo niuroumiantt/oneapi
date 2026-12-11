@@ -2,6 +2,7 @@
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
   if(staffCompany())return [['people','员工管理','users-round'],['usage','公司 API 用量','chart-no-axes-combined']].map(([id,label,icon])=>`<a href="#staff-team/${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${ico(icon)}<span>${label}</span></a>`).join('')+'<a href="#staff-account">返回老板账号</a>';
+  const companyOwner=Boolean(me?.organizations?.some(o=>o.company_workspace==='owner')&&me?.backoffice?.technical);
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
   const tab=(key,icon,label)=>org?`<button type="button" data-live="org-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`:`<button type="button" data-personal-tab data-live="personal-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`;
@@ -13,6 +14,8 @@
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
    (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (!org&&companyOwner?link('team','#staff-team','users-round','员工管理'):'')+
+   (!org&&companyOwner?link('owner','#console/commerce/home','briefcase-business','老板工作台'):'')+
    (!org&&me?.backoffice?.technical?link('technical','#console/technical/suppliers','server','技术后台'):'');
  }
  let personalVipState=null;

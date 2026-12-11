@@ -14,6 +14,7 @@ function loginDestination(next, section, partner) {
  if (next === 'gateway') return '/api/staff/gateway/console';
  if (next === 'business') return '/api/staff/workspace/console';
  if (next === 'sales') return '/#personal/business';
+ if (next === 'team') return '/#staff-team';
  if (!Object.hasOwn(consoleEntries, next)) return accountDestination;
  const page = typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : consoleEntries[next];
  return '/#console/'+consolePaths[next]+'/'+page;
@@ -26,7 +27,7 @@ function loginIntent(query) {
 function retryDestination(intent) {
  const query = new URLSearchParams({error:'authentication_failed'});
  const next = intent?.next;
- if (next && (Object.hasOwn(consoleEntries, next) || ['lab','gateway','business','vip','sales'].includes(next))) {
+ if (next && (Object.hasOwn(consoleEntries, next) || ['lab','gateway','business','vip','sales','team'].includes(next))) {
   query.set('next',next);
   if (intent.section) query.set('section',intent.section);
   if (next==='vip' && typeof intent.partner==='string') query.set('partner',intent.partner);

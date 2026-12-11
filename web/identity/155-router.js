@@ -17,7 +17,7 @@
     if(!orgId)throw Error('未找到公司所有者身份');
     const [data,credit]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true)]);
     if(ticket!==generation)return;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
-   }catch(error){if(ticket===generation)mount(note(error.message,true)+'<a class="live-button" href="#staff-account">返回老板账号</a>');}return;
+   }catch(error){if(ticket!==generation)return;if(error.status===401){location.replace('/api/staff/login?next=team');return;}mount(note(error.message,true)+'<a class="live-button" href="#staff-account">返回老板账号</a>');}return;
   }
   if(employeeApi){
    if(!['personal','personal/models','personal/keys','personal/usage','personal/compare'].includes(view)&&!/^personal\/connect\/[a-z0-9.-]+$/.test(view)){location.hash='personal';return;}
