@@ -1533,14 +1533,16 @@ td>.live-dot:first-child{margin-right:5px}
 .api-key-manager .ak-table thead th:first-child{width:22%}
 .api-key-manager .ak-table thead th:nth-child(2){width:88px}
 .api-key-manager .ak-table thead th:nth-child(4){width:148px}
-.api-key-manager .ak-table thead th:last-child{width:112px}
-.ak-action{gap:10px;justify-content:flex-end}
+.api-key-manager .ak-table thead th:last-child{width:120px}
+.ak-action-in{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:nowrap}
 html .personal-api.api-key-manager .ak-table tbody th{background:transparent;text-align:left;color:var(--personal-ink,var(--ph-ink))}
-.ak-name{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.ak-name-in{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
 .ak-name strong{font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ak-name small,.ak-model small{color:var(--personal-muted,var(--ph-muted));font-size:12px}
 .ak-name small{margin:0;flex:none}
-.api-key-manager .ak-model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.api-key-manager .ak-model{white-space:normal}
+.ak-model-chips.ak-model-row{gap:4px}
+.ak-model-chips.ak-model-row li{min-height:0;padding:2px 7px;border-radius:4px;font-size:11px;line-height:1.35;font-weight:500;white-space:nowrap}
 .api-key-manager .ak-model small{display:inline-block;margin:0 0 0 6px;padding:0 5px;border:1px solid var(--personal-line,var(--ph-line));border-radius:4px}
 .ak-name code,.ak-detail code{font-variant-numeric:tabular-nums}
 .ak-status{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:1px 6px;border:1px solid currentColor;border-radius:5px;font-size:12px;line-height:1.35}
@@ -1591,7 +1593,7 @@ html .personal-api.api-key-manager .ak-table tbody th{background:transparent;tex
  .api-key-manager .ak-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
  .api-key-manager .ak-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px;border-bottom:1px solid var(--personal-line,var(--ph-line))}
  .api-key-manager .ak-table :is(th,td){padding:0;border:0;max-width:none;height:auto}
- .ak-name{flex-wrap:wrap}
+ .ak-name-in{flex-wrap:wrap}
  .ak-model{grid-column:1/-1;white-space:normal}
  .ak-budget,.ak-action{align-content:center}
 }
@@ -2906,3 +2908,4 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .my-models .mm-row-meta .mm-tags span{min-height:17px;padding:0 6px;font-size:10px}
 .my-models .mm-row .mm-actions{gap:4px}
 .my-models .mm-row .mm-actions button{min-height:26px;padding:2px 8px}
+.api-key-manager .ak-table thead th:last-child{text-align:right}
