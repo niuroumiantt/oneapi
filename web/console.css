@@ -1,33 +1,21 @@
-/* Unified console (#console/...): quiet personal-console shell for staff workspaces. */
+/* 员工工作台 (#console/business): 纯员工登录使用的精简外壳。老板的后台在个人控制台侧栏里（#boss/*）。 */
 body.console-active{overflow:hidden}
 body.console-active>*:not(#console-view):not(.toast):not(dialog):not(script):not(.sp-controls){display:none!important}
-#console-view{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg,#fff);color:var(--ink,#20263c)}
+#console-view{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg,#fffefb);color:var(--ink,#20263c)}
 #console-view[hidden]{display:none}
-.cs-brand img{display:block}
-.cs-divider{width:1px;height:20px;background:var(--line,#e8ebf0)}
-.cs-tabs{display:flex;gap:2px;margin:0;padding:2px;border:1px solid var(--line,#e8ebf0);border-radius:8px;background:var(--chip,#f3f5f8)}
-.cs-tabs a{padding:5px 12px;border-radius:6px;color:var(--muted,#647084);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
-.cs-tabs a[aria-selected=true]{background:#eaeef4;color:var(--ink,#20263c);box-shadow:none}
-.cs-tabs a[hidden]{display:none}
 .cs-live{margin-left:auto;min-width:0;overflow:hidden;color:var(--muted,#647084);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
-.cs-link{padding:5px 8px;border:1px solid var(--line,#e8ebf0);border-radius:8px;background:var(--card,#fff);color:var(--ink,#20263c);font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}
 .cs-panes{position:relative;flex:1;min-height:0}
-.cs-panes iframe{display:block;width:100%;height:100%;border:0;background:var(--bg,#fff)}
+.cs-panes iframe{display:block;width:100%;height:100%;border:0;background:var(--bg,#fffefb)}
 .cs-panes iframe[hidden]{display:none}
 #console-view>.site-footer{display:none!important}
-.cs-message{padding:32px;font-size:14px;position:absolute;z-index:1;inset:0;background:var(--bg,#fff);color:var(--ink,#20263c)}
-.cs-signin-actions{display:flex;gap:8px 16px;flex-wrap:wrap;margin-top:16px}
+.cs-message{padding:32px;font-size:14px;position:absolute;z-index:1;inset:0;background:var(--bg,#fffefb);color:var(--ink,#20263c)}
 .cs-message a{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px}
-@media(max-width:700px){.cs-divider,.cs-live{display:none}.cs-tabs a{padding:5px 7px}.cs-link:last-child{display:none}}
-
 @media(max-width:560px){
  #console-view > .site-header.cs-top{height:auto;max-height:none;grid-template-columns:auto 1fr;grid-template-rows:auto auto;row-gap:4px;padding:6px 8px}
  #console-view .site-brand{grid-column:1}
  #console-view .site-header-actions{grid-column:2;grid-row:1}
  #console-view .site-tools{grid-column:1 / -1;grid-row:2;height:auto}
- #console-view .cs-brand img,#console-view .site-brand img{width:84px;height:22px}
- .cs-tabs a,.cs-link{padding:5px 4px;font-size:12px}
- .cs-link:last-child{display:block}
+ #console-view .site-brand img{width:84px;height:22px}
 }
 
 #console-view > .site-header.cs-top{
@@ -45,20 +33,13 @@ body.console-active>*:not(#console-view):not(.toast):not(dialog):not(script):not
   grid-column:2;display:flex;align-items:center;gap:10px;min-width:0;min-height:0;height:48px;
   padding:0;border:0;background:transparent;overflow:hidden;
 }
-#console-view .cs-tabs{border:0;background:transparent;padding:0;margin:0;gap:12px;flex:1;min-width:0;overflow:auto}
 #console-view .account-menu summary{min-height:34px;padding:3px 8px}
 #console-view .account-avatar{width:24px;height:24px}
 @media(max-width:700px){
   #console-view .site-brand:after{display:none}
-  #console-view .cs-tabs{gap:4px}
   #console-view > .site-header.cs-top{padding:0 8px;column-gap:6px}
 }
 
-#console-view.owner-workspace .site-brand:after,
-#console-view.commerce-workspace .site-brand:after{content:'商务工作台'}
-#console-view.finance-workspace .site-brand:after{content:'财务工作台'}
-#console-view.technical .site-brand:after{content:'技术后台';color:var(--accent,#ff4f00)}
-
 #console-view .site-account{display:flex;align-items:center;gap:8px}
-#console-view .cs-signout,#console-view [data-owner-team]{font:inherit;color:inherit;white-space:nowrap;text-decoration:none}
+#console-view .cs-signout{font:inherit;color:inherit;white-space:nowrap;text-decoration:none}
 #console-view .cs-signout{border:0;background:transparent;padding:4px;cursor:pointer}

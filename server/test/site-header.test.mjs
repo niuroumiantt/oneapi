@@ -25,11 +25,11 @@ test('shared navigation preserves order and marks exactly the active destination
  }
 });
 test('shared account rendering escapes untrusted display names and preserves session kind',()=>{
- const html=header().accountMenu({name:'<img src=x onerror=alert(1)>',email:'a@example.test'},'staff');
+ const html=header().accountMenu({name:'<img src=x onerror=alert(1)>',email:'a@example.test',role:'platform_admin'},'staff');
  assert.doesNotMatch(html,/<img/);
  assert.match(html,/&lt;img/);
  assert.match(html,/data-session-kind="staff"/);
- assert.match(html,/href="#staff-account"/);
+ assert.match(html,/href="#boss\/access"/);
 });
 test('context tools stay outside global navigation and supplied account replaces the public slot',()=>{
  const html=header().render('workspace',{account:'<b>Account</b>',tools:'<input data-personal-search>'});

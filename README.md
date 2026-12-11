@@ -13,4 +13,4 @@ OneAPI 是 Semifly 的模型 API、用户工作台和运营后台。中国区入
 | [Day 1 交接](docs/handoff/day1-20261202.md) | 本次改动及验收证据 |
 | [网关技术台设计](docs/design/gateway-console.md) | 唯一技术后台 · 一壳四区；验真/深测区内挂载 |
 
-本地运行需要 Node.js ≥ 22.18 和 PostgreSQL。安装锁定的依赖后，为开发库设置 `DATABASE_URL`、`BETTER_AUTH_SECRET` 和对应环境配置，运行 `npm run migrate`、`npm start`。测试数据库配置见开发指南。网关技术台：`/#console/technical/upstream`；免登录预览 `npm run preview:gateway`。
+本地运行需要 Node.js ≥ 22.18 和 PostgreSQL。安装锁定的依赖后，为开发库设置 `DATABASE_URL`、`BETTER_AUTH_SECRET` 和对应环境配置，运行 `npm run migrate`、`npm start`。测试数据库配置见开发指南。网关技术台：`/#boss/technical/upstream`；免登录预览 `npm run preview:gateway`。

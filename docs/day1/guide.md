@@ -11,7 +11,7 @@
 
 ## 网关技术台
 
-技术后台唯一主壳为网关四区：`/#console/technical`（供应商 / 上游 Key / 能力池 / 下游售卖 Pool）。旧 Lab 入口映射进对应区；验真 / 对比挂供应商区，压测 / 验收等进「深测工具」。设计说明见 [gateway-console.md](../design/gateway-console.md)。本地免 OIDC 预览：`npm run preview:gateway`。
+技术后台唯一主壳为网关四区：`/#boss/technical`（老板侧栏「技术后台」；旧地址 `/#console/technical` 自动转入。供应商 / 上游 Key / 能力池 / 下游售卖 Pool）。旧 Lab 入口映射进对应区；验真 / 对比挂供应商区，压测 / 验收等进「深测工具」。设计说明见 [gateway-console.md](../design/gateway-console.md)。本地免 OIDC 预览：`npm run preview:gateway`。
 
 ## 管理 Key
 

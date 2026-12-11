@@ -2878,3 +2878,12 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .org-people-page .org-table-wrap td small{margin-top:0}
 .org-people-page .org-table-wrap th{font-size:12px}
 .org-people-page .org-card-head{margin-bottom:2px}
+
+/* 老板工作台：同一套侧栏，内容区装载商务、财务、技术后台。 */
+.pc-stage:has(.boss-stage){padding:0;overflow:hidden}
+.boss-stage{flex:1;min-height:0;display:flex}
+.boss-frame{flex:1;width:100%;min-height:0;border:0;background:#fff}
+.boss-access{display:grid;gap:16px;padding:16px 20px;align-content:start}
+.personal-console[data-workspace-scope] .pc-sidebar nav .pc-sub{display:flex;flex-direction:column;gap:2px;margin:0 0 6px 21px;padding-left:6px;border-left:1px solid var(--ph-line,#e1e4ee)}
+.personal-console[data-workspace-scope] .pc-sidebar nav .pc-sub a{height:32px;min-height:32px;padding:5px 10px;font-size:13px;font-weight:500}
+.personal-console[data-workspace-scope] .pc-sidebar nav a:has(+ .pc-sub){background:transparent!important;border-color:transparent!important;font-weight:600}

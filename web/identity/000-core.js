@@ -1,5 +1,5 @@
  'use strict';
- const staffCompany=()=>current==='staff-team'||current.startsWith('staff-team/');
+ const staffCompany=()=>current==='staff-team'||current.startsWith('staff-team/')||current.startsWith('boss/');
  const employeeApi=window.EmployeeApiContext;
  // Company staff shopping UI: no recharge / support / compare; balance is company-allocated.
  const companyEmployeeUi=()=>Boolean(employeeApi||me?.user?.company_employee);
@@ -25,7 +25,7 @@
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
- const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/');
+ const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','upgrade','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/')||v.startsWith('boss/');
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
@@ -84,7 +84,7 @@
  const pendingAccount='<span class="account-pending" role="status" aria-label="正在确认登录状态"></span>';
  function header(pending=false){
   const kind=contextKind();
-  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#console/finance/home">财务工作台</a>':''}${(staff.role==='platform_admin'||staff.technical_access)?'<a href="#console/technical/overview">技术运维</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
+  const nav=kind==='staff'?(staff?`<a href="${window.SiteHeader.staffHome(staff)}">${staff.role==='platform_admin'?'商务工作台':'员工工作台'}</a>${staff.role==='platform_admin'?'<a href="#boss/finance/home">财务工作台</a><a href="#boss/technical/suppliers">技术后台</a>':''}`:''):'<a href="#universe">首页</a><a href="#market">模型广场</a><a href="#workspace">工作台</a>';
   return window.SiteHeader.render('workspace',{className:'live-header',account:pending&&!staff&&!me?.user?pendingAccount:accountMenu(staff||me?.user,staff?'staff':'customer'),tools:kind==='staff'?contextIndicator()+`<nav>${nav}</nav>`:''});
  }
  let publicTicket=0;

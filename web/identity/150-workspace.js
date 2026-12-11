@@ -9,10 +9,10 @@
   if(role==='owner'){
    if(section==='people')return 'staff-team';
    if(section==='usage')return 'staff-team/usage';
-   if(section==='settings')return 'staff-account';
-   if(section==='models')return 'console/technical/models';
-   if(view.startsWith('billing/'))return 'console/finance/payments';
-   return 'console/commerce/home';
+   if(section==='settings')return 'boss/access';
+   if(section==='models')return 'boss/technical/suppliers';
+   if(view.startsWith('billing/'))return 'boss/finance/payments';
+   return 'boss/commerce/home';
   }
   // Company employees stay on the modern personal console for API; sales CRM stays under #console/business.
   if(section==='settings')return 'staff-account';

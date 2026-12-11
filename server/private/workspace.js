@@ -270,7 +270,7 @@ pages.home = () => {
      ${manage('上游付款','付给供应商的充值与结算','payables')}
      ${manage('经营概况','收入成本与待办总览','overview')}
      ${manage('经营损益','按月进退与毛利拆解','pnl')}
-     <a class="owner-home-action" href="/#console/commerce/home" target="_top"><span><strong>商务工作台</strong><small>客户、促销与决策</small></span><span aria-hidden="true">→</span></a>
+     <a class="owner-home-action" href="/#boss/commerce/home" target="_top"><span><strong>商务工作台</strong><small>客户、促销与决策</small></span><span aria-hidden="true">→</span></a>
     </div>
    </section>
   </div>`;
@@ -289,7 +289,7 @@ pages.home = () => {
   <section class="owner-home-panel owner-home-tools">
    <h2>其他管理</h2>
    <div>
-    <a class="owner-home-action" href="/#console/finance/home" target="_top"><span><strong>财务工作台</strong><small>预售、使用、上游与渠道留存</small></span><span aria-hidden="true">→</span></a>
+    <a class="owner-home-action" href="/#boss/finance/home" target="_top"><span><strong>财务工作台</strong><small>预售、使用、上游与渠道留存</small></span><span aria-hidden="true">→</span></a>
     ${staff.technical?'<a href="/api/staff/lab/console">技术运维 <span aria-hidden="true">→</span></a>':''}
     <a href="/#staff-account" target="_top">账户与权限 <span aria-hidden="true">→</span></a>
    </div>

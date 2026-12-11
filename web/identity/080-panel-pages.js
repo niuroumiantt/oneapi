@@ -1,9 +1,7 @@
  let panelData={tickets:null,sessions:null},panelRedraw=null;
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
-  const bossLink=(key,href,icon,label,on)=>`<a href="${href}" data-nav="${key}" class="${on?'active':''}" aria-current="${on?'page':'false'}">${ico(icon)}<span>${label}</span></a>`;
-  const bossLinks=on=>bossLink('team','#staff-team','users-round','员工管理',on==='people')+bossLink('team-usage','#staff-team/usage','chart-no-axes-combined','公司 API 用量',on==='usage')+bossLink('commerce','#console/commerce/home','briefcase-business','商务工作台')+bossLink('finance','#console/finance/home','receipt-text','财务工作台');
-  if(staffCompany())return bossLink('business','#personal/business','briefcase-business','商务管理')+bossLinks(active)+(me?.backoffice?.technical?bossLink('technical','#console/technical/suppliers','server','技术后台'):'')+bossLink('personal','#personal','layout-dashboard','返回个人控制台');
+  if(staffCompany())return bossLink('business','#personal/business','briefcase-business','商务管理',active)+bossNav(active)+bossLink('personal','#personal','layout-dashboard','返回个人控制台',active);
   const companyOwner=Boolean(me?.organizations?.some(o=>o.company_workspace==='owner')&&me?.backoffice?.technical);
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
@@ -16,8 +14,7 @@
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
    (!org&&(me?.backoffice?.business||me?.user?.company_employee)?link('business','#personal/business','briefcase-business','商务管理'):'')+
-   (!org&&companyOwner?bossLinks(''):'')+
-   (!org&&me?.backoffice?.technical?link('technical','#console/technical/suppliers','server','技术后台'):'');
+   (!org&&me?.backoffice?.technical?bossNav(active,companyOwner):'');
  }
  let personalVipState=null;
  function personalVipLabel(){
@@ -32,7 +29,7 @@
   const label=host.querySelector('[data-vip-label]');if(label)label.textContent=personalVipLabel();
  });
  const panelPage=(org,active,stage)=>{
-  const vipEntry=!org&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
+  const vipEntry=!org&&!staffCompany()&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
   // Personal settings live in the top-right account menu, not the left sidebar.
   return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
  };

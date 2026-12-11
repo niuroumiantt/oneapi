@@ -54,20 +54,10 @@
   <p class="live-small">还没有公司账号？<a href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">先开通</a>，用收到邀请的公司邮箱。</p>
   </section>`);
  }
+ // 老板的「员工权限」页（#boss/access）：员工岗位与客户账户。
+ const staffAccessHtml=()=>`<section class="live-panel"><div class="live-panel-title"><div><h2>员工与权限</h2><p>员工先通过公司身份登录申请，再由平台管理员授权。更改岗位会撤销该员工的既有会话。</p></div>${btn('查看审计','staff-audit')}</div><div class="live-table-wrap"><table><thead><tr><th>员工</th><th>商务</th><th>财务</th><th>技术</th><th>状态</th><th>操作</th></tr></thead><tbody>${staffList.map((s,i)=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.email)}</small></td><td>${s.role==='pending'?'关':'开'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.status==='active'?'有效':s.status==='pending'?'待授权':'已停用'}</td><td>${btn('设置权限','edit-staff',`data-index="${i}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section><section class="live-panel"><div class="live-panel-title"><div><h2>客户账户</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet')}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
  async function staffAccount(ticket){
   const info=await api('/api/staff/me');if(ticket!==generation)return;staff=info.staff;me=null;
   if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请平台管理员在“员工与权限”中为你分配岗位，授权后重新登录。'));return;}
-  if(staff.role!=='platform_admin'){
-   mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><p class="live-small">销售与客户在员工工作台；模型、Key 与用量在 API 工作台，与个人/VIP 同一套界面。</p><a class="live-button primary" href="#console/business/home">销售与客户工作台</a> <a class="live-button" href="#personal">API 工作台</a></section>`);
-   return;
-  }
-  let data='';
-  if(staff.role==='platform_admin'){
-   [staffList,customers]=await Promise.all([api('/api/staff/members'),api('/api/staff/customers')]);if(ticket!==generation)return;
-   data=`<section class="live-panel"><div class="live-panel-title"><div><h2>员工与权限</h2><p>员工先通过公司身份登录申请，再由平台管理员授权。更改岗位会撤销该员工的既有会话。</p></div>${btn('查看审计','staff-audit')}</div><div class="live-table-wrap"><table><thead><tr><th>员工</th><th>商务</th><th>财务</th><th>技术</th><th>状态</th><th>操作</th></tr></thead><tbody>${staffList.map((s,i)=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.email)}</small></td><td>${s.role==='pending'?'关':'开'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.status==='active'?'有效':s.status==='pending'?'待授权':'已停用'}</td><td>${btn('设置权限','edit-staff',`data-index="${i}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`;
-  }else if(['operations','support'].includes(staff.role)){customers=await api('/api/staff/customers');if(ticket!==generation)return;}
-  else customers=[];
-  if(customers.length||staff.role!=='pending')data+=`<section class="live-panel"><div class="live-panel-title"><div><h2>客户账户</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${staff.role==='platform_admin'?btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet'):'只读'}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
-  mount(`<section class="live-panel live-padding"><h1>账户与权限</h1><p>${esc(staff.name)} · ${esc(staff.email)}</p><a class="live-button primary" href="#console/commerce/home">返回商务工作台</a> <a class="live-button quiet" href="#console/finance/home">财务工作台</a> <a class="live-button quiet" href="#staff-team">员工管理</a></section>`+data);
-
+  location.replace(staff.role==='platform_admin'?'#boss/access':'#console/business/home');
  }
