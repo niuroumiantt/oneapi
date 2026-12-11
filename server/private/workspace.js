@@ -12,9 +12,9 @@ const COMMERCE_NAV = [
  ['产品与供应', [['products','模型与产品'], ['suppliers','上游供应商'], ['discounts','促销与折扣']]]
 ];
 const FINANCE_NAV = [
- ['工作台', [['home','财务工作台']]],
+ ['工作台', [['home','财务总览']]],
  ['订单与资金', [['payments','收款与退款'], ['transfers','对公入账'], ['invoices','发票'], ['payables','上游付款']]],
- ['经营分析', [['overview','经营概况'], ['pnl','经营损益']]]
+ ['经营分析', [['pnl','经营损益']]]
 ];
 const surfaceParam = new URLSearchParams(location.search||'').get('surface');
 const financeSurface = surfaceParam === 'finance';
@@ -36,7 +36,7 @@ const NAV = financeSurface ? FINANCE_NAV : commerceSurface ? COMMERCE_NAV.filter
 const employeePages = new Set([...EMPLOYEE_NAV.flatMap(([,items])=>items.map(([key])=>key)),'cw','answers','promotions']);
 const PAGES = Object.fromEntries(COMMERCE_NAV.flatMap(([, items]) => items.map(([key, label]) => [key, { label }])));
 for(const [,items] of FINANCE_NAV)for(const [key,label] of items){
- if(key==='home'){PAGES.home={label:financeSurface?'财务工作台':'商务工作台'};continue;}
+ if(key==='home'){PAGES.home={label:financeSurface?'财务总览':'商务工作台'};continue;}
  PAGES[key]={label,gate:'finance'};
 }
 if(!ownerSurface){for(const [,items] of EMPLOYEE_NAV)for(const [key,label] of items)PAGES[key]={label};PAGES.cw={label:'VIP客户跟进'};}
@@ -56,7 +56,7 @@ if(!ownerSurface)Object.assign(SUBTITLES,{
  home:'查看个人销售业绩、目标进度和客户拓展成果。',
  pending:'跟进本人负责的客户反馈和推广申请。'
 });
-const ALIASES = { ...(!ownerSurface?{acquisition:'customeroverview',approvals:'customerapplications'}:{}), accounts: 'customers', reports: 'products', upstream: 'products', finance: 'pnl' };
+const ALIASES = { ...(!ownerSurface?{acquisition:'customeroverview',approvals:'customerapplications'}:{}), ...(financeSurface?{overview:'home'}:{}), accounts: 'customers', reports: 'products', upstream: 'products', finance: 'pnl' };
 const SOURCES = { acquisition:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),direct:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),promotions:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''),approvals:()=> 'business/acquisition'+(ui.acquisitionQuery?'?q='+encodeURIComponent(ui.acquisitionQuery):''), pnl: () => 'business/finance?month=' + (ui.month || ''), payments: () => 'payments/orders', transfers: () => 'business/bank-transfers', invoices: () => 'business/invoices', payables: () => 'business/supplier-payments', suppliers: () => 'business/suppliers', customers: () => 'business/customers', discounts: () => 'business/discounts', tickets: () => 'business/support', answers: () => 'business/support' };
 for(const page of ['customeroverview','vipoverview','customerapplications','vipapplications'])SOURCES[page]=SOURCES.acquisition;
 SOURCES.vipcodes=()=> 'cw';
@@ -94,7 +94,7 @@ const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10
 const discountText = p => `${p}%（${p / 10} 折）`;
 
 let state = null, loadError = '', generation = 0, drawing = 0;
-const cache = {}, ui = { month: '', customers: { q: '', kind: '', stage: '', tag: '' }, tickets: { status: 'open', tier: '', category: '' }, invoices: 'output' };
+const cache = {}, ui = { fitTab: {}, month: '', customers: { q: '', kind: '', stage: '', tag: '' }, tickets: { status: 'open', tier: '', category: '' }, invoices: 'output' };
 
 async function api(path, body) {
  const r = await fetch('/api/staff/' + path, { credentials: 'same-origin', ...(!body ? { signal: AbortSignal.timeout(45000) } : {}), ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
@@ -102,7 +102,17 @@ async function api(path, body) {
  if (!r.ok) throw Error(d.error || `读取失败（${r.status}）`);
  return d;
 }
-const get = path => { const started = generation; return cache[path] ? Promise.resolve(cache[path]) : api(path).then(d => { if (started === generation) cache[path] = d; return d; }); };
+const inflight = new Map();
+// Concurrent callers of the same path share one request (the first paint can start every read it needs at once).
+const get = path => {
+ if (cache[path]) return Promise.resolve(cache[path]);
+ const started = generation, key = started + ' ' + path;
+ if (inflight.has(key)) return inflight.get(key);
+ const request = api(path).then(d => { if (started === generation) cache[path] = d; return d; }).finally(() => inflight.delete(key));
+ inflight.set(key, request);
+ return request;
+};
+const DASH = financeSurface || commerceSurface ? 'business/dashboard?summary=1&finance=1' : 'business/dashboard?summary=1';
 function notify(text, ok = false) { const n = $('#notice'); n.textContent = text || ''; n.classList.toggle('ok', ok); }
 const allowedPage = page => ownerSurface ? state?.dash.staff.admin===true : employeePages.has(page);
 const currentPage = () => { let page = ALIASES[location.hash.slice(1)] || location.hash.slice(1) || 'home'; return PAGES[page] ? page : 'home'; };
@@ -149,7 +159,7 @@ document.addEventListener('keydown', event => {
 
 const num = (text, sort) => `<td class="num"${sort === undefined ? '' : ` data-sort="${att(sort)}"`}>${text}</td>`;
 const metric = (label, value, hint = '', negative = false) => `<div class="metric"><span>${label}</span><strong class="${negative ? 'neg' : ''}">${value}</strong><small>${hint}</small></div>`;
-const section = (title, body, tools = '', lead = '') => `<section><div class="heading"><h2>${title}</h2><div class="tools">${tools}</div></div>${lead ? `<p>${lead}</p>` : ''}${body}</section>`;
+const section = (title, body, tools = '', lead = '') => `<section><div class="heading"><h2>${title}</h2><div class="tools">${tools}</div></div>${lead ? `<p title="${att(String(lead).replace(/<[^>]+>/g, ''))}">${lead}</p>` : ''}${body}</section>`;
 
 // ---- Dialog forms ---------------------------------------------------------------------------
 function openForm({ title, body, submit = '保存', wide = false, onSubmit }) {
@@ -223,52 +233,47 @@ const ownerTasks = [
  ['invoices','invoices_requested','发票待开具'],
  ['payments','refunds_pending','退款待确认']
 ];
+// 财务总览：一页看全（资金、近 12 个月、渠道留存、待办、经营概况），不出现页面滚动。
+function financeHome() {
+ const { counts } = state.dash, f = fin(), a = f?.current.accrual, k = f?.current.cash, b = f?.current.balances;
+ const kpi = (label, value, hint, cls = '') => `<div class="fk ${cls}" title="${att(hint)}"><span>${label}</span><strong>${value}</strong><small>${hint}</small></div>`;
+ const money = (v, text = yuan(v)) => Number(v) < 0 ? `<span class="neg-text">${text}</span>` : text;
+ const kpis = f ? [
+  kpi('客户预售留存', yuan(b.customer_cash), '未消费的充值余额，属于负债'),
+  kpi('本月确认收入', yuan(a.revenue), !a.revenue && a.credit_list ? `仅消耗内部额度 ${yuan(a.credit_list)}，不计收入` : '客户现金实际扣费'),
+  kpi('本月上游成本', yuan(a.upstream_cost), `销售 ${yuan(a.sales_cost)} · 测试/系统 ${yuan(a.other_cost)}`),
+  kpi('本月毛利', money(a.gross_profit), `毛利率按标价 ${pct(a.list_margin)}`),
+  kpi('本月净现金流', money(k.net), `进 ${yuan(k.received)} − 退 ${yuan(k.refunded)} − 付上游 ${yuan(k.supplier_paid)} − 渠道费 ${yuan(k.channel_cost)}`, 'accent')
+ ].join('') : kpi('财务数据', '—', '暂时读取不到本月财务数据，请点击刷新');
+ const channelName = { alipay_f2f: '支付宝', wechat_native: '微信' };
+ const channels = (state.channelCash || []).map(s => {
+  const received = Number(s.received_fen || 0) / 100, refunded = Number(s.refunded_fen || 0) / 100, fee = Number(s.channel_fee_fen || 0) / 100;
+  return `<li><span>${channelName[s.provider] || esc(s.provider)}</span><strong>${yuan(received - refunded)}</strong><small>进 ${yuan(received)} · 退 ${yuan(refunded)} · 渠道费 ${yuan(fee)}${s.fees_unreconciled ? ` · ${s.fees_unreconciled} 笔待核对` : ''}</small></li>`;
+ }).join('') || '<li class="none">同步收款订单后显示支付宝 / 微信净流入</li>';
+ const watch = [
+  ...ownerTasks.filter(([page, key]) => Number(counts[key]) > 0 && ['transfers', 'invoices', 'payments'].includes(page)).map(([page, key, label]) => [page, label, counts[key]]),
+  ...(a?.channel_unreconciled ? [['payments', '渠道费用待核对', a.channel_unreconciled]] : []),
+  ...(a?.unmatched_calls ? [['pnl', '调用缺上游逐笔账单', a.unmatched_calls]] : [])
+ ];
+ const strip = [['企业客户', counts.enterprises, `个人客户 ${counts.individuals} · 近 30 天新增 ${counts.customers_new_30d}`], ['近 30 天活跃用户', counts.users_active_30d, '有过模型调用'], ['上游供应商', counts.suppliers, ''], ['生效折扣', counts.discounts_active, '通用折扣授权']];
+ return `<div class="fit-dash">
+  <div class="fit-kpis">${kpis}</div>
+  <div class="fit-main fin-main">
+   <section class="fit-card"><header><h2>近 12 个月</h2><small>收入 · 成本 · 内部额度</small><button class="link" data-go="pnl">经营损益 →</button></header>${f ? monthChart(f.series) : '<div class="empty">暂无数据</div>'}</section>
+   <div class="fit-side">
+    <section class="fit-card"><header><h2>渠道留存</h2><small>累计净流入</small><button class="link" data-go="payments">收款与退款 →</button></header><ul class="fch">${channels}</ul></section>
+    <section class="fit-card"><header><h2>财务待办</h2></header>${watch.length ? `<div class="ftasks">${watch.map(([page, label, n]) => `<button data-go="${page}"><span>${label}</span><b>${esc(n)}</b></button>`).join('')}</div>` : '<p class="note">当前没有待处理的财务事项。</p>'}</section>
+   </div>
+  </div>
+  <div class="fit-strip" aria-label="经营概况">${strip.map(([label, n, hint]) => `<span title="${att(hint)}"><b>${esc(n ?? '—')}</b> ${label}${hint ? `<small>${esc(hint)}</small>` : ''}</span>`).join('')}</div>
+ </div>`;
+}
 pages.home = () => {
  const {staff,counts}=state.dash;
- const financePages=new Set(['transfers','invoices','payments','overview','pnl','payables']);
+ const financePages=new Set(['transfers','invoices','payments','pnl','payables']);
  const tasks=ownerTasks.filter(([page,key])=>Number(counts[key])>0&&(!PAGES[page].gate||staff[PAGES[page].gate])&&(financeSurface?financePages.has(page):!financePages.has(page)));
  const manage=(title,description,page)=>`<button class="owner-home-action" data-go="${page}"><span><strong>${title}</strong><small>${description}</small></span><span aria-hidden="true">→</span></button>`;
- if(financeSurface){
-  const f=fin(),a=f?.current.accrual,k=f?.current.cash,b=f?.current.balances;
-  const channels=state.channelCash||[];
-  const channelLabel={alipay_f2f:'支付宝',wechat_native:'微信'};
-  const channelCards=channels.map(s=>{
-   const received=Number(s.received_fen||0)/100,refunded=Number(s.refunded_fen||0)/100,fee=Number(s.channel_fee_fen||0)/100;
-   const retained=received-refunded; // 渠道累计净流入（尚未扣除付给上游 / 对公等）
-   return metric(channelLabel[s.provider]||s.provider,yuan(retained),`进 ${yuan(received)} · 退 ${yuan(refunded)} · 渠道费 ${yuan(fee)} · ${s.fees_unreconciled||0} 笔待核对`);
-  }).join('')||metric('渠道留存','—','同步收款订单后显示支付宝 / 微信净流入');
-  return `<div class="owner-home">
-   <section class="owner-home-panel" style="grid-column:1/-1">
-    <h2>资金全景 · 进 / 退 / 留存</h2>
-    <div class="metrics" style="margin:0">
-     ${metric('客户预售留存',yuan(b?.customer_cash),'尚未消费的充值余额，负债')}
-     ${metric('本月实际使用',yuan(a?.revenue),'客户现金扣费（已确认收入）')}
-     ${metric('本月上游收费',yuan(a?.upstream_cost),`销售 ${yuan(a?.sales_cost)} · 测试/系统 ${yuan(a?.other_cost)}`)}
-     ${metric('本月净现金流',yuan(k?.net),`进 ${yuan(k?.received)} − 退 ${yuan(k?.refunded)} − 付上游 ${yuan(k?.supplier_paid)} − 渠道费 ${yuan(k?.channel_cost)}`,k?.net<0)}
-    </div>
-    <p class="note" style="margin:10px 0 0">库里留存优先看「客户预售」；支付宝/微信看下方渠道净流入。账户级提现/备付金不在本台。</p>
-   </section>
-   <section class="owner-home-panel" style="grid-column:1/-1">
-    <h2>支付宝 / 微信留存</h2>
-    <div class="metrics" style="margin:0">${channelCards}</div>
-    <div style="margin-top:10px">${manage('收款与退款 · 账单同步','逐笔订单、原路退款、支付宝/微信账单核对','payments')}</div>
-   </section>
-   <section class="owner-home-panel">
-    <h2>财务待办</h2>
-    ${tasks.map(([page,key,label])=>`<button class="owner-home-action owner-home-task" data-work-page="${page}" data-work-key="${key}"><strong>${label}</strong><b>${esc(counts[key])}</b><span aria-hidden="true">→</span></button>`).join('')||'<p class="owner-home-empty">当前没有待复核的财务事项。</p>'}
-   </section>
-   <section class="owner-home-panel owner-home-tools">
-    <h2>财务入口</h2>
-    <div>
-     ${manage('对公入账','银行到账登记与双人复核','transfers')}
-     ${manage('发票','销项 / 进项登记','invoices')}
-     ${manage('上游付款','付给供应商的充值与结算','payables')}
-     ${manage('经营概况','收入成本与待办总览','overview')}
-     ${manage('经营损益','按月进退与毛利拆解','pnl')}
-    </div>
-   </section>
-  </div>`;
- }
+ if(financeSurface)return financeHome();
  return `<div class="owner-home">
   <section class="owner-home-panel">
    <h2>客户与团队</h2>
@@ -282,22 +287,6 @@ pages.home = () => {
  </div>`;
 };
 
-pages.overview = () => {
- const c = state.dash.counts, f = fin(), models = state.biz.models, running = models.filter(m => m.routed && !m.paused).length;
- const todo = (page, n, label) => n === undefined ? '' : `<button data-go="${page}" class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></button>`;
- let html = '';
- if (f) {
-  const a = f.current.accrual, k = f.current.cash;
-  html += `<div class="metrics">${metric('本月已确认收入', yuan(a.revenue), '客户现金实际扣费')}${metric('本月上游成本', yuan(a.upstream_cost), `其中销售 ${yuan(a.sales_cost)}，测试与系统 ${yuan(a.other_cost)}`)}${metric('本月毛利', yuan(a.gross_profit), '已确认收入 − 上游成本', a.gross_profit < 0)}${metric('本月净现金流', yuan(k.net), `收款 ${yuan(k.received)} − 退款 ${yuan(k.refunded)} − 付上游 ${yuan(k.supplier_paid)} − 渠道费 ${yuan(k.channel_cost)}`, k.net < 0)}</div>`;
-  if (!a.revenue && a.credit_list) html += `<div class="callout">本月还没有现金收入：客户调用目前只扣公司发放的内部额度（按标价 ${yuan(a.credit_list)}），不计入收入。按标价计算的毛利率为 ${pct(a.list_margin)}。</div>`;
- }
- html += section('今天要处理', `<div class="todo">${todo('cw', c.vip_pending, '待面试的 VIP 申请')}${todo('approvals', c.vip_discount_pending, '待特批的 VIP 付款折扣')}${todo('approvals', c.vip_activation_exception_pending, '待审批的 VIP 原单特批')}${todo('tickets', c.tickets, '未关闭工单')}${todo('invoices', c.invoices_requested, '待开票申请')}${todo('transfers', c.bank_transfers_pending, '对公待复核')}${todo('payments', c.refunds_pending, '退款待确认')}${todo('discounts', c.discounts_pending, '待审批折扣')}${todo('products', c.models_paused, '已暂停的产品')}</div>`);
- html += section('经营概况', `<div class="metrics">${metric('企业客户', c.enterprises, `个人客户 ${c.individuals}，近 30 天新增 ${c.customers_new_30d}`)}${metric('近 30 天活跃用户', c.users_active_30d, '有过模型调用')}${metric('在售产品运行中', `${running} / ${models.length}`, '运行状态由技术后台维护')}${metric('上游供应商', c.suppliers, `生效中的折扣授权 ${c.discounts_active} 条`)}</div>`);
- if (f) html += section('近 12 个月', `<div class="panel pad">${monthChart(f.series)}</div>`, '<button class="link" data-go="pnl">查看经营损益 →</button>');
- html += section('近 30 天调用最多的客户', table(['编码', '客户', '类型', ['30 天调用'], '最近调用'], state.dash.top_customers.map(r => `<tr class="clickable" data-customer="${att(r.id)}"><td><code>${esc(r.code)}</code></td><td><b>${esc(r.name)}</b><small>${esc(r.kind === 'personal' ? r.orgs || r.email : r.email)}</small></td><td>${pill('kind', r.kind)}</td>${num(r.calls_30d)}<td>${when(r.last_call_at)}</td></tr>`).join(''), '近 30 天还没有客户调用。'));
- return html;
-};
-
 pages.pnl = d => {
  const c = d.current, a = c.accrual, k = c.cash, b = c.balances, months = Object.fromEntries(d.series.map(m => [m.month, m.month.replace('-', ' 年 ') + ' 月']).reverse());
  const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td>${value}</td></tr>`;
@@ -307,27 +296,37 @@ pages.pnl = d => {
  html += `<div class="panel"><table class="statement" data-nosort><thead><tr><th colspan="2">现金口径：钱进钱出</th></tr></thead><tbody>${line('客户充值收款', yuan(k.received))}${line('退款', '-' + yuan(k.refunded))}${line('付给上游', '-' + yuan(k.supplier_paid))}${line('支付渠道费用', '-' + yuan(k.channel_cost))}${line('净现金流', `<span class="${k.net < 0 ? 'bad' : ''}">${yuan(k.net)}</span>`, 'total')}${line('本月已开销项发票', yuan(k.invoiced), 'memo')}${line('客户预存余额（尚未消费，属于负债）', yuan(b.customer_cash), 'memo')}${line('已发放未使用的内部额度', yuan(b.credit_unused), 'memo')}</tbody></table></div></div>`;
  if(a.channel_unreconciled)html+=`<div class="callout">本月 ${a.channel_unreconciled} 笔支付渠道费用待核对，尚未计入成本；请在收款与退款中登记，经营收益与净现金流暂未完整。</div>`;
  if (a.unmatched_calls) html += `<div class="callout">${a.unmatched_calls} 笔调用没有对应的上游逐笔账单（上游不回传，或账单还没同步），成本按标价估算，共 ${yuan(a.estimated_cost)}。这部分按标价算的毛利为 0。</div>`;
- html += section('近 12 个月', `<div class="panel pad">${monthChart(d.series)}</div>` + table(['月份', ['已确认收入'], ['上游成本'], ['毛利'], ['内部额度消耗'], ['收款'], ['退款'], ['付上游'],['渠道费'],['扣渠道费后收益']], [...d.series].reverse().map(m => `<tr><td>${esc(m.month)}</td>${num(yuan(m.revenue), m.revenue)}${num(yuan(m.upstream_cost), m.upstream_cost)}${num(yuan(m.revenue - m.upstream_cost), m.revenue - m.upstream_cost)}${num(yuan(m.credit_list), m.credit_list)}${num(yuan(m.received), m.received)}${num(yuan(m.refunded), m.refunded)}${num(yuan(m.supplier_paid), m.supplier_paid)}${num(yuan(m.channel_cost),m.channel_cost)}${num(yuan(m.revenue-m.upstream_cost-m.channel_cost))}</tr>`).join('')));
- html += section('按产品', table(['产品', ['调用'], ['失败'], ['Token'], ['消耗（标价）'], ['上游成本'], ['标价毛利率']], c.by_product.map(p => `<tr><td><b>${esc(p.name)}</b><small>${esc(p.model_id)}</small></td>${num(p.calls)}${num(p.failed)}${num(Number(p.tokens).toLocaleString('zh-CN'), p.tokens)}${num(yuan(p.list_yuan), p.list_yuan)}${num(yuan(p.cost), p.cost)}${num(margin(p.list_yuan, p.cost))}</tr>`).join(''), '这个月还没有调用。'));
- html += section('按客户', table(['编码', '客户', ['调用'], ['消耗（标价）'], ['上游成本'], ['标价毛利率']], c.by_customer.map(r => `<tr class="clickable" data-customer="${att(r.id)}"><td><code>${esc(r.code)}</code></td><td><b>${esc(r.name)}</b><small>${LABEL.kind[r.kind]}</small></td>${num(r.calls)}${num(yuan(r.list_yuan), r.list_yuan)}${num(yuan(r.cost), r.cost)}${num(margin(r.list_yuan, r.cost))}</tr>`).join(''), '这个月还没有客户调用。'));
- html += section('按上游', table(['编码', '供应商', ['上游账单请求数'], ['上游成本'], ['本月已付']], c.by_supplier.map(s => `<tr><td><code>${esc(s.code)}</code></td><td><b>${esc(s.display_name)}</b></td>${num(s.requests)}${num(yuan(s.cost), s.cost)}${num(yuan(s.paid), s.paid)}</tr>`).join(''), '还没有供应商档案。'), '', '成本来自上游账单的逐笔记录；已付来自“上游付款”登记。');
+ const tab = ui.fitTab.pnl || 'months';
+ const tables = {
+  months: table(['月份', ['已确认收入'], ['上游成本'], ['毛利'], ['内部额度消耗'], ['收款'], ['退款'], ['付上游'],['渠道费'],['扣渠道费后收益']], [...d.series].reverse().map(m => `<tr><td>${esc(m.month)}</td>${num(yuan(m.revenue), m.revenue)}${num(yuan(m.upstream_cost), m.upstream_cost)}${num(yuan(m.revenue - m.upstream_cost), m.revenue - m.upstream_cost)}${num(yuan(m.credit_list), m.credit_list)}${num(yuan(m.received), m.received)}${num(yuan(m.refunded), m.refunded)}${num(yuan(m.supplier_paid), m.supplier_paid)}${num(yuan(m.channel_cost),m.channel_cost)}${num(yuan(m.revenue-m.upstream_cost-m.channel_cost))}</tr>`).join('')),
+  product: table(['产品', ['调用'], ['失败'], ['Token'], ['消耗（标价）'], ['上游成本'], ['标价毛利率']], c.by_product.map(p => `<tr><td><b>${esc(p.name)}</b><small>${esc(p.model_id)}</small></td>${num(p.calls)}${num(p.failed)}${num(Number(p.tokens).toLocaleString('zh-CN'), p.tokens)}${num(yuan(p.list_yuan), p.list_yuan)}${num(yuan(p.cost), p.cost)}${num(margin(p.list_yuan, p.cost))}</tr>`).join(''), '这个月还没有调用。'),
+  customer: table(['编码', '客户', ['调用'], ['消耗（标价）'], ['上游成本'], ['标价毛利率']], c.by_customer.map(r => `<tr class="clickable" data-customer="${att(r.id)}"><td><code>${esc(r.code)}</code></td><td><b>${esc(r.name)}</b><small>${LABEL.kind[r.kind]}</small></td>${num(r.calls)}${num(yuan(r.list_yuan), r.list_yuan)}${num(yuan(r.cost), r.cost)}${num(margin(r.list_yuan, r.cost))}</tr>`).join(''), '这个月还没有客户调用。'),
+  supplier: table(['编码', '供应商', ['上游账单请求数'], ['上游成本'], ['本月已付']], c.by_supplier.map(s => `<tr><td><code>${esc(s.code)}</code></td><td><b>${esc(s.display_name)}</b></td>${num(s.requests)}${num(yuan(s.cost), s.cost)}${num(yuan(s.paid), s.paid)}</tr>`).join(''), '还没有供应商档案。')
+ };
+ html += `<section class="fit-card pnl-detail"><header>${fitTabs('pnl', [['months', '近 12 个月'], ['product', '按产品'], ['customer', '按客户'], ['supplier', '按上游']], tab)}<small>成本来自上游账单的逐笔记录；已付来自“上游付款”登记。</small></header>${tables[tab]}</section>`;
  return html;
 };
 
-function billSyncView(d,channel='alipay',name='支付宝'){
- if(!d?.enabled)return '';
- const label={matched:'已核对',review:'有差异待核对',pending:'待重试'};
- const last=d.days?.[0];
- return `<div class="callout"><button data-act="${channel}-bill-sync" data-day="${att(d.yesterday)}">同步${name}账单</button> 次日上午自动核对，渠道费只计入公司成本。${last?`<small>账单 ${esc(last.day)} · ${label[last.status]||esc(last.status)} · ${last.matched} 笔匹配 / ${last.exceptions} 笔待核对 · ${when(last.checked_at)}${last.error_code?' · '+esc(last.error_code):''}</small>`:'<small>等待首份交易账单；未取得账单不视为零费用。</small>'}${d.days?.length?`<details><summary>最近账单与差异</summary>${d.days.map(x=>`<small>${esc(x.day)} · ${label[x.status]||esc(x.status)} · ${x.matched} 笔匹配 / ${x.exceptions} 笔待核对${x.ignored?' · '+x.ignored+' 笔非本站交易未入账':''}${x.error_code?' · '+esc(x.error_code):''}</small>`).join('')}</details>`:''}</div>`;
+function billSyncLine(d, channel = 'alipay', name = '支付宝') {
+ if (!d?.enabled) return '';
+ const label = { matched: '已核对', review: '有差异待核对', pending: '待重试' }, last = d.days?.[0];
+ const detail = (d.days || []).map(x => `${x.day} · ${label[x.status] || x.status} · ${x.matched} 笔匹配 / ${x.exceptions} 笔待核对${x.ignored ? ' · ' + x.ignored + ' 笔非本站交易未入账' : ''}${x.error_code ? ' · ' + x.error_code : ''}`).join('\n') || '等待首份交易账单；未取得账单不视为零费用。';
+ return `<span class="fsync" title="${att('次日上午自动核对，渠道费只计入公司成本。\n' + detail)}"><button data-act="${channel}-bill-sync" data-day="${att(d.yesterday)}">同步${name}账单</button><small>${last ? `${esc(last.day)} · ${label[last.status] || esc(last.status)} · ${last.exceptions} 待核对` : '等待首份账单'}</small></span>`;
 }
+const fitTabs = (page, items, active) => `<div class="ftabs" role="tablist">${items.map(([key, label]) => `<button role="tab" data-fit-tab="${page}:${key}" aria-selected="${key === active}" class="${key === active ? 'on' : ''}">${label}</button>`).join('')}</div>`;
 pages.payments = p => {
  const rows = p.orders.map(o => {
   const request=p.requests?.find(r=>r.order_id===o.id);o.refund_request=request;
   const left = Number(o.amount_fen) - Number(o.refunded_fen), pending = o.refunds.find(r => r.status === 'pending'), find = [o.out_trade_no, o.provider_trade_no, o.account_name, o.owner_email, o.payer_email].join(' ').toLowerCase();
   return `<tr data-find="${att(find)}"><td><b>${esc(o.out_trade_no)}</b><small>${when(o.paid_at || o.created_at)}${' · ' + esc(LABEL.channel[o.provider] || o.provider)}${o.provider_trade_no ? ' ' + esc(o.provider_trade_no) : ''}</small></td><td>${esc(o.account_name)}${request?`<small>客户申请退款：${esc(request.reason)}</small>`:''}<small>${o.account_kind === 'organization' ? '企业' : '个人'} · 付款人 ${esc(o.payer_email)} · 实付余额 ${fen(o.account_balance_fen)} · 官价额度 ${fen(o.list_credit_fen)}</small></td>${num(fen(o.amount_fen) + (Number(o.refunded_fen) ? `<small>已退 ${fen(o.refunded_fen)}</small>` : ''), o.amount_fen)}<td>${pill('order', o.status)}${o.refunds.map(r => `<small>退款 ${fen(r.amount_fen)} · ${esc(LABEL.refund[r.status])} · ${esc(r.reason)}${r.waiver_reason?` · 特批服务费 ${r.service_fee_percent}%（减免 ${fen(r.waived_fen)}） · ${esc(r.waiver_reason)} · 审批人 ${esc(r.waiver_approved_by)} · ${when(r.waiver_approved_at)}`:''}${r.status !== 'succeeded' && r.error_code ? ' · ' + esc(r.error_code) : ''}</small>`).join('')}</td><td>${pending ? `<button data-act="refund-retry" data-id="${att(pending.id)}">确认退款结果</button>` : o.status === 'paid' && o.refundable && left > 0 && p.channels?.includes(o.provider) ? `<button data-act="refund" data-id="${att(o.id)}" data-channel="${att(LABEL.channel[o.provider] || '')}" data-left="${left}" data-balance="${att(o.account_balance_fen)}">原路退款</button>` : '—'}${p.can_policy_override&&o.status==='paid'&&o.refundable&&!pending?`<button data-act="refund-policy" data-id="${att(o.id)}">工单退款特批</button>`:''}${o.status==='paid'?`<button data-act="channel-fee" data-id="${att(o.id)}" data-version="${o.channel_fee_version}" data-fee="${o.channel_fee_fen??''}">${o.channel_fee_fen===null?'登记渠道费':`渠道费 ${fen(o.channel_fee_fen)}`}</button><small>${esc(o.channel_fee_issue||o.channel_fee_evidence||'待次日账单自动核对')}</small>`:''}</td></tr>`;
  }).join('');
- return billSyncView(p.bill_sync)+billSyncView(p.wechat_bill_sync,'wechat','微信')+`<div class="metrics">${(p.summary||[]).map(s=>metric(LABEL.channel[s.provider],`${s.transactions} 笔 / ${fen(s.received_fen)}`,`累计实退 ${fen(s.refunded_fen)} · 已核对渠道成本 ${fen(s.channel_fee_fen)} · ${s.fees_unreconciled} 笔待核对`)).join('')}</div>`+section('按付款客户汇总（全部已付款）',table(['客户','渠道',['交易次数'],['累计付款']],(p.customers||[]).map(c=>`<tr><td>${esc(c.email)}</td><td>${esc(LABEL.channel[c.provider])}</td>${num(c.transactions)}${num(fen(c.received_fen))}</tr>`).join('')))+section('在线支付订单与退款', paymentOrderTable(rows), '<input id="find" type="search" placeholder="订单号 / 客户 / 邮箱" aria-label="搜索订单">', (p.refund_policy || '退款只退红色实付剩余、不收手续费；绿色赠送额度整条收回并关闭额度包。已开具销项发票需先作废或红冲；对公转账走人工。') + ' 原路退回付款人的支付宝或微信。发起时先从账户扣出；渠道明确拒绝时自动冲回。')
-  + '<div class="callout">对公转账请到「对公入账」：财务登记实付与官价面额，复核后入账。</div>';
+ const tab = ui.fitTab.payments || 'orders';
+ const kpis = (p.summary || []).map(c => `<div class="fk" title="${att(`累计实退 ${fen(c.refunded_fen)} · 已核对渠道成本 ${fen(c.channel_fee_fen)} · ${c.fees_unreconciled} 笔待核对`)}"><span>${LABEL.channel[c.provider]}</span><strong>${c.transactions} 笔 · ${fen(c.received_fen)}</strong><small>实退 ${fen(c.refunded_fen)} · 渠道费 ${fen(c.channel_fee_fen)}${c.fees_unreconciled ? ` · ${c.fees_unreconciled} 笔待核对` : ''}</small></div>`).join('');
+ const body = tab === 'customers'
+  ? table(['客户', '渠道', ['交易次数'], ['累计付款']], (p.customers || []).map(c => `<tr><td>${esc(c.email)}</td><td>${esc(LABEL.channel[c.provider])}</td>${num(c.transactions)}${num(fen(c.received_fen))}</tr>`).join(''), '还没有付款客户。')
+  : paymentOrderTable(rows);
+ const policy = (p.refund_policy || '退款只退红色实付剩余、不收手续费；绿色赠送额度整条收回并关闭额度包。') + ' 原路退回付款人的支付宝或微信。发起时先从账户扣出；渠道明确拒绝时自动冲回。已开具销项发票需先作废或红冲；对公转账走「对公入账」。';
+ return `<div class="fit-dash">${kpis ? `<div class="fit-kpis">${kpis}</div>` : ''}<section class="fit-card"><header>${fitTabs('payments', [['orders', '订单与退款'], ['customers', '按付款客户']], tab)}<span class="fit-tools">${tab === 'orders' ? '<input id="find" type="search" placeholder="订单号 / 客户 / 邮箱" aria-label="搜索订单">' : ''}${billSyncLine(p.bill_sync)}${billSyncLine(p.wechat_bill_sync, 'wechat', '微信')}</span></header><p class="fit-note" title="${att(policy)}">${esc(policy)}</p>${body}</section></div>`;
 };
 
 pages.transfers = d => {
@@ -545,7 +544,9 @@ function drawNav(page) {
 async function draw() {
  const page = currentPage(), content = $('#content');
  document.body.classList.toggle('code-screen',['direct','promotions'].includes(page)||Boolean(ui.codeActivity));
- document.body.classList.toggle('fit-screen',page==='products');
+ const flow = financeSurface && ['payments', 'transfers', 'invoices', 'payables', 'pnl'].includes(page);
+ document.body.classList.toggle('fit-screen', page === 'products' || (financeSurface && page === 'home') || flow);
+ document.body.classList.toggle('fit-flow', flow && page !== 'payments');
  if(ui.codeActivity&&['direct','promotions'].includes(page)){content.innerHTML=`<iframe class="staff-code-activity" title="推广码收支明细" src="/code-activity.html?audience=staff&amp;kind=${ui.codeActivity.kind}&amp;code=${encodeURIComponent(ui.codeActivity.id)}"></iframe>`;return;}
  const channel=promotionChannel(page);
  if(!ownerSurface&&channel&&channel!==ui.promotionChannel){ui.promotionSearch||={};if(ui.promotionChannel)ui.promotionSearch[ui.promotionChannel]=ui.acquisitionQuery||'';ui.acquisitionQuery=ui.promotionSearch[channel]||'';ui.promotionChannel=channel;}
@@ -553,7 +554,7 @@ async function draw() {
  document.title=financeSurface?'semifly.ai · 财务工作台':commerceSurface?'semifly.ai · 商务工作台':'semifly.ai · 员工工作台';
  if(API_REDIRECT[page]){location.replace(API_REDIRECT[page]);return;}
  if(commerceSurface&&MOVED_TO_BUSINESS[page]){const target='/#personal/business'+MOVED_TO_BUSINESS[page];try{parent.location.replace(target);}catch{location.replace(target);}return;}
- $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):(page==='home'&&financeSurface?'财务工作台':page==='home'&&commerceSurface?'商务工作台':PAGES[page].label);
+ $('#title').textContent = !ownerSurface&&['customerapplications','vipapplications'].includes(page)?(page==='customerapplications'?'客户推广 · 我的申请':'VIP推广 · 我的申请'):(page==='home'&&financeSurface?'财务总览':page==='home'&&commerceSurface?'商务工作台':PAGES[page].label);
  $('#subtitle').textContent = financeSurface&&page==='home'?'上游收费、预售留存、实际使用与支付宝/微信进退。':!ownerSurface&&page==='customers'?'管理自己负责的客户，记录跟进并提供服务。':SUBTITLES[page];
  if (!state) { content.innerHTML = `<div class="panel empty">${esc(loadError || '正在读取…')}</div>`; return; }
  $('#technical').hidden = !ownerSurface||!state.dash.staff.technical;
@@ -579,16 +580,16 @@ async function draw() {
  }
  const source = SOURCES[page]?.();
  const needsOverview = ['suppliers'].includes(page);
- const needsBusiness = ['overview', 'products'].includes(page);
- const needsFinance = ['overview', 'products', 'home'].includes(page)&& (page!=='home'||financeSurface||Boolean(state.dash?.finance));
+ const needsBusiness = page === 'products';
+ const needsFinance = ['products', 'home'].includes(page)&& (page!=='home'||financeSurface||Boolean(state.dash?.finance));
  const needsChannel = financeSurface && page==='home';
  content.innerHTML = '<div class="panel empty">正在读取…</div>';
  try {
   const [overview, biz, dash, channelCash] = await Promise.all([
    needsOverview ? get('workspace/overview') : null,
    needsBusiness ? get('workspace/business') : null,
-   needsFinance || needsChannel ? get('business/dashboard') : null,
-   needsChannel ? get('payments/orders').catch(()=>null) : null,
+   needsFinance || needsChannel ? get(DASH) : null,
+   needsChannel ? get('payments/orders?summary=1').catch(()=>null) : null,
    source ? get(source) : null
   ]);
   if (turn !== drawing || started !== generation || currentPage() !== page) return;
@@ -604,10 +605,14 @@ async function draw() {
 async function load() {
  const started = generation;
  try {
-  // The finance workbench needs the full report on its first page; ask once and reuse it instead of a summary first.
-  const dash = await api(financeSurface ? 'business/dashboard' : 'business/dashboard?summary=1');
+  // Start everything the first page needs at once; draw() then finds the answers already cached or in flight.
+  if (financeSurface) {
+   const page = currentPage(), source = SOURCES[page]?.();
+   if (page === 'home') void get('payments/orders?summary=1').catch(() => {});
+   else if (source) void get(source).catch(() => {});
+  }
+  const dash = await get(financeSurface ? DASH : 'business/dashboard?summary=1');
   if (started !== generation) return;
-  if (financeSurface) cache['business/dashboard'] = dash;
   state = { dash }; loadError = '';
  } catch (e) { if (started !== generation) return; state = null; loadError = e.message + '，请点击刷新重试。'; }
  await draw();
@@ -784,6 +789,8 @@ document.addEventListener('click', async e => {
   if(work.dataset.workPage==='tickets')ui.tickets={status:work.dataset.workKey==='all'?'all':'open',tier:work.dataset.workKey==='tickets_technical'?'technical':work.dataset.workKey==='tickets'?'first_line':'',category:''};
   location.hash=work.dataset.workPage;return;
  }
+ const fitTab = e.target.closest('[data-fit-tab]');
+ if (fitTab) { const [page, key] = fitTab.dataset.fitTab.split(':'); ui.fitTab[page] = key; return draw(); }
  if (e.target.closest('[data-close]')) return $('#dialog').close();
  const tab = e.target.closest('[data-tab],[data-go]');
  if (tab) { notify('');const next=tab.dataset.tab||tab.dataset.go;location.hash=next;return; }

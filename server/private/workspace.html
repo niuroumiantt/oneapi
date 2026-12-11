@@ -212,6 +212,38 @@ html.framed #content:has(.owner-home){height:auto!important;overflow:visible!imp
 .fwatch b{display:block;font-size:13px;font-weight:600}.fwatch small{display:block;color:var(--ph-muted,#647084);font-size:12px}
 @media(max-width:1180px){.fit-scroll td small{display:none}.fit-scroll td,.fit-scroll th{padding-left:9px;padding-right:9px}}
 @media(max-width:900px){.fit-screen .shell>main{height:auto;overflow:auto!important}.fit-main{grid-template-columns:1fr}.fit-scroll{max-height:60vh}}
+
+/* 财务工作台：总览与各页同样压成一页高度；表格在卡片内部滚动 */
+.fin-main{grid-template-columns:minmax(0,1fr) 300px}
+.fit-card>.legend{padding:0 16px;margin:0 0 2px}.fit-card>.chart{flex:1;min-height:0;padding:0 12px 10px}.fit-card>.chart svg{height:100%;max-height:100%}
+.fit-card>header .link{margin-left:auto}
+.fch{list-style:none;margin:0;padding:0 16px 12px;display:grid;gap:10px}.fch li{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:baseline}.fch li span{font-weight:600;font-size:13px}.fch li strong{text-align:right;font-size:18px;font-variant-numeric:tabular-nums}.fch li small{grid-column:1/-1;color:var(--ph-muted,#647084);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fch .none{display:block;color:var(--ph-muted,#647084);font-size:13px}
+.ftasks{display:grid;gap:6px;padding:0 12px 12px;overflow:auto;min-height:0}.ftasks button{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--ph-line,#e8ebf0);border-radius:8px;background:#fff;text-align:left;font-size:13px}.ftasks button b{font-variant-numeric:tabular-nums;color:#c2410c}
+.fit-strip{display:flex;flex-wrap:wrap;gap:6px 28px;padding:9px 16px;border:1px solid var(--ph-line,#e8ebf0);border-radius:12px;background:#fff;font-size:13px;color:var(--ph-muted,#647084)}.fit-strip b{color:#1b2238;font-size:16px;font-variant-numeric:tabular-nums;margin-right:2px}.fit-strip small{margin-left:8px;font-size:12px}
+.fit-card>header .fit-tools{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.fit-tools input{width:220px;max-width:30vw}
+.ftabs{display:flex;gap:4px}.ftabs button{border:0;background:transparent;padding:4px 12px;border-radius:7px;font-size:14px;font-weight:600;color:var(--ph-muted,#647084);cursor:pointer}.ftabs button.on{background:#eef0f6;color:#1b2238}
+.fsync{display:inline-flex;align-items:center;gap:6px}.fsync small{color:var(--ph-muted,#647084);font-size:12px;white-space:nowrap}
+.fit-note{margin:0;padding:0 16px 8px;font-size:12px;color:var(--ph-muted,#647084);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fit-card>.panel{flex:1;min-height:0;border:0;border-top:1px solid var(--ph-line,#e8ebf0);border-radius:0}.fit-card>.panel thead th{position:sticky;top:0;z-index:2}
+.fit-card>.panel td,.fit-card>.panel th{padding:7px 12px}
+.fit-flow #content{overflow:auto!important;gap:10px}.fit-flow #content>*{flex:none;margin-top:0}
+.fit-flow #content>section{display:flex;flex-direction:column;min-height:0}.fit-flow #content>section>.heading{margin-bottom:6px}.fit-flow #content>section h2{font-size:15px}
+.fit-flow #content>section:last-of-type{flex:1;min-height:180px}.fit-flow #content>section:last-of-type>.panel{flex:1;min-height:0}
+.fit-flow #content>section>p{margin:0 0 6px;font-size:12px;color:var(--ph-muted,#647084);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fit-flow #content>section:not(:last-of-type)>.panel{max-height:132px}
+.fit-flow #content>section>.panel{position:relative}.fit-flow #content>section>.panel thead th{position:sticky;top:0;z-index:2}
+.fit-flow #content>section>.panel td,.fit-flow #content>section>.panel th{padding:7px 14px}
+.fit-flow .metrics{margin:0;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.fit-flow .metric{padding:8px 14px}.fit-flow .metric strong{font-size:20px}.fit-flow .metric small{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fit-flow .callout{margin:0;padding:6px 12px;font-size:13px}
+.fit-flow .filters{margin:0}.fit-flow .cols{margin-top:0!important}.fit-flow .statement td{padding:4px 16px}.fit-flow .statement th{padding:6px 16px}
+.fit-flow #content>section.pnl-detail{margin:0!important}
+
+.fit-card>header{flex-wrap:wrap;row-gap:6px}.ftabs button{white-space:nowrap}
+.fit-card button:not(.link),.fit-card select,.fit-card input[type=search]{font-size:12px;padding:3px 10px;min-height:0;height:28px;line-height:1.2}
+.fit-card .payment-order-table{font-size:13px}.fit-card .payment-order-table td button{height:auto;padding:3px 9px;white-space:nowrap}.fit-card .payment-order-table td small{font-size:11px}.fit-card .payment-order-table td:last-child small{display:none}
+.fit-flow .statement{font-size:13px}.fit-flow .statement td{padding:3px 16px}.fit-flow .statement th{padding:5px 16px;font-size:12px}
+.fit-flow .filters select{height:28px;font-size:13px;padding:2px 8px}.fit-flow #content>section>.heading .tools button,.fit-flow #content>section>.heading .tools select{height:28px;font-size:12px;padding:3px 10px}
+@media(max-width:760px){.fin-main{grid-template-columns:1fr}.fin-main .fit-card>.chart{min-height:200px}}
 </style><header><b>semifly.ai</b><span>商务后台</span><div class="right"><a id="technical" href="/api/staff/lab/console" hidden>切换技术后台 ↗</a><a href="/#staff-account">账户与权限</a></div></header>
 <div class="shell"><aside><nav id="nav" aria-label="员工工作台导航"></nav></aside>
 <main><div class="heading"><div><h1 id="title">商务后台</h1><p id="subtitle">正在读取实际业务数据…</p></div><div class="tools" id="tools"><button id="refresh">刷新</button></div></div>

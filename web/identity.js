@@ -1591,7 +1591,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  // ===== 老板的商务、财务、技术工作台：和个人控制台同一套侧栏，内容区装载对应后台。 =====
  const bossSpaces={
   commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
-  finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['overview','经营概况'],['pnl','经营损益']]},
+  finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['pnl','经营损益']]},
   technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };
  // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
@@ -1646,12 +1646,14 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   // 旧的权限页已并入员工管理。
   if(name==='access'){location.replace('#staff-team');return;}
   // The boss signs in as staff; the header only needs who they are.
+  // Ask who this is and what they may open at the same time; they do not depend on each other.
+  const early=!bossStaff&&name!=='customers'?bossAccess():null;early?.catch(()=>{});
   if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
   else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
   staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
   if(name==='customers')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
-  const access=await bossAccess();
+  const access=await(early||bossAccess());
   if(ticket!==generation)return;
   if(!access.owner){mount(panelPage(null,'boss-'+key,note(space.label+'仅对老板账号开放。',true)));return;}
   let section=rest.join('/')||space.home;
@@ -1718,7 +1720,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  const panelPage=(org,active,stage)=>{
   const vipEntry=!org&&!staffCompany()&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
   // Personal settings live in the top-right account menu, not the left sidebar.
-  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}">${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+  let side=0;try{side=Number(localStorage.getItem('semifly.side-w'))||0;}catch{}
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}"${side>=150&&side<=420?` data-side="custom" style="--pc-side-w:${side}px"`:''}>${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav><div class="pc-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复" tabindex="0"></div></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
  };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
@@ -3436,4 +3439,24 @@ document.addEventListener('change',e=>{
  // A new sort order starts again from page 1.
  document.addEventListener('table-sorted',e=>{const key=e.detail.group+':page';if((pageViews[key]||1)===1)return;pageViews[key]=1;if(panelRedraw)panelRedraw();else if(panelOrg&&lastOrg)organizationV2(lastOrg);else updatePersonalDashboard();});
  document.addEventListener('change',e=>{if(!e.target.matches('[data-workspace-select]'))return;try{localStorage.setItem(spaceKey,e.target.value);}catch{}location.hash=e.target.value;});
+ // The left list can be dragged wider or narrower; the width is remembered on this browser.
+ {
+  const clamp=v=>Math.max(150,Math.min(420,Math.round(v)));
+  const apply=(panel,w)=>{if(w){panel.style.setProperty('--pc-side-w',w+'px');panel.dataset.side='custom';}else{panel.style.removeProperty('--pc-side-w');delete panel.dataset.side;}try{if(w)localStorage.setItem('semifly.side-w',String(w));else localStorage.removeItem('semifly.side-w');}catch{}};
+  document.addEventListener('pointerdown',e=>{
+   const bar=e.target.closest?.('.pc-resizer');if(!bar||e.button>0)return;
+   const panel=bar.closest('.personal-console');if(!panel)return;
+   e.preventDefault();bar.setPointerCapture(e.pointerId);bar.classList.add('dragging');document.body.classList.add('pc-resizing');
+   const left=panel.getBoundingClientRect().left;
+   const move=ev=>apply(panel,clamp(ev.clientX-left));
+   const stop=()=>{bar.classList.remove('dragging');document.body.classList.remove('pc-resizing');bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};
+   bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);
+  });
+  document.addEventListener('dblclick',e=>{const bar=e.target.closest?.('.pc-resizer');if(bar)apply(bar.closest('.personal-console'),0);});
+  document.addEventListener('keydown',e=>{
+   const bar=e.target.closest?.('.pc-resizer');if(!bar||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   const panel=bar.closest('.personal-console'),now=bar.parentElement.getBoundingClientRect().width;
+   e.preventDefault();apply(panel,clamp(now+(e.key==='ArrowRight'?12:-12)));
+  });
+ }
 })();

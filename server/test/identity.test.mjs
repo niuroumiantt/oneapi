@@ -1628,6 +1628,8 @@ test('business console: finance switch, codes, CRM, invoices against paid money,
  assert.equal((await biz.call('/api/staff/members/biz-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,403);
  assert.equal((await pool.query("SELECT count(*)::int n FROM pg_indexes WHERE indexname IN ('customer_calls_upstream_request_lookup','employee_calls_upstream_request_lookup','pilot_calls_upstream_request_lookup')")).rows[0].n,3);
  const summary=(await admin.call('/api/staff/business/dashboard?summary=1')).data;assert.equal(summary.staff.finance,true);assert.equal(summary.finance,null);assert.deepEqual(summary.top_customers,[]);assert.equal(typeof summary.counts.bank_transfers_pending,'number');
+ const financeOnly=(await admin.call('/api/staff/business/dashboard?summary=1&finance=1')).data;assert.equal(financeOnly.finance.series.length,12);assert.deepEqual(financeOnly.top_customers,[]);
+ const channelTotals=(await admin.call('/api/staff/payments/orders?summary=1')).data;assert.deepEqual(Object.keys(channelTotals),['summary']);
  const full=(await admin.call('/api/staff/business/dashboard')).data;assert.equal(full.finance.series.length,12);assert.equal(typeof full.counts.invoices_requested,'number');
 
  // Supplier codes: assigned on insert, one serial per year, never reused.

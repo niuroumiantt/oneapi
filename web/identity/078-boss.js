@@ -1,7 +1,7 @@
  // ===== 老板的商务、财务、技术工作台：和个人控制台同一套侧栏，内容区装载对应后台。 =====
  const bossSpaces={
   commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
-  finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['overview','经营概况'],['pnl','经营损益']]},
+  finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['pnl','经营损益']]},
   technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };
  // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
@@ -56,12 +56,14 @@
   // 旧的权限页已并入员工管理。
   if(name==='access'){location.replace('#staff-team');return;}
   // The boss signs in as staff; the header only needs who they are.
+  // Ask who this is and what they may open at the same time; they do not depend on each other.
+  const early=!bossStaff&&name!=='customers'?bossAccess():null;early?.catch(()=>{});
   if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
   else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
   staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
   if(name==='customers')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
-  const access=await bossAccess();
+  const access=await(early||bossAccess());
   if(ticket!==generation)return;
   if(!access.owner){mount(panelPage(null,'boss-'+key,note(space.label+'仅对老板账号开放。',true)));return;}
   let section=rest.join('/')||space.home;

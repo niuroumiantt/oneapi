@@ -281,7 +281,7 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
   res.json({
    staff: { name: req.staff.name, role: req.staff.role, finance, technical: isBusinessOwner(req.staff), admin: isAdmin(req.staff) },
    counts: c, top_customers: top.rows,
-   finance: finance && !summary ? await sharedFinanceReport(pool, accountingMonth()) : null
+   finance: finance && (!summary || req.query.finance === '1') ? await sharedFinanceReport(pool, accountingMonth()) : null
   });
  });
 

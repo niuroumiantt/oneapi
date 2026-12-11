@@ -26,3 +26,23 @@
  // A new sort order starts again from page 1.
  document.addEventListener('table-sorted',e=>{const key=e.detail.group+':page';if((pageViews[key]||1)===1)return;pageViews[key]=1;if(panelRedraw)panelRedraw();else if(panelOrg&&lastOrg)organizationV2(lastOrg);else updatePersonalDashboard();});
  document.addEventListener('change',e=>{if(!e.target.matches('[data-workspace-select]'))return;try{localStorage.setItem(spaceKey,e.target.value);}catch{}location.hash=e.target.value;});
+ // The left list can be dragged wider or narrower; the width is remembered on this browser.
+ {
+  const clamp=v=>Math.max(150,Math.min(420,Math.round(v)));
+  const apply=(panel,w)=>{if(w){panel.style.setProperty('--pc-side-w',w+'px');panel.dataset.side='custom';}else{panel.style.removeProperty('--pc-side-w');delete panel.dataset.side;}try{if(w)localStorage.setItem('semifly.side-w',String(w));else localStorage.removeItem('semifly.side-w');}catch{}};
+  document.addEventListener('pointerdown',e=>{
+   const bar=e.target.closest?.('.pc-resizer');if(!bar||e.button>0)return;
+   const panel=bar.closest('.personal-console');if(!panel)return;
+   e.preventDefault();bar.setPointerCapture(e.pointerId);bar.classList.add('dragging');document.body.classList.add('pc-resizing');
+   const left=panel.getBoundingClientRect().left;
+   const move=ev=>apply(panel,clamp(ev.clientX-left));
+   const stop=()=>{bar.classList.remove('dragging');document.body.classList.remove('pc-resizing');bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};
+   bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);
+  });
+  document.addEventListener('dblclick',e=>{const bar=e.target.closest?.('.pc-resizer');if(bar)apply(bar.closest('.personal-console'),0);});
+  document.addEventListener('keydown',e=>{
+   const bar=e.target.closest?.('.pc-resizer');if(!bar||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   const panel=bar.closest('.personal-console'),now=bar.parentElement.getBoundingClientRect().width;
+   e.preventDefault();apply(panel,clamp(now+(e.key==='ArrowRight'?12:-12)));
+  });
+ }
