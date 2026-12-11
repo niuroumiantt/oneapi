@@ -250,7 +250,7 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
         )
       ).rows[0];
       if (!invite) throw new HttpError(400, '邀请码无效或已停用');
-      if (invite.used_count >= invite.max_uses) throw new HttpError(400, '邀请码使用次数已达上限');
+      if (invite.max_uses !== null && invite.used_count >= invite.max_uses) throw new HttpError(400, '邀请码使用次数已达上限');
       await db.query('UPDATE vip_invite_codes SET used_count=used_count+1 WHERE id=$1', [invite.id]);
       let invited = null;
       if (b.invite) {
@@ -705,28 +705,36 @@ export function cwRoutes(app, pool, requireCustomer, requireStaff, cfg, mail) {
     });
   });
 
+  // One click makes a code: it is generated here, can be used any number of times and carries no note.
+  // A custom code or a limit is still accepted by the API for existing scripts, but no page asks for them.
+  const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const generatedInvite = () => Array.from({ length: 8 }, () => INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)]).join('');
   app.post('/api/staff/cw/invite-codes', requireStaff, async (req, res) => {
     business(req);
     const b = req.body || {};
-    const inviteCode = normalizedInvite(b.code);
-    if (!/^[A-Z0-9_-]{2,32}$/.test(inviteCode)) throw new HttpError(400, '邀请码格式不正确');
-    const maxUses = integer(b.max_uses ?? 1, 1, 100000, '使用次数上限');
+    const custom = b.code !== undefined && b.code !== null && String(b.code).trim() !== '';
+    const maxUses = b.max_uses === undefined || b.max_uses === null || b.max_uses === '' ? null : integer(b.max_uses, 1, 100000, '使用次数上限');
     const note = optionalNote(b.note, 200);
-    const r = await transaction(pool, async (db) => {
-      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['cw-code:'+inviteCode]);
-      if((await db.query('SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1 UNION ALL SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1',[inviteCode])).rowCount)throw new HttpError(409,'此码已被使用或保留');
-      const row = (
-        await db.query(
-          `INSERT INTO vip_invite_codes(code,max_uses,note,created_by) VALUES($1,$2,$3,$4)
-           ON CONFLICT(code) DO NOTHING RETURNING id,code,max_uses,used_count,status,note,created_at`,
-          [inviteCode, maxUses, note, req.staff.subject],
-        )
-      ).rows[0];
-      if (!row) throw new HttpError(409, '该邀请码已存在');
-      await audit(db, req.actor, 'cw.invite_code_created', null, row.id, { code: inviteCode, max_uses: maxUses });
-      return row;
-    });
-    res.status(201).json(r);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const inviteCode = custom ? normalizedInvite(b.code) : generatedInvite();
+      if (!/^[A-Z0-9_-]{2,32}$/.test(inviteCode)) throw new HttpError(400, '邀请码格式不正确');
+      const row = await transaction(pool, async (db) => {
+        await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['cw-code:'+inviteCode]);
+        if((await db.query('SELECT 1 FROM discount_grants WHERE upper(promo_code)=$1 UNION ALL SELECT 1 FROM cw_codes WHERE code=$1 UNION ALL SELECT 1 FROM cw_partners WHERE public_code=$1 UNION ALL SELECT 1 FROM vip_task_codes WHERE code=$1',[inviteCode])).rowCount)return null;
+        const created = (
+          await db.query(
+            `INSERT INTO vip_invite_codes(code,max_uses,note,created_by) VALUES($1,$2,$3,$4)
+             ON CONFLICT(code) DO NOTHING RETURNING id,code,max_uses,used_count,status,note,created_at`,
+            [inviteCode, maxUses, note, req.staff.subject],
+          )
+        ).rows[0] || null;
+        if (created) await audit(db, req.actor, 'cw.invite_code_created', null, created.id, { code: inviteCode, max_uses: maxUses });
+        return created;
+      });
+      if (row) return res.status(201).json(row);
+      if (custom) throw new HttpError(409, '该邀请码已存在');
+    }
+    throw new HttpError(503, '暂时无法生成邀请码，请再点一次');
   });
 
   app.post('/api/staff/cw/invite-codes/:code/status', requireStaff, async (req, res) => {

@@ -11,7 +11,7 @@ const wholeFen=value=>BigInt(String(value).split('.')[0]);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function apiPage({intent=null,balance='0',unallocated=balance,keys=[],models=catalog.slice(0,1)}={}){
  const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models,keys,list_credit_fen:balance,unallocated_fen:unallocated},readModelIntent:()=>intent,personalCatalog:()=>catalog,personalSelected:intent?.id,personalPilot:null,ico:()=>'',esc,cleanYuan:v=>v==null||v===''?'':Number(v).toFixed(2),personalMoney:n=>`¥${(Number(n)/100).toFixed(2)}`,personalApiConnection:m=>`configuration:${m.id}`});
- return vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalApiContent()',context);
+ return vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){')+'personalApiContent()',context);
 }
 test('model market hides unmounted models and keeps unknown routes off the wrong model',()=>{
  const nodes={'market-detail':{},'model-grid':{},'mx-price-host':{}};
@@ -133,7 +133,7 @@ test('key manager keeps creation in model setup and retains revoked key records'
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'revoked',label:'hidden-key',revoked_at:'today'}]});
  assert.match(html,/创建通用 Key/);assert.match(html,/href="#personal\/connect\/all"/);assert.match(html,/href="#personal\/models"/);
  assert.match(html,/&lt;script&gt;/);assert.match(html,/hidden-key/);assert.match(html,/data-tone="stopped">已停用/);assert.doesNotMatch(html,/data-live="paid-create"|api-connection/);
- assert.match(html,/有效 Key<\/span><b>1 \/ 10/);
+ assert.match(html,/有效 Key<\/span><b>1 把/);
  assert.match(html,/>可调用模型<\/th>/);assert.match(html,/aria-valuetext="已用 ¥2.00 \/ 上限 ¥10.00"/);assert.match(html,/aria-valuenow="20.00"/);
 });
 test('dedicated creation posts exactly one model even when other models are available',async()=>{
@@ -144,7 +144,7 @@ test('dedicated creation posts exactly one model even when other models are avai
 });
 test('dedicated creation rechecks availability, credit, key count and cap before issuing',async()=>{
  const base={enabled:true,models:catalog,keys:[],list_credit_fen:'10000',unallocated_fen:'10000'};
- for(const [patch,limit] of [[{models:[]},'10'],[{list_credit_fen:'0'},'10'],[{keys:Array(10).fill(key)},'10'],[{unallocated_fen:'100'},'10'],[{},'0'],[{},'bad']]){
+ for(const [patch,limit] of [[{models:[]},'10'],[{list_credit_fen:'0'},'10'],[{unallocated_fen:'100'},'10'],[{},'0'],[{},'bad']]){
   let posts=0;const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,wholeFen,personalCatalog:()=>catalog,api:async(_,body)=>{if(body)posts++;return {...base,...patch};}});
   vm.runInContext(section(' async function createPersonalModelKey(', ' function personalRechargeNext('),context);
   await assert.rejects(vm.runInContext(`createPersonalModelKey('deepseek-flash','label',${JSON.stringify(limit)})`,context));assert.equal(posts,0);
@@ -239,7 +239,7 @@ test('universal selection starts with open models and remains scoped to each acc
 test('key manager renders decimal-fen production balances without a BigInt exception',()=>{
  const context=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit:{models:catalog,keys:[key],list_credit_fen:'0.0000000000',unallocated_fen:'0'},ico:()=>'',esc});
  vm.runInContext(section(' const wholeFen=', ' const employeeCatalog='),context);
- vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){'),context);
+ vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){'),context);
  assert.match(vm.runInContext('personalApiContent()',context),/账户可用额度<\/span><b>¥0.00<\/b>/);
  for(const [value,want] of [['10000.0000000000','¥100.00'],['9999.9999999999','¥99.99'],['900719925474099312.1234567890','¥9007199254740993.12'],['-123.456','-¥1.23']]){
   assert.equal(vm.runInContext(`personalMoney(${JSON.stringify(value)})`,context),want);
@@ -292,7 +292,7 @@ test('decimal unallocated credit permits issuing a reviewed key without rounding
 test('key manager shows a single account balance and keeps stopped keys in their own fold',()=>{
  const html=apiPage({balance:'10000',keys:[key,{...key,id:'k2',label:'Stopped',revoked_at:'today',used_yuan:'2.00'}]});
  assert.match(html,/管理 Key/);
- assert.match(html,/有效 Key<\/span><b>1 \/ 10/);
+ assert.match(html,/有效 Key<\/span><b>1 把/);
  assert.equal((html.match(/账户可用额度/g)||[]).length,1);
  assert.match(html,/按 Key 名称或尾号搜索/);
  assert.match(html,/data-live="key-detail"/);
@@ -305,14 +305,14 @@ test('key manager shows a single account balance and keeps stopped keys in their
 test('Key details and limit editor use the same budget as the list',()=>{
  const selected={...key,used_yuan:'0.86',limit_yuan:'9.96'},paidCredit={list_credit_fen:'0',unallocated_fen:'0',keys:[selected]};
  let dialog='';
- const ctx=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit,esc,ico:()=>'',showDialog:value=>dialog=value,document:{getElementById:()=>null},form:(title,body)=>{dialog=body;},b:{dataset:{id:selected.id},closest:()=>true},action:'paid-limit'});
- vm.runInContext(section(' function keyBudget(',' function paidKeyPanel(){')+'personalKeyDetail(paidCredit.keys[0])',ctx);
+ const ctx=vm.createContext({employeeApi:null,me:{user:{id:'u'}},companyEmployeeUi:()=>false,paidCredit,esc,cleanYuan:v=>Number(v).toFixed(2),ico:()=>'',showDialog:value=>dialog=value,document:{getElementById:()=>null},form:(title,body)=>{dialog=body;},b:{dataset:{id:selected.id},closest:()=>true},action:'paid-limit'});
+ vm.runInContext(section(' function keyLimitFields(',' function paidKeyPanel(){')+'personalKeyDetail(paidCredit.keys[0])',ctx);
  assert.match(dialog,/¥0.86<\/b> \/ ¥9.96/);
  assert.match(dialog,/含未结算调用的预占/);
  assert.match(dialog,/data-live="key-usage"/);
  vm.runInContext("(()=>{"+section("   else if(action==='paid-limit'){","   else if(action==='paid-rename')").replace('else if','if')+"})()",ctx);
- assert.match(dialog,/当前上限 ¥9.96，已用 ¥0.86/);
- assert.match(dialog,/最多可减少 <b>¥9.10/);
+ assert.match(dialog,/这把 Key 最多可设 <b>¥0.86<\/b>（含已用 ¥0.86）/);
+ assert.match(dialog,/name="limit_yuan"[^>]*value="9.96"/);
 });
 test('usage by key renders each key name as a link back to key management',()=>{
  // No `org` in the context on purpose: personalUsageContent() must not reference it.

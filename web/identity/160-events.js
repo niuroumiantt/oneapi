@@ -62,12 +62,10 @@ document.addEventListener('change',e=>{
     showToast('Key 已停用，记录已保留。');
    }
    else if(action==='paid-limit'){
-    const key=paidKeyRecord(b),{used,limit}=keyBudget(key),fromDetail=Boolean(b.closest('.ak-detail'));
-    const balance=Math.max(0,Number(paidCredit?.unallocated_fen||0)/100);
+    const key=paidKeyRecord(b),{used}=keyBudget(key),fromDetail=Boolean(b.closest('.ak-detail'));
+    const available=Math.max(0,Number(paidCredit?.unallocated_fen||0)/100);
     const context=`<input type="hidden" name="key_id" value="${esc(key.id)}">${fromDetail?'<input type="hidden" name="return_to_key" value="1">':''}`;
-    if(companyEmployeeUi()){form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p><label>新的消费上限（元）<input name="limit_yuan" required inputmode="decimal" value="${esc(cleanYuan(key.limit_yuan))}" placeholder="例如 10"></label><p class="live-small">所有 Key 共用公司额度，这把最多可设 <b>¥${balance.toFixed(2)}</b>。调低不能低于这把 Key 已用和预占的额度。</p>`,'live-paid-limit','保存上限');return;}
-    const reducible=Math.floor(Math.max(0,(limit??0)-used)*100+1e-8)/100;
-    form('调整消费上限',`${context}<p class="live-small">${esc(key.label)} · 当前上限 ¥${(limit??0).toFixed(2)}，已用 ¥${used.toFixed(2)}（含预占）。</p><label>额度增减（元）<input name="delta_yuan" required inputmode="decimal" pattern="-?[0-9]{1,6}([.][0-9]{1,2})?" value="0" placeholder="例如 4 或 -3"></label><p class="live-small">正数增加，负数减少。最多可增加 <b>¥${balance.toFixed(2)}</b>，最多可减少 <b>¥${reducible.toFixed(2)}</b>。调整只影响这把 Key 的消费上限。</p>`,'live-paid-limit','保存调整');
+    form('调整这把 Key 的消费上限',`${context}<p class="live-small">${esc(key.label)}</p>${keyLimitFields(key,{used,available})}`,'live-paid-limit','保存上限');
    }
    else if(action==='paid-rename'){
     const key=paidKeyRecord(b);
@@ -199,7 +197,8 @@ document.addEventListener('change',e=>{
    else if(action==='confirm-toggle'){const m=lastOrg.members[Number(b.dataset.index)];await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${m.id}`,{status:'suspended'},'PATCH');document.querySelector('#config-dialog').close();await route(current);showToast('已停用。');}
    else if(action==='employee-key-manage'||action==='team-key-manage'){
     const manager=action==='team-key-manage',k=(manager?teamUsage?.keys:employeeCredit?.keys)?.find(x=>x.id===b.dataset.id);if(!k)throw Error('Key 数据还在读取，请稍后重试。');
-    form('管理 Key',`<input type="hidden" name="key" value="${esc(k.id)}"><input type="hidden" name="scope" value="${manager?'team':'mine'}"><label>名称<input name="label" required maxlength="50" value="${esc(k.label)}"></label><label>消费上限（元）<input name="limit_yuan" inputmode="decimal" value="${esc(cleanYuan(k.limit_yuan))}" placeholder="留空则共用员工额度"></label><p class="live-small">已用及预留 ${employeeYuan(k.used_yuan||0)}。上限可在员工当前可用额度内调整；多把 Key 共用员工总额度，不会增加余额。</p>`,'live-employee-key-manage','保存');
+    const mineAvailable=manager?null:Math.max(0,Number(employeeCredit?.available_yuan)||0);
+    form('管理 Key',`<input type="hidden" name="key" value="${esc(k.id)}"><input type="hidden" name="scope" value="${manager?'team':'mine'}"><label>名称<input name="label" required maxlength="50" value="${esc(k.label)}"></label>${keyLimitFields(k,{used:Number(k.used_yuan||0),available:mineAvailable,optional:true})}`,'live-employee-key-manage','保存');
    }
    else if(action==='team-key-limits'){const k=teamUsage?.keys.find(x=>x.id===b.dataset.id);if(!k)throw Error('Key 数据还在读取，请稍后再试。');form('调整 '+esc(k.label)+' 的限流',`<input type="hidden" name="key" value="${esc(k.id)}"><label>同时进行的请求数（默认 10，最多 64）<input name="max_concurrent" inputmode="numeric" pattern="[0-9]*" placeholder="10" value="${k.max_concurrent??''}"></label><label>每分钟请求数（默认 60，最多 1200）<input name="per_minute" inputmode="numeric" pattern="[0-9]*" placeholder="60" value="${k.per_minute??''}"></label><p class="live-small">只对这把 Key 生效，留空即恢复默认。同时请求数按这位员工名下所有在途请求合计；每人还有 300 万 TPM 席位上限（所有 Key 共用）。操作会写入操作记录。</p>`,'live-team-key-limits','保存限流');}
    else if(action==='team-key-revoke'){if(confirm('停用后这枚 Key 将不能再调用，确定停用吗？')){await api('/api/employee-credit/team/keys/'+encodeURIComponent(b.dataset.id)+'/revoke',{});const open=document.querySelector('#config-dialog');if(open?.open)open.close();await refreshOrganizationBilling(lastOrg.organization.id,generation);showToast('Key 已停用。');}}

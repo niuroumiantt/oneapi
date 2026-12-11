@@ -128,13 +128,13 @@ test('durable per-pack expiry protection on PostgreSQL',{skip:!url},async t=>{
   assert.equal((await balance(p)).consumed_cash_fen,'150');assert.equal((await balance(p)).remaining_fen,'0.0000000000');
   assert.equal((await query('SELECT sum(face_fen)::text AS n FROM credit_consumptions WHERE pack_id=$1',[p]))[0].n,'150.0000000000');
  });
- await t.test('shared allocation spends all packs paid first; gift held by one call is protected from cleanup only',async()=>{
+ await t.test('shared allocation spends one recharge at a time, paid then gift; gift held by one call is protected from cleanup only',async()=>{
   const f=await fixture(),old=await pack(f,{face:200,cash:100}),young=await pack(f,{face:200,cash:100,created:'-1 day'});
   const id=await reserve(f,'2.5');
   const rows=await query('SELECT pack_id,paid_fen::text,gift_fen::text FROM customer_call_pack_reservations WHERE call_id=$1',[id]);
-  assert.equal(rows.find(r=>r.pack_id===old).gift_fen,'50.0000000000');assert.equal(rows.find(r=>r.pack_id===young).paid_fen,'100.0000000000');
+  assert.equal(rows.find(r=>r.pack_id===old).gift_fen,'100.0000000000');assert.equal(rows.find(r=>r.pack_id===young).paid_fen,'50.0000000000');
   await expire(old);await expire(young);await query("UPDATE customer_calls SET status='awaiting_bill' WHERE id=$1",[id]);
-  await expirePackGifts(pool);assert.equal((await balance(old)).remaining_fen,'150.0000000000');assert.equal((await balance(young)).remaining_fen,'100.0000000000');
+  await expirePackGifts(pool);assert.equal((await balance(old)).remaining_fen,'200.0000000000');assert.equal((await balance(young)).remaining_fen,'100.0000000000');
   await query("UPDATE customer_calls SET status='failed' WHERE id=$1",[id]);
   assert.equal((await visible(f)).list_credit_fen,'200.0000000000');
   await expirePackGifts(pool);const snapshot=await balance(old);await expirePackGifts(pool);assert.deepEqual(await balance(old),snapshot);
@@ -212,5 +212,19 @@ test('durable per-pack expiry protection on PostgreSQL',{skip:!url},async t=>{
   const before=await balance(p);assert.equal(before.consumed_cash_fen,'0');
   await migrate(pool,customerAuth(pool,cfg,{queue:async()=>{}}));
   assert.deepEqual(await balance(p),before,'historical migration 076 must not rebook cash from gifted usage');
+ });
+ await t.test('a key limit is the cap itself, bounded by used + usable, and every key may take the whole amount',async()=>{
+  const f=await fixture();await pack(f,{face:100,cash:100,remaining:100,paid:0,booked:0});
+  const keys=[f.key.key_id];
+  for(let n=0;n<11;n++)keys.push((await query("INSERT INTO customer_api_keys(account_id,owner_id,label,secret_hash,key_hint,model_ids,limit_yuan) VALUES($1,$2,$3,$4,'many',ARRAY['a'],0.5) RETURNING id",[f.account,f.owner,'many '+n,'hash-'+randomUUID()]))[0].id);
+  const app=express();app.use(express.json());customerCreditRoutes(app,pool,{origin:'http://local'},(req,_res,next)=>{req.customer={id:f.owner};req.actor={kind:'customer',id:f.owner};next();});
+  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+  const setLimit=(key,limit_yuan)=>fetch(`http://127.0.0.1:${server.address().port}/api/customer-credit/keys/${key}/limit`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({limit_yuan})});
+  try{
+   assert.equal((await setLimit(keys[0],'1.01')).status,409);
+   for(const key of keys)assert.equal((await setLimit(key,'1.00')).status,200);
+   assert.equal((await setLimit(keys[0],'0.45')).status,200);
+   assert.equal(Number((await query('SELECT limit_yuan FROM customer_api_keys WHERE id=$1',[keys[0]]))[0].limit_yuan),0.45);
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
  });
 });

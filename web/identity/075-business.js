@@ -148,13 +148,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const orderNet=vipOrders.reduce((n,o)=>n+Number(o.amount_fen||0)-Number(o.refunded_fen||0),0);
   const expected=codes.reduce((n,c)=>n+Number(c.expected_fen||0),0),unlocked=codes.reduce((n,c)=>n+Number(c.unlocked_fen||0),0);
   const invites=cw.invite_codes||[];
-  const inviteForm=biz.inviteForm?`<form class="biz-form" data-biz-form="invite"><label>邀请码（2–32 位大写字母、数字、- 或 _）<input name="code" maxlength="32" required autocapitalize="characters"></label><label>最多可用次数<input name="max_uses" inputmode="numeric" value="1" required></label><label>备注<input name="note" maxlength="200" placeholder="发给谁、哪次活动"></label><div><button class="live-button primary" type="submit">创建邀请码</button> <button type="button" class="live-button quiet" data-biz="invite-form">取消</button></div></form>`:'';
-  const inviteRows=invites.map(i=>`<tr><td><b>${esc(i.code)}</b><small>${esc(i.note||'')}</small></td><td>${i.status==='active'?'生效中':'已停用'}</td><td>${bizCount(i.used_count)} / ${bizCount(i.max_uses)}</td><td>${bizDay(i.created_at)}</td><td class="biz-actions"><button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizInviteLink(i.code))}">复制链接</button><button type="button" class="live-button quiet" data-biz="invite-toggle" data-code="${esc(i.code)}" data-status="${i.status==='active'?'disabled':'active'}">${i.status==='active'?'停用':'启用'}</button></td></tr>`);
+  const inviteRows=invites.map(i=>`<tr><td><b>${esc(i.code)}</b></td><td>${i.status==='active'?'生效中':'已停用'}</td><td>${bizCount(i.used_count)}${i.max_uses===null?'':' / '+bizCount(i.max_uses)}</td><td>${bizDay(i.created_at)}</td><td class="biz-actions"><button type="button" class="live-button quiet" data-biz="copy" data-text="${esc(bizInviteLink(i.code))}">复制链接</button><button type="button" class="live-button quiet" data-biz="invite-toggle" data-code="${esc(i.code)}" data-status="${i.status==='active'?'disabled':'active'}">${i.status==='active'?'停用':'启用'}</button></td></tr>`);
   const partnerRows=partners.map(p=>{const m=metrics.get(p.id)||{};return `<tr><td><button type="button" class="biz-link-button" data-biz="partner" data-id="${esc(p.id)}"><b>${esc(p.legal_name)}</b></button><small>${esc(p.public_code)}${p.email?' · '+esc(p.email):''}</small></td><td>${bizPartnerStatus[p.status]||esc(p.status)}${p.discount_pending||p.activation_exception_pending?'<small>有待老板审批的申请</small>':''}</td><td>${esc(p.invite_code||'—')}</td><td>${p.next_contact_on||'—'}</td><td>${bizFen(m.paid_fen)}</td>${bizAdmin()?`<td>${esc(p.owner_name||'未分配')}</td>`:''}</tr>`;});
   const orderRows=vipOrders.slice(0,50).map(o=>`<tr><td>${esc(o.legal_name)}<small>${esc(o.code)}</small></td><td>${esc(o.customer_name||'')}<small>${esc(o.out_trade_no)}</small></td><td>${bizFen(o.amount_fen)}</td><td>${bizFen(o.refunded_fen)}</td><td>${bizFen(o.expected_fen)}</td><td>${bizFen(o.unlocked_fen)}</td><td>${bizTime(o.paid_at)}</td></tr>`);
   return `${funnel?bizSection('招募转化',`<div class="biz-funnels">${bizFunnel('邀请链接 → 申请 → 开通',[['打开邀请链接',funnel.vip_invite.visitors],['提交申请',funnel.vip_invite.registered],['正式开通',funnel.vip_invite.activated]])}${bizFunnel('VIP 的客户：打开 → 注册 → 付款',[['打开推广链接',funnel.vip_customer.visitors],['注册账号',funnel.vip_customer.registered],['完成付款',funnel.vip_customer.paid]])}</div>${bizFunnelNote}`):''}
    <div class="biz-stats">${bizStat('VIP 总数',bizCount(partners.length))}${bizStat('已开通',bizCount(count('active')))}${bizStat('申请中',bizCount(count('pending')+count('confirmed')),'待面试或转正')}${bizStat('VIP 客户净实付',bizFen(orderNet))}${bizStat('返佣',bizFen(unlocked),'已解锁；预计 '+bizFen(expected))}</div>
-   ${bizSection('我的邀请码',`${inviteForm}${bizTable(['邀请码','状态','已用 / 上限','创建日期','操作'],inviteRows,'还没有邀请码。VIP 需要邀请码才能申请，先创建一个。')}`,'<button type="button" class="live-button primary" data-biz="invite-form">新增邀请码</button>')}
+   ${bizSection('我的邀请码',`${bizTable(['邀请码','状态','已申请','创建日期','操作'],inviteRows,'还没有邀请码。VIP 需要邀请码才能申请，点右上角「生成邀请码」。')}`,'<button type="button" class="live-button primary" data-biz="invite-create" '+(biz.busy?'disabled':'')+'>生成邀请码</button>')}
    ${bizSection(`我的 VIP · ${bizCount(partners.length)}`,bizTable(['VIP','状态','邀请码','下次联系','累计实付',...(bizAdmin()?['负责员工']:[])],partnerRows,'你名下还没有 VIP。把邀请码发给对方，对方申请后会出现在这里。'))}
    ${bizSection('VIP 客户的订单与返佣',bizTable(['VIP','客户 / 订单号','实付','退款','预计返佣','已解锁','时间'],orderRows,'VIP 的客户还没有付款订单。'))}`;
  }
@@ -188,7 +187,10 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   if(kind==='qr'){biz.qr=data.id||'';bizPaint();return;}
   if(kind==='period'){biz.period=data.period;bizReload(false);return;}
   if(kind==='code-form'){biz.codeForm=!biz.codeForm;bizPaint();return;}
-  if(kind==='invite-form'){biz.inviteForm=!biz.inviteForm;bizPaint();return;}
+  if(kind==='invite-create'){
+   await bizDo(async()=>{await api('/api/staff/cw/invite-codes',{});await bizRead('cw',true);},'邀请码已生成，点「复制链接」发给对方。');
+   bizPaint();return;
+  }
   if(kind==='ticket-filter'){biz.ticketFilter=data.filter;biz.ticketId='';bizPaint();return;}
   if(kind==='ticket'){biz.ticketId=data.id;bizPaint();return;}
   if(kind==='partner'){biz.partner=data.id||'';bizPaint();return;}
@@ -223,8 +225,6 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
     await api('/api/staff/business/discounts',{grant_mode:'special',business_line:'direct',name:values.name,reason:values.reason,customer_price_percent:Number(values.percent),non_refundable:false,starts_at:day+'T00:00:00+08:00',ends_at:new Date(Date.parse(day+'T00:00:00+08:00')+(days+1)*86400000).toISOString()});
     biz.codeForm=false;await bizRead('acq',true);
    },'申请已提交，等老板审批。批复后推广码会出现在列表里。');
-  }else if(kind==='invite'){
-   await bizDo(async()=>{await api('/api/staff/cw/invite-codes',{code:String(values.code||'').trim().toUpperCase(),max_uses:Number(values.max_uses),note:values.note||''});biz.inviteForm=false;await bizRead('cw',true);},'邀请码已创建。');
   }else if(kind==='trial'){
    const pick=biz.trialForm;if(!pick)return;
    await bizDo(async()=>{

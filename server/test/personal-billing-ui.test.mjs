@@ -10,7 +10,7 @@ test('billing keeps sub-cent consumption visible without rounding it into cash o
  assert.equal(money('0.0000000001'),'< ¥0.000001');assert.equal(money('9007199254740993123'),'¥90071992547409931.23');
 });
 test('refund summary uses account totals rather than the visible pack page',()=>{
- const code=source.slice(source.indexOf('function creditBarBlock(){'),source.indexOf('const OVERVIEW_MAX_KEYS='));
+ const code=source.slice(source.indexOf('function creditBarBlock(){'),source.indexOf('const overviewBig='));
  const context={personalBilling:{credit_split:{paid_fen:'20500',red_fen:'20500',refundable_fen:'20500'},packs:[{refundable_fen:'100'}]},panelOrg:null,personalMoney:money,refundRoute:'billing/personal/refunds'};
  const html=vm.runInNewContext(code+';creditBarBlock()',context);
  assert.match(html,/当前可自助退 ¥205\.00/);assert.match(html,/去退款/);
@@ -22,16 +22,15 @@ test('personal billing detail navigation never reuses global data-view routing',
  const section=source.slice(source.indexOf(' async function personalBillingPage('),source.indexOf(' async function billingPage('));
  assert.doesNotMatch(section,/data-view=/);assert.match(section,/data-billing-view="invoice-history"/);assert.match(section,/const billingRecordCache=\{\}/);
 });
-test('personal key quota edits use increase/decrease amounts and call details offer 20/50/100 rows',()=>{
- assert.match(source,/name="delta_yuan"/);
- assert.match(source,/最多可增加/);
- assert.match(source,/最多可减少/);
- assert.match(source,/\{delta_yuan:values\.delta_yuan\}/);
+test('every key limit editor takes the cap itself, and call details offer 20/50/100 rows',()=>{
+ assert.doesNotMatch(source,/name="delta_yuan"/);
+ assert.match(source,/function keyLimitFields\(/);
+ assert.match(source,/这把 Key 最多可设/);
+ assert.match(source,/\{limit_yuan:values\.limit_yuan\}/);
  assert.match(source,/\[20,50,100\]\.map\(size=>`<option value="\$\{size\}"/);
  const credit=readFileSync(new URL('../../server/src/customer-credit.mjs',import.meta.url),'utf8');
- assert.match(credit,/b\.delta_yuan/);
- assert.match(credit,/最多可增加 ¥\$\{remaining\.toFixed\(2\)\}/);
- assert.match(credit,/最多可减少 ¥\$\{Math\.max\(0,current-used\)\.toFixed\(2\)\}/);
+ assert.match(credit,/这把 Key 最多可设 ¥\$\{\(used\+remaining\)\.toFixed\(2\)\}/);
+ assert.doesNotMatch(credit,/MAX_PAID_KEYS|key_limit:/);
 });
 test('Recharge is 1:1 without a code and only a discount code creates gift credit',()=>{
  const pack=readFileSync(new URL('../../server/src/pack-ledger.mjs',import.meta.url),'utf8');

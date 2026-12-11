@@ -355,20 +355,20 @@ test('sub-cent calls, zero use, fully used and legacy spread orders retain exact
  assert.equal((await pool.query('SELECT unlocked_fen FROM cw_commissions WHERE order_id=$1',[f.order.id])).rows[0].unlocked_fen,'500');
 });
 
-test('shared recharge uses the model rate and consumes paid balance across orders before gifts',{skip},async()=>{
+test('shared recharge uses the model rate and spends one recharge at a time, paid then gift',{skip},async()=>{
  const who=await person();
  const first=await paid(who,10000,12000);
  await paid(who,3000,3000);
  await consume(who,135,8000);
  let firstQuote=await refundQuote(pool,first.pack.id);
  assert.equal(firstQuote.red_fen,'0');
- assert.equal(firstQuote.bonus_fen,'2000','older gifts wait for all shared cash');
+ assert.equal(firstQuote.bonus_fen,'1200','the older recharge is used up, paid then gift, before the newer one is touched');
  const wallet=async()=>(await pool.query('SELECT list_credit_fen,cash_balance_fen,total_spent_fen FROM billing_accounts WHERE id=$1',[who.account.id])).rows[0];
- assert.deepEqual(await wallet(),{list_credit_fen:'4200.0000000000',cash_balance_fen:'2200',total_spent_fen:'10800'});
+ assert.deepEqual(await wallet(),{list_credit_fen:'4200.0000000000',cash_balance_fen:'3000',total_spent_fen:'10000'});
  await consume(who,30,8000);
  firstQuote=await refundQuote(pool,first.pack.id);
- assert.equal(firstQuote.bonus_fen,'1800');
- assert.deepEqual(await wallet(),{list_credit_fen:'1800.0000000000',cash_balance_fen:'0',total_spent_fen:'13000'});
+ assert.equal(firstQuote.bonus_fen,'0');
+ assert.deepEqual(await wallet(),{list_credit_fen:'1800.0000000000',cash_balance_fen:'1800',total_spent_fen:'11200'});
 });
 
 

@@ -37,10 +37,11 @@ function takeModel(p,amount,allocations){
  const gift=debit-paid;
  p.paid-=paid;p.gift-=gift;add(allocations,p.id,paid,gift);return debit;
 }
-function takeShared(rows,amount,allocations,fifo){
+function takeShared(rows,amount,allocations){
  let left=amount;
- // Snapshots without wallet pricing retain FIFO packs, not global paid-before-gift order.
- const order=fifo?rows.flatMap(p=>['paid','gift'].map(kind=>[p,kind])):['paid','gift'].flatMap(kind=>rows.map(p=>[p,kind]));
+ // One order everywhere: the oldest recharge is spent first, its paid (red) part and then its gift (blue) part,
+ // and only then the next recharge. Gift is never saved up behind newer paid credit.
+ const order=rows.flatMap(p=>['paid','gift'].map(kind=>[p,kind]));
  for(const [p,kind] of order){
   const debit=min(left,p[kind]);p[kind]-=debit;left-=debit;
   if(debit)add(allocations,p.id,kind==='paid'?debit:0n,kind==='gift'?debit:0n);
@@ -60,8 +61,8 @@ export function allocateCredit(state,modelId,target,walletPrice=null,options={})
  const sharedCapacity=heldWallet+sum(shared(free));
  const sharedOfficial=affordable(left,sharedCapacity,bps);
  const sharedDebit=wallet(sharedOfficial,bps);
- let remainder=takeShared(shared(held),sharedDebit,allocations,walletPrice==null);
- remainder=takeShared(shared(free),remainder,allocations,walletPrice==null);
+ let remainder=takeShared(shared(held),sharedDebit,allocations);
+ remainder=takeShared(shared(free),remainder,allocations);
  if(remainder!==0n||sharedDebit>sharedCapacity)throw Error('CREDIT_WALLET_CONSERVATION');
  const charge=modelDebit+sharedOfficial;
  const debit=[...allocations.values()].reduce((n,p)=>n+p.paid+p.gift,0n);

@@ -40,10 +40,11 @@ test('SQL billing includes gift-only and multi-pack settlements, excludes other 
    INSERT INTO discount_grants VALUES('grant-1','90 折新春活动');
    UPDATE customer_calls SET price_snapshot='{"credit_multiplier":"1.75","multiplier":"3.5"}'::jsonb,client='Claude Code' WHERE id='mixed';`);
   await db.query('ALTER TABLE customer_calls ADD COLUMN input_tokens bigint DEFAULT 120, ADD COLUMN output_tokens bigint DEFAULT 30');
+  await db.query('ALTER TABLE credit_packs ADD COLUMN remaining_fen numeric DEFAULT 150, ADD COLUMN consumed_paid_fen numeric DEFAULT 0, ADD COLUMN refunded_cash_fen bigint DEFAULT 0, ADD COLUMN gift_expires_at timestamptz');
   const first=await readPersonalBillingRecords(db,'owner','usage','0');assert.equal(first.items.length,20);assert.equal(first.items[0].quota_fen,'0.1250000000');assert.equal(first.items[0].cash_fen,'0');assert.equal(first.items[1].quota_fen,'500.0000000000');assert.equal(first.items[1].cash_fen,'300');assert.equal(first.items[1].gift_fen,'200.0000000000');assert.equal(first.items[0].input_tokens,'120');
   const mixed=first.items.find(r=>r.id==='mixed');assert.equal(mixed.client,'Claude Code');assert.equal(mixed.credit_multiplier,'1.75');assert.equal(mixed.charge_multiplier,'3.5');assert.equal(mixed.funding_label,'CODE90 · 90 折新春活动、官价');
   const last=await readPersonalBillingRecords(db,'owner','usage','5');assert.equal(last.items.length,4);assert.equal(last.has_more,false);assert.ok(last.items.every(r=>r.key_label==='工作 Key'));
-  const recharge=await readPersonalBillingRecords(db,'owner','recharge','0');assert.equal(recharge.items[0].payment_provider,'alipay_f2f');assert.equal(recharge.items[0].cash_fen,'100');
+  const recharge=await readPersonalBillingRecords(db,'owner','recharge','0');assert.equal(recharge.items[0].payment_provider,'alipay_f2f');assert.equal(recharge.items[0].cash_fen,'100');assert.equal(recharge.items[0].paid_left_fen,'100');assert.equal(recharge.items[0].gift_left_fen,'50');assert.equal(recharge.items[0].gift_expired,false);
   const rechargeLast=await readPersonalBillingRecords(db,'owner','recharge','34');assert.equal(rechargeLast.items.length,3);assert.equal(rechargeLast.has_more,false);assert.equal(rechargeLast.items[2].id,'pack-105');
   assert.deepEqual((await readPersonalBillingRecords(db,'nobody','usage')).items,[]);
 

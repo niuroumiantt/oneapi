@@ -34,7 +34,7 @@
  function rememberCompanyAccount(info){if(!info?.user)return;try{if(info.user.company_employee)localStorage.setItem(companyHintKey,'1');else localStorage.removeItem(companyHintKey);}catch{}}
  const ledgerFen=value=>String(Math.max(0,Math.floor((Number(value)||0)*100+1e-7)));
  function companyLedgerStatus(data){
-  if(!data?.enabled)return {enabled:false,keys:[],calls:[],models:[],key_limit:5,list_credit_fen:'0',unallocated_fen:'0',held_fen:'0'};
+  if(!data?.enabled)return {enabled:false,keys:[],calls:[],models:[],list_credit_fen:'0',unallocated_fen:'0',held_fen:'0'};
   return {...data,list_credit_fen:ledgerFen(data.available_yuan),unallocated_fen:ledgerFen(data.available_yuan),held_fen:'0',models:data.models||[],calls:data.recent_calls||[],keys:(data.keys||[]).map(key=>({...key,model_ids:key.model_ids||data.model_ids||[]}))};
  }
  function companyLedgerRoute(path,body){

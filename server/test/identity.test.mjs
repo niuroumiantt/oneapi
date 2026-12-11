@@ -1925,6 +1925,13 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
  assert.equal(afterKey.unallocated_fen,beforeKey.unallocated_fen,'a second key does not reserve wallet credit');
  assert.equal(afterKey.keys.find(k=>k.id===made.data.key.id).limit_yuan,beforeKey.keys.find(k=>k.id===made.data.key.id).limit_yuan,'the first key need not release any capacity');
  assert.equal((await post(other.j,'/api/customer-credit/keys/'+capped.data.key.id+'/limit',{limit_yuan:'2'})).status,404);
+ // The typed number is the cap itself: anything up to used + usable is accepted, one cent more is refused, and there is no key-count cap.
+ {const usable=Number(afterKey.unallocated_fen)/100,url='/api/customer-credit/keys/'+capped.data.key.id+'/limit';
+  assert.equal((await post(buyer.j,url,{limit_yuan:String(usable+0.01)})).status,409);
+  const exact=await post(buyer.j,url,{limit_yuan:usable.toFixed(2)});assert.equal(exact.status,200,JSON.stringify(exact.data));
+  assert.equal(Number((await buyer.j.call('/api/customer-credit/status')).data.keys.find(k=>k.id===capped.data.key.id).limit_yuan),usable);
+  assert.equal((await post(buyer.j,url,{limit_yuan:'1'})).status,200);
+  for(let n=0;n<12;n++)assert.equal((await post(buyer.j,'/api/customer-credit/keys',{label:'many '+n,models:['deepseek-flash'],limit_yuan:'1'})).status,201);}
  const excess=(await pool.query("INSERT INTO customer_calls(account_id,key_id,owner_id,model_id,price_snapshot,status,hold_yuan) VALUES($1,$2,$3,'deepseek-flash','{}','pending',0.01) RETURNING id",[order.account_id,capped.data.key.id,buyer.user.id])).rows[0].id;
  await settlePaidCall(pool,excess,'9',{input:1,output:1},'test',null,null);
  const cappedCall=(await pool.query('SELECT actual_yuan,charged_yuan FROM customer_calls WHERE id=$1',[excess])).rows[0];assert.equal(Number(cappedCall.actual_yuan),9);assert.equal(Number(cappedCall.charged_yuan),1);

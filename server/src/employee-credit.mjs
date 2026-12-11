@@ -21,7 +21,7 @@ export const MAX_BODY='8mb';
 // Person seat (owner decision 2026-11-12, items 5–6): defaults are a guardrail. All of one person's keys share the
 // concurrent count and the seat TPM. A manager may still raise one key (e.g. batch jobs) up to the ceilings.
 export const MAX_CONCURRENT=SEAT_CONCURRENT,PER_MINUTE=60,KEY_CONCURRENT_CEILING=64,KEY_PER_MINUTE_CEILING=1200;
-const MAX_KEYS=5,MAX_OUTPUT=32768,MAX_MESSAGES=500;
+const MAX_OUTPUT=32768,MAX_MESSAGES=500;
 // How long one request may run (owner decision 2026-11-12, docs/14-gateway-settings.md D1/D3): 15 minutes in total, which
 // lets a 32K-token answer finish at about 50 tokens/s; a streamed request is also cut when the upstream sends nothing for
 // 60 seconds. A non-streamed reply arrives in one piece, so only the total applies to it.
@@ -425,7 +425,7 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
   const sellPool=await resolveEmployeeMintPool(pool);
   const poolAllow=sellPool?.model_ids?.length?new Set(sellPool.model_ids):null;
   const shown=poolAllow?available.filter(r=>poolAllow.has(r.model.id)):available;
-  res.json({enabled:true,...(assignedOnly?{user_id:req.customer.id}:{}),summaries_enabled:await summariesOn(pool,cfg),summary_chars:SUMMARY_CHARS,organization_id:organization.id,organization_name:organization.name,...money,base_url:cfg.origin+'/v1',model_ids:shown.map(r=>r.model.id),models:shown.map(r=>publicModel(r.model)),daily:daily.rows,...period.rows[0],key_limit:MAX_KEYS,max_output_tokens:MAX_OUTPUT,keys:keys.rows,recent_calls:calls.rows,sell_pool:sellPool?{id:sellPool.id,name:sellPool.name,kind:sellPool.kind,model_ids:sellPool.model_ids||[]}:null});
+  res.json({enabled:true,...(assignedOnly?{user_id:req.customer.id}:{}),summaries_enabled:await summariesOn(pool,cfg),summary_chars:SUMMARY_CHARS,organization_id:organization.id,organization_name:organization.name,...money,base_url:cfg.origin+'/v1',model_ids:shown.map(r=>r.model.id),models:shown.map(r=>publicModel(r.model)),daily:daily.rows,...period.rows[0],max_output_tokens:MAX_OUTPUT,keys:keys.rows,recent_calls:calls.rows,sell_pool:sellPool?{id:sellPool.id,name:sellPool.name,kind:sellPool.kind,model_ids:sellPool.model_ids||[]}:null});
  });
  app.post('/api/employee-credit/keys',requireCustomer,async(req,res)=>{
   await requireMember(req);
@@ -445,8 +445,6 @@ export function employeeCreditRoutes(app,pool,cfg,requireCustomer,upstreamFetch=
     if(models===null)models=[...sellPool.model_ids];
     else models=filterModelsForPool(models,sellPool,legacy);
    }
-   const count=(await db.query("SELECT count(*)::int AS count FROM employee_api_keys WHERE owner_id=$1 AND revoked_at IS NULL AND purpose='api'",[req.customer.id])).rows[0].count;
-   if(count>=MAX_KEYS)throw new HttpError(409,`最多保留 ${MAX_KEYS} 枚有效 Key，请先停用旧 Key`);
    const created=(await db.query('INSERT INTO employee_api_keys(owner_id,label,secret_hash,key_hint,model_ids,limit_yuan,sell_pool_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,label,key_hint,created_at,model_ids,limit_yuan,sell_pool_id',[req.customer.id,label,hash(secret),secret.slice(-6),models,limit,sellPool?.id||null])).rows[0];
    await audit(db,req.actor,'employee_credit.key_created',cfg.employeeCredit.organizationId,created.id,{models,limit_yuan:limit,sell_pool_id:sellPool?.id||null});return created;
   });

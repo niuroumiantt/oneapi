@@ -1,4 +1,3 @@
-const OVERVIEW_MAX_KEYS=10;
 const overviewBig=value=>typeof value==='bigint'?value:BigInt(value??0);
 const overviewModelName=id=>{
  const models=typeof window!=='undefined'&&Array.isArray(window.SemiflyModels)?window.SemiflyModels:[];
@@ -58,7 +57,7 @@ function overviewQuickCards(available){
  const usageHref=employee?'#personal/usage':'#billing/personal/usage';
  const card=(title,value,detail,href)=>`<div class="pd-card pd-quick"><span class="pd-quick-title">${title}</span><b>${value}</b><p>${detail}</p><a href="${href}">${href.includes('billing')?'看账单':'看用量'} ${ico('arrow-right')}</a></div>`;
  const arrival=employee?'':card('最近一次到账',pack?personalMoney(String(pack.face_fen)):'—',rechargeText,'#billing/personal');
- return `<div class="pd-quick-grid">${card('API 密钥',`${active} 把 <small>/ 最多 ${OVERVIEW_MAX_KEYS} 把</small>`,`${keys.length-active} 把已停用 · 单 Key 上限不占总额度`,'#personal/keys')}${card('最近一次调用',lastCall?money(lastCall.charged_yuan):'—',lastCall?`${shortTime(lastCall.created_at)} · ${overviewModelName(lastCall.model_id)}`:'暂无调用',usageHref)}${arrival}</div>`;
+ return `<div class="pd-quick-grid">${card('API 密钥',`${active} 把`,`${keys.length-active} 把已停用 · 单 Key 上限不占总额度`,'#personal/keys')}${card('最近一次调用',lastCall?money(lastCall.charged_yuan):'—',lastCall?`${shortTime(lastCall.created_at)} · ${overviewModelName(lastCall.model_id)}`:'暂无调用',usageHref)}${arrival}</div>`;
  function money(value){const n=Number(value||0);return n?'¥'+(n.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')):'—';}
  function shortTime(value){return new Date(value).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
 }
@@ -152,7 +151,7 @@ function overviewMetrics(available){
  ],employee?null:{label:'充值',href:'#billing/personal'},accountExtra)
  +card('chart-no-axes-combined','ov-tone-green','使用统计',[
   ['请求次数',n.requests.toLocaleString('zh-CN'),n.scopeNote],
-  ['有效 Key',`${keys} / ${OVERVIEW_MAX_KEYS}`,'管理 Key 可调整上限']
+  ['有效 Key',`${keys} 把`,'管理 Key 可调整上限']
  ])
  +card('cpu','ov-tone-amber','资源消耗',[
   ['统计额度',money(n.quota),'按官价额度折算'],

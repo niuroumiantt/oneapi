@@ -16,7 +16,7 @@ import { creditPaidOrder, paymentRoutes } from '../src/payments.mjs';
 import { refundCW, commissionFen } from '../src/cw-ledger.mjs';
 const url = process.env.TEST_CW_DATABASE_URL;
 let pool, server, origin, cfg;
-const ids = { notify: randomUUID(), a: randomUUID(), b: randomUUID(), buyer: randomUUID(), candidate: randomUUID(), lead: randomUUID(), legacy: randomUUID(), triage: randomUUID(), triageOther: randomUUID(), exception: randomUUID(), exceptionOther: randomUUID(), exceptionLegacy: randomUUID(), trialVip: randomUUID(), trialOther: randomUUID(), trialPending: randomUUID() };
+const ids = { unlimited: randomUUID(), notify: randomUUID(), a: randomUUID(), b: randomUUID(), buyer: randomUUID(), candidate: randomUUID(), lead: randomUUID(), legacy: randomUUID(), triage: randomUUID(), triageOther: randomUUID(), exception: randomUUID(), exceptionOther: randomUUID(), exceptionLegacy: randomUUID(), trialVip: randomUUID(), trialOther: randomUUID(), trialPending: randomUUID() };
 const notifications = [], paymentNotices = [];
 const mockWechatTrades = new Map();
 let failPaymentNotice = false;
@@ -535,6 +535,20 @@ test('CW application, code cap, payment, usage, month close and payout lifecycle
       assert.equal((await call('/api/cw/payouts', { request_key: randomUUID() }, 'b')).status, 409);
     },
   );
+});
+test('one click makes an invite code that has no use limit and no note', { skip }, async () => {
+  const made = await staff('/invite-codes', {}, 'operations', 'cw-sales-a');
+  assert.equal(made.status, 201);
+  assert.match(made.data.code, /^[A-HJ-NP-Z2-9]{8}$/);
+  assert.equal(made.data.max_uses, null);
+  assert.ok(!made.data.note);
+  assert.notEqual((await staff('/invite-codes', {}, 'operations', 'cw-sales-a')).data.code, made.data.code);
+  await pool.query('UPDATE vip_invite_codes SET used_count=500 WHERE code=$1', [made.data.code]);
+  const applied = await call('/api/cw/apply', {
+    invite_code: made.data.code, legal_name: 'Unlimited', contact: 'unlimited@cw.example.test', consent_version: 'cw-privacy-v1',
+  }, 'unlimited');
+  assert.equal(applied.status, 201, JSON.stringify(applied.data));
+  await pool.query('DELETE FROM cw_partners WHERE user_id=$1', [ids.unlimited]); // keep later lead lists untouched
 });
 test('sales activates formal VIP after verifying discount recharge ≥ ¥100', { skip }, async () => {
   assert.equal(

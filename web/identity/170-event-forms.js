@@ -113,7 +113,7 @@
    }
    else if(['live-paid-limit','live-paid-rename'].includes(formId)){
     const rename=formId==='live-paid-rename',scope=paidScope(),ticket=generation;
-    const payload=rename?{label:values.label}:companyEmployeeUi()?{limit_yuan:values.limit_yuan}:{delta_yuan:values.delta_yuan};
+    const payload=rename?{label:values.label}:{limit_yuan:values.limit_yuan};
     await api(`/api/customer-credit/keys/${values.key_id}/${rename?'label':'limit'}${scope}`,payload);
     const dialogBox=form.closest('dialog');
     const fresh=await api('/api/customer-credit/status'+scope).catch(()=>null);

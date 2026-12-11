@@ -68,7 +68,7 @@ test('same personal key template renders company mode without payment flows',()=
 });
 test('shared overview uses company balance and preserves personal purchase affordance outside employee mode',()=>{
  const {context:c}=context();const ctx={...companyUi(c,{user:{id:'u'}}),paidCredit:c.normalize(data),personalBilling:c.billing(data),personalPilot:null,ico:()=>'',esc:x=>x,personalMoney:n=>String(n),personalBalanceBar:()=>'<div>personal balance</div>',personalScopedBalance:()=>'<div>scope balance</div>',personalCompactViews:{home:'trends'},compactSections:(group,items)=>items.map(item=>item[1]).join('|'),personalPricePeriod:'offpeak',personalCallsState:null,window:{SemiflyModels:[{id:'model',name:'Model',price:{kind:'standard',standard:{miss:8}}}]}};
- const render=()=>vm.runInNewContext('(()=>{'+section('const OVERVIEW_MAX_KEYS=','function overviewContent(){')+'\nreturn personalHomeContent();})()',ctx);
+ const render=()=>vm.runInNewContext('(()=>{'+section('const overviewBig=','function overviewContent(){')+'\nreturn personalHomeContent();})()',ctx);
  assert.match(render(),/公司可用额度/);assert.doesNotMatch(render(),/billing\/personal|充值|查看账单/);
  ctx.employeeApi=null;ctx.me={user:{id:'u'}};ctx.companyEmployeeUi=()=>false;
  const personal=render();assert.match(personal,/billing\/personal/);assert.match(personal,/工作台概览/);
@@ -84,7 +84,7 @@ test('company_employee personal console hides shop tabs, model yuan tags, and re
  const balance=vm.runInNewContext(section(' function personalModelBalance(',' let personalCompactViews=')+'personalModelBalance("deepseek-flash")',{...companyUi(null,me),paidCredit:{models:[{id:'deepseek-flash',credit_multiplier:1.5}]},personalBilling:{credit_scopes:[{model_id:null,paid_fen:'1000',gift_fen:'0'}]},personalScopeRows:d=>d.credit_scopes,personalScopeAmount:()=>1000n,personalScopeMoney:()=>'¥10.00'});
  assert.match(balance,/同一额度池 · 1\.5x/);assert.doesNotMatch(balance,/¥10|¥/);
  const homeCtx={...companyUi(null,me),employeeCredit:{enabled:true,available_yuan:3.51,spent_yuan:6.49,keys:[],recent_calls:[],calls_30d:0,organization_id:'org',organization_name:'Glocal Team'},paidCredit:{enabled:true,keys:[],calls:[],models:[{id:'deepseek-flash',name:'DeepSeek Flash',credit_multiplier:1}]},personalBilling:{list_credit_fen:'1000',total_spent_fen:'0',credit_split:{green_fen:'0',red_fen:'1000',spent_red_fen:'0',max_face_fen:'1000',remaining_fen:'1000'}},personalPilot:null,personalCallsState:null,personalCompactViews:{home:'trends'},compactSections:()=>'',personalPricePeriod:'offpeak',ico,esc,personalMoney:n=>'¥'+(Number(n)/100).toFixed(2),window:{SemiflyModels:[{id:'deepseek-flash',name:'DeepSeek Flash',price:{kind:'standard',standard:{miss:1,output:2}}}]}};
- const home=vm.runInNewContext('(()=>{'+section('const OVERVIEW_MAX_KEYS=','function overviewContent(){')+'\nreturn personalHomeContent();})()',homeCtx);
+ const home=vm.runInNewContext('(()=>{'+section('const overviewBig=','function overviewContent(){')+'\nreturn personalHomeContent();})()',homeCtx);
  assert.match(home,/公司分配/);assert.match(home,/¥3\.51/);assert.doesNotMatch(home,/¥10\.00/);assert.doesNotMatch(home,/充值|赠送|实付|billing\/personal/);
 });
 test('console denied auto-redirects staff login on 401 without interstitial choices',()=>{

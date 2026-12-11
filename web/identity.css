@@ -2829,3 +2829,11 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .biz-notice{margin:0 0 16px;padding:12px 16px;border:1px solid var(--biz-line);border-left:3px solid #d9480f;border-radius:10px;background:#fff7f2}
 .biz-notice a{color:#b83c0a;font-weight:600;text-decoration:none}
 .biz h4{margin:18px 0 8px;font-size:14px}
+
+.pb-pack{min-width:150px;padding-right:2px}
+.pb-pack-track{position:relative;height:10px;border:1px dashed #bdc7d5;border-radius:3px;background:#f2f4f7;overflow:hidden}
+.pb-pack-track span{position:absolute;top:0;height:100%}
+.pb-pack small{display:block;margin-top:5px;font-size:11px;color:var(--ph-muted)}
+.pb-pack small span{display:block;white-space:nowrap}
+.pb-pack small b{color:var(--ph-ink);font-weight:600}
+.pb-pack-note{font-size:12px;color:var(--ph-muted)}

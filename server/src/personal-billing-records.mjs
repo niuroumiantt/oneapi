@@ -1,6 +1,7 @@
 import {HttpError} from './core.mjs';
 import {findOfficialModel} from './official-models.mjs';
 import {refundQuote} from './pack-ledger.mjs';
+import {creditBalanceSQL} from './refund-read.mjs';
 import {FUNDING_LABEL,FUNDING_LABEL_JOINS} from './funding-label.mjs';
 
 // Read the settlement ledger, including gift-only consumption. Cash ledger rows alone
@@ -21,6 +22,7 @@ export function usageCsvRow(row){
  return [time,row.model_name,row.model_id,row.key_label,row.key_hint,row.client||'未记录',row.input_tokens,row.output_tokens,yuan(row.quota_fen),yuan(row.cash_fen),yuan(row.gift_fen),mult+'x',charge+'x',row.funding_label||'官价'].map(usageCsvCell).join(',')+'\r\n';
 }
 export async function readPersonalBillingRecords(pool,owner,kind='usage',page='0',options={}){
+ const credit=creditBalanceSQL('p');
  if(!['usage','recharge','refund'].includes(kind)||!/^\d{1,6}$/.test(String(page)))throw new HttpError(400,'请选择有效的账单分页');
  const filter=usageFilters(options),size=kind==='usage'?filter.size:kind==='refund'?1:3,offset=Number(page)*size;
  const result=kind==='usage'?await pool.query(`
@@ -44,7 +46,8 @@ export async function readPersonalBillingRecords(pool,owner,kind='usage',page='0
    AND ($5::date IS NULL OR c.created_at < (($5::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
   ORDER BY c.created_at DESC,c.id DESC LIMIT $2 OFFSET $3
  `,[owner,size+1,offset,filter.from,filter.to]):await pool.query(`
-  SELECT p.*,o.provider AS payment_provider,o.paid_at,
+  SELECT p.*,(${credit.paid})::text AS paid_left_fen,(${credit.gift})::text AS gift_left_fen,${credit.expired} AS gift_expired,
+   o.provider AS payment_provider,o.paid_at,
    r.status AS refund_request_status,r.created_at AS refund_request_at,
    f.status AS refund_status,f.amount_fen::text AS refund_amount_fen,
    f.created_at AS refund_submitted_at,f.processing_at AS refund_processing_at,f.completed_at AS refund_completed_at

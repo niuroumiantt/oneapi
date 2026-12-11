@@ -320,6 +320,5 @@ test('decision endpoint route and clean limit formatting are wired',()=>{
   assert.match(credit,/to_char\(k\.limit_yuan,'FM9999999990\.00'\)/);
   const identity=readFileSync(new URL('../../web/identity.js',import.meta.url),'utf8');
   assert.match(identity,/const cleanYuan=/);
-  assert.match(identity,/esc\(cleanYuan\(k\.limit_yuan\)\)/);
   assert.match(identity,/value="\$\{esc\(cleanYuan\(key\.limit_yuan\)\)\}"/);
 });

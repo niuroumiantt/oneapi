@@ -79,7 +79,6 @@ async function paidKeyAllocation(db,accountId){
  await db.query('SELECT id FROM billing_accounts WHERE id=$1 FOR UPDATE',[accountId]);
  return visibleCredit(await prepareCredit(db,accountId));
 }
-export const MAX_PAID_KEYS=10;
 
 export function customerCreditRoutes(app,pool,cfg,requireCustomer){
  const account=async req=>accountFor(pool,req.customer.id,req.query.org? id(req.query.org):null,{create:true});
@@ -102,7 +101,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
   const models=poolModels?priced.filter(m=>poolModels.includes(m.id)):priced;
   res.json({
    enabled:paidEnabled(cfg),account_id:a.id,base_url:cfg.origin+'/v1',models,configured_model_ids:configured,
-   key_limit:MAX_PAID_KEYS,keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,
+   keys,calls,list_credit_fen:allocation.list_credit_fen,held_fen:held,
    unallocated_fen:allocation.unallocated_fen,reservation_shortfalls:allocation.reservation_shortfalls,
    sell_pool:mint.pool?{id:mint.pool.id,name:mint.pool.name,kind:mint.pool.kind,model_ids:mint.pool.model_ids||[],follows_pool:true}:null,
    sell_pool_entitlement:mint.entitlement?{pool_id:mint.entitlement.pool_id,expires_at:mint.entitlement.expires_at,pool_name:mint.entitlement.pool_name}:null
@@ -126,7 +125,6 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
    const models=filterModelsForPool(requested,sellPool,legacy);
    const allocation=await paidKeyAllocation(db,a.id);
    if(Number(allocation.list_credit_fen)<=0)throw new HttpError(402,'请先购买额度包');
-   if((await db.query("SELECT 1 FROM customer_api_keys WHERE account_id=$1 AND purpose='api' AND revoked_at IS NULL",[a.id])).rowCount>=MAX_PAID_KEYS)throw new HttpError(409,`每个付费账户最多保留 ${MAX_PAID_KEYS} 把有效 Key，请先停用一把再创建`);
    const available=BigInt(allocation.unallocated_fen);
    if(automatic&&expected!==undefined&&BigInt(expected)!==available)
     throw new HttpError(409,'账户剩余额度已变化，请查看更新后的金额，再生成 Key');
@@ -158,7 +156,7 @@ export function customerCreditRoutes(app,pool,cfg,requireCustomer){
    }else{
     nextLimit=Number(b.limit_yuan);
     if(nextLimit<used-0.0001)throw new HttpError(409,'上限不能低于已用额度');
-    if(nextLimit>remaining+0.0001)throw new HttpError(409,`单把 Key 的消费上限不能超过账户剩余额度 ¥${remaining.toFixed(2)}；各 Key 上限共享同一额度池`);
+    if(nextLimit>used+remaining+0.0001)throw new HttpError(409,`这把 Key 最多可设 ¥${(used+remaining).toFixed(2)}（已用 ¥${used.toFixed(2)} + 当前可用 ¥${remaining.toFixed(2)}）；各 Key 共用同一额度池`);
    }
    return await db.query('UPDATE customer_api_keys SET limit_yuan=$2 WHERE id=$1 RETURNING id',[kid,String(nextLimit)]);
   });

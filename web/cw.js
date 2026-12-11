@@ -570,16 +570,13 @@
   function drawInviteCodes(c) {
     c.innerHTML = `<h2>${data.administrator ? 'VIP 客户邀请码' : '我发出的邀请码'}</h2>
       <p>复制申请链接发给客户。链接会自动填入邀请码，客户提交后会进入发码人的跟进列表。</p>
-      <details><summary>生成邀请码</summary>${form('invite-code',
-        field('code', '邀请码', 'text', 'maxlength="32" autocomplete="off" autocapitalize="characters"') +
-        field('max_uses', '使用次数上限', 'number', 'min="1" max="100000" value="1"') +
-        field('note', '备注', 'text', 'maxlength="200"', false), '生成邀请码')}</details>
-      ${table(['邀请码', '使用次数', '状态', '备注', '创建人／时间', '操作'], (data.invite_codes || []).map((v) => `<tr>
-        <td><strong>${esc(v.code)}</strong></td><td>${v.used_count} / ${v.max_uses}</td>
-        <td>${v.status === 'active' ? '生效中' : '已停用'}</td><td>${esc(v.note || '—')}</td>
+      ${form('invite-code', '', '生成邀请码')}
+      ${table(['邀请码', '已申请', '状态', '创建人／时间', '操作'], (data.invite_codes || []).map((v) => `<tr>
+        <td><strong>${esc(v.code)}</strong></td><td>${v.used_count}${v.max_uses === null ? '' : ' / ' + v.max_uses}</td>
+        <td>${v.status === 'active' ? '生效中' : '已停用'}</td>
         <td>${esc(v.creator_name || v.created_by)}<small>${when(v.created_at)}</small></td>
         <td><div class="cw-row-actions">
-          ${v.status === 'active' && v.used_count < v.max_uses
+          ${v.status === 'active' && (v.max_uses === null || v.used_count < v.max_uses)
             ? `<button data-copy="${esc(location.origin + '/promotion/vip.html?' + new URLSearchParams({ invite_code: v.code }))}" data-copy-label="申请链接">复制申请链接</button>`
             : ''}
           <button data-invite-customers="${esc(v.code)}">查看客户</button>
@@ -1023,7 +1020,7 @@
       }
       if (action === 'invite-code') {
         path = base + '/invite-codes';
-        body = { ...b, max_uses: Number(b.max_uses) };
+        body = {};
       }
       if (action === 'code') {
         path = '/api/cw/codes';
