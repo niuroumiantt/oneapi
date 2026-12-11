@@ -99,9 +99,15 @@
  };
  const toast=msg=>{const el=$('#toast');el.textContent=msg;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.style.display='none';},3200);};
  const api=async(path,opts)=>{
-  const r=await fetch(path,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts?.headers||{})}});
+  const timeout=opts?.signal||AbortSignal.timeout(20000);
+  const r=await fetch(path,{credentials:'same-origin',...opts,signal:timeout,headers:{'Content-Type':'application/json',...(opts?.headers||{})}});
   const body=await r.json().catch(()=>({}));
-  if(r.status===401){location.href='/api/staff/login?next=gateway';throw Error('请先登录');}
+  if(r.status===401){
+   // Ask the boss shell to re-login; do not navigate this iframe into OIDC by itself.
+   if(window.parent!==window)parent.postMessage({type:'workspace-auth',reason:'staff'},location.origin);
+   else location.href='/api/staff/login?next=gateway';
+   throw Error('请先登录');
+  }
   if(!r.ok)throw Error(body.error||body.message||('HTTP '+r.status));
   return body;
  };
@@ -1235,5 +1241,10 @@
   if(data)draw();
  });
 
- load().catch(err=>{$('#content').innerHTML=`<div class="empty">${esc(err.message)}</div>`;toast(err.message);});
+ load().catch(err=>{
+  const timed=err?.name==='TimeoutError'||/aborted|timeout/i.test(String(err?.message||err));
+  $('#banner').textContent=timed?'读取超时':'读取失败';
+  $('#content').innerHTML=`<div class="empty">${esc(timed?'技术后台数据读取超时，请点刷新重试。':(err.message||'读取失败'))}</div><p style="text-align:center"><button type="button" class="btn primary" data-refresh>重试</button></p>`;
+  toast(err.message||'读取失败');
+ });
 })();

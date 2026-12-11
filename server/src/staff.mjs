@@ -11,12 +11,17 @@ const consolePaths = {owner:'commerce', commerce:'commerce', finance:'finance', 
 function loginDestination(next, section, partner) {
  if (next === 'vip') return vipDestination(partner);
  if (next === 'lab') return '/api/staff/lab/console';
- if (next === 'gateway') return '/api/staff/gateway/console';
+ if (next === 'gateway') return '/#boss/technical/'+(typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : 'suppliers');
  if (next === 'business') return '/api/staff/workspace/console';
  if (next === 'sales') return '/#personal/business';
  if (next === 'team') return '/#staff-team';
  if (!Object.hasOwn(consoleEntries, next)) return accountDestination;
  const page = typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : consoleEntries[next];
+ // Boss workbenches live under #boss/*; keep #console/* only for the employee shell.
+ if (next === 'technical' || next === 'owner' || next === 'commerce' || next === 'finance') {
+  const space = next === 'owner' ? 'commerce' : consolePaths[next];
+  return '/#boss/'+space+'/'+page;
+ }
  return '/#console/'+consolePaths[next]+'/'+page;
 }
 function loginIntent(query) {
@@ -46,9 +51,21 @@ export function staffRoutes(app,pool,cfg){
   // Asking the identity provider costs 0.3–1 s per call, so reads reuse a recent approval for a minute.
   // Anything that changes data, and every non-production run, still asks the provider every time.
   const checked=new Map();
-  function verify(row,key){
+  function verify(row,key,allowSoftTimeout){
    const recheckMs=cfg.staffRecheckMs??(cfg.production?60000:0),kept=checked.get(key);if(recheckMs&&kept&&kept.until>Date.now())return kept.verdict;
-   const verdict=(async()=>{try{const info=await oidc.fetchUserInfo(await client(),box.open(row.access_payload).accessToken,row.subject);return approved(info)?'ok':'denied';}catch{return 'invalid';}})();
+   // Identity provider calls must not hang the technical console; soft-timeout keeps a still-valid session readable.
+   const verdict=(async()=>{
+    try{
+     const info=await Promise.race([
+      oidc.fetchUserInfo(await client(),box.open(row.access_payload).accessToken,row.subject),
+      new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('idp_timeout'),{code:'idp_timeout'})),5000))
+     ]);
+     return approved(info)?'ok':'denied';
+    }catch(error){
+     if(error?.code==='idp_timeout'&&allowSoftTimeout)return 'ok';
+     return 'invalid';
+    }
+   })();
    if(recheckMs){
     for(const [id,entry] of checked)if(entry.until<=Date.now())checked.delete(id);
     const entry={until:Date.now()+recheckMs,verdict};checked.set(key,entry);verdict.then(result=>{if(result!=='ok'&&checked.get(key)===entry)checked.delete(key);});
@@ -61,7 +78,7 @@ export function staffRoutes(app,pool,cfg){
   if(!row)throw new HttpError(401,'员工会话已过期，请重新登录');
   const key=hash(value),read=req.method==='GET'||req.method==='HEAD';
   if(!read)checked.delete(key);
-  const verdict=await verify(row,key);
+  const verdict=await verify(row,key,read);
   if(verdict==='invalid'){await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[key]);throw new HttpError(401,'公司身份会话已失效，请重新登录');}
   if(verdict==='denied'){await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[key]);throw new HttpError(403,'公司员工身份未获准访问');}
   if(row.status==='suspended')throw new HttpError(403,'员工权限已停用');

@@ -2953,3 +2953,9 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .pc-resizer:hover::after,.pc-resizer:focus-visible::after,.pc-resizer.dragging::after{background:#9639ed99}
 body.pc-resizing{cursor:col-resize;user-select:none}body.pc-resizing iframe{pointer-events:none}
 @media(max-width:850px){.pc-resizer{display:none}}
+
+/* 老板工作台：iframe 首屏未就绪时的轻量占位，避免点进去像卡住 */
+.boss-stage{position:relative}
+.boss-stage[data-boss-loading] .boss-frame{opacity:0}
+.boss-loading{position:absolute;inset:0;display:grid;place-items:center;color:#647084;font-size:14px;background:#fff}
+.boss-stage:not([data-boss-loading]) .boss-loading{display:none}

@@ -28,7 +28,7 @@
   mount(panelPage(null,tab,`<section class="pc-route-state" aria-busy="true"><h1>${title}</h1><p role="status">正在加载…</p></section>`));
  }
  if(resetToken)history.replaceState(null,'',location.pathname+'#reset-password');
- const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/')||v.startsWith('boss/');
+ const handles=v=>['workspace','enterprise-register','enterprise-login','register','personal','personal/models','personal/keys','personal/usage','personal/compare','personal/vip','enterprise','account','reset-password','staff','staff-account','admin','security','demo/personal','support'].includes(v)||v.startsWith('personal/connect/')||v==='personal/business'||v.startsWith('personal/business/')||personalBillingRoute(v)||v.startsWith('billing/organization/')||v.startsWith('demo/organization/')||v.startsWith('organization/')||v.startsWith('join/')||v.startsWith('ops/')||v==='staff-team'||v.startsWith('staff-team/')||v.startsWith('boss/')||v.startsWith('/boss/');
  let orgLoadedAt=0,panelDataAt=0,modelHealth=null,modelHealthAt=0,modelHealthTried=0,modelHealthLoading=false;
  // A company account has exactly one ledger: the company allowance. The shared wallet pages keep their
  // shapes, but every read and write is routed to the company endpoints; no personal wallet is ever read.
@@ -1666,7 +1666,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   }
   bossOpen.set(key,true);
   const src=key==='technical'?'/api/staff/gateway/console?outer=1#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
-  mount(panelPage(null,'boss-'+key,`<div class="boss-stage"><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
+  // Paint the shell immediately; the iframe reports when its first screen is ready.
+  mount(panelPage(null,'boss-'+key,`<div class="boss-stage" data-boss-loading="${key}"><div class="boss-loading" role="status">正在打开${space.label}…</div><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
+  const frame=host.querySelector(`iframe[data-boss-frame="${key}"]`);
+  const clearLoading=()=>{const stage=host.querySelector(`.boss-stage[data-boss-loading="${key}"]`);if(stage){stage.removeAttribute('data-boss-loading');stage.querySelector('.boss-loading')?.remove();}};
+  frame?.addEventListener('load',clearLoading,{once:true});
+  setTimeout(clearLoading,8000);
  }
  // 客户管理：最近注册的客户账户，可停用或恢复。
  async function bossCustomers(ticket){
@@ -1677,6 +1682,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;
+  if(event.data?.type==='workspace-auth'&&event.data.reason==='staff'){staffSignIn('owner');return;}
   const frame=host.querySelector('iframe[data-boss-frame]');
   if(!frame||event.source!==frame.contentWindow)return;
   const key=frame.dataset.bossFrame,message=event.data||{};
@@ -1684,6 +1690,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    const section=String(message.section||''),head=section.split('/')[0];
    if(!bossSpaces[key].sections.some(([id])=>id===head))return;
    current='boss/'+key+'/'+section;history.replaceState(null,'','#'+current);bossMark(key,head);
+   const stage=host.querySelector(`.boss-stage[data-boss-loading="${key}"]`)||frame.closest('.boss-stage');
+   if(stage){stage.removeAttribute('data-boss-loading');stage.querySelector('.boss-loading')?.remove();}
   }
   if(message.type==='workspace-switch'&&bossSpaces[message.workspace])location.hash='boss/'+message.workspace+(message.section?'/'+message.section:'');
  });
@@ -2776,6 +2784,7 @@ const rechargeAmounts=data=>{
   return 'organization/'+org.id;
  }
  async function route(view){
+  if(typeof view==='string')view=view.replace(/^\/+/,'');
   focusRefundHeading=view===refundRoute&&current!==refundRoute;
   if(document.body.classList.contains('identity-active')&&view!==current&&personalBillingRoute(view)&&personalBillingRoute(current)&&me?.user&&personalBillingNavigation){
    const previous=current;current=view;

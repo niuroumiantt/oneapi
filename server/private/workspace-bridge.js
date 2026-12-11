@@ -4,9 +4,14 @@ const lab=location.pathname.includes('/lab/');
 const technical=lab||gateway;
 const surface=new URLSearchParams(location.search).get('surface');
 const workspace=technical?'technical':surface==='finance'?'finance':(surface==='commerce'||surface==='owner')?'commerce':'business';
-const defaultSection=gateway?'suppliers':'overview';
+const defaultSection=gateway?'suppliers':'home';
+const hashSection=(location.hash.slice(1)||defaultSection).replace(/^\/+/,'');
 if(window.parent===window){
- location.replace('/#console/'+workspace+'/'+(location.hash.slice(1)||defaultSection)+(lab&&new URLSearchParams(location.search).get('supplier')?'?supplier='+encodeURIComponent(new URLSearchParams(location.search).get('supplier')):''));
+ // Boss surfaces open inside #boss/*; employees still use #console/business/*.
+ const top=workspace==='technical'||workspace==='commerce'||workspace==='finance'
+  ?('/#boss/'+workspace+'/'+hashSection)
+  :('/#console/'+workspace+'/'+hashSection);
+ location.replace(top+(lab&&new URLSearchParams(location.search).get('supplier')?'?supplier='+encodeURIComponent(new URLSearchParams(location.search).get('supplier')):''));
  return;
 }
 document.documentElement.classList.add('framed');

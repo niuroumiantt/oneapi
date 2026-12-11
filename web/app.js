@@ -18,6 +18,8 @@ fetch('/api/public/models').then(r=>r.ok?r.json():null).then(d=>{if(!d?.models)r
 function openModelDetail(id){if(models.some(m=>m.id===id))location.hash='market/'+id;}
 
 function switchView(view){
+ // Some bookmarks and browser previews write #/boss/...; treat that the same as #boss/...
+ if(typeof view==='string')view=view.replace(/^\/+/,'');
  const marketModel=view?.startsWith('market/')?view.slice(7):null;if(marketModel!==null)view='market';
  document.getElementById("site-boot")?.remove();
  if(!view||view==='login')view='universe';

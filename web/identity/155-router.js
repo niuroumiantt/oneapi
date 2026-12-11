@@ -1,4 +1,5 @@
  async function route(view){
+  if(typeof view==='string')view=view.replace(/^\/+/,'');
   focusRefundHeading=view===refundRoute&&current!==refundRoute;
   if(document.body.classList.contains('identity-active')&&view!==current&&personalBillingRoute(view)&&personalBillingRoute(current)&&me?.user&&personalBillingNavigation){
    const previous=current;current=view;

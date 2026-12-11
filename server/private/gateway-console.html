@@ -294,7 +294,22 @@ html.framed .side p,html.framed .side .foot{display:none}
 html.framed .side h2{font-size:13px;margin:0 6px 8px}
 html.framed .nav button{padding:8px 10px}
 html.framed .nav button small{display:none}
+/* outer-nav must win even if workspace-bridge.js is slow or fails to load */
+html.outer-nav .side,html.outer-nav body>.top,html.outer-nav .banner{display:none!important}
+html.outer-nav .shell{grid-template-columns:minmax(0,1fr)!important}
+html.outer-nav .main{padding:8px 18px 12px}
 </style>
+<script>
+/* Apply the boss-frame chrome before deferred scripts; otherwise the raw gateway shell flashes and looks stuck. */
+(function(){
+  if(window.parent===window){
+    location.replace('/#boss/technical/'+(location.hash.replace(/^#\/?/,'' )||'suppliers'));
+    return;
+  }
+  document.documentElement.classList.add('framed','gateway-console');
+  if(new URLSearchParams(location.search).get('outer')==='1')document.documentElement.classList.add('outer-nav');
+})();
+</script>
 </head>
 <body>
 <header class="top">
