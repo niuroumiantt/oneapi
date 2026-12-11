@@ -6,6 +6,8 @@
  };
  // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
  const bossOpen=new Map();
+ // Last answers, so a click on a boss page paints at once and refreshes quietly behind it.
+ let bossStaff=null,bossCustomerRows=null,staffTeamCache=null;
  const bossParts=()=>{const [,space='commerce',...rest]=current.split('/');return {space,section:rest.join('/')};};
  // One sidebar for the boss, here and on the personal console: team, workbenches, access.
  const bossLink=(key,href,icon,label,active)=>`<a href="${href}" data-nav="${key}" class="${active===key?'active':''}" aria-current="${active===key?'page':'false'}">${ico(icon)}<span>${label}</span></a>`;
@@ -33,7 +35,14 @@
    a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');
   }
   const fold=host.querySelector(`.pc-fold[data-group="${space}"]`);
-  if(fold){bossOpen.delete(space);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
+  if(fold){bossOpen.set(space,true);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
+ }
+ // Highlight the clicked entry before its data arrives; the sidebar never waits for the page.
+ function bossPreview(view){
+  if(!host)return;
+  const [,space,...rest]=view.split('/'),named={'staff-team':'team','staff-team/usage':'team-usage','boss/customers':'boss-customers'}[view];
+  if(!named&&bossSpaces[space]){bossMark(space,rest[0]||bossSpaces[space].home);return;}
+  for(const a of host.querySelectorAll('.pc-sidebar a[data-nav]')){const on=a.dataset.nav===named;a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');}
  }
  let bossAccessInfo=null;
  async function bossAccess(){
@@ -47,8 +56,9 @@
   // 旧的权限页已并入员工管理。
   if(name==='access'){location.replace('#staff-team');return;}
   // The boss signs in as staff; the header only needs who they are.
-  const info=await api('/api/staff/me');if(ticket!==generation)return;
-  staff=info.staff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
+  if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
+  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
+  staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
   if(name==='customers')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
   const access=await bossAccess();
@@ -62,14 +72,16 @@
    live.contentWindow?.postMessage({type:'workspace-navigate',section},location.origin);
    bossMark(key,section.split('/')[0]);return;
   }
-  bossOpen.delete(key);
+  bossOpen.set(key,true);
   const src=key==='technical'?'/api/staff/gateway/console?outer=1#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
   mount(panelPage(null,'boss-'+key,`<div class="boss-stage"><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
  }
  // 客户管理：最近注册的客户账户，可停用或恢复。
  async function bossCustomers(ticket){
-  customers=await api('/api/staff/customers');if(ticket!==generation)return;
-  mount(panelPage(null,'boss-customers',`<div class="boss-customers">${customerAccountsHtml()}</div>`));
+  const draw=()=>mount(panelPage(null,'boss-customers',`<div class="boss-customers">${customerAccountsHtml()}</div>`));
+  if(bossCustomerRows){customers=bossCustomerRows;draw();}
+  const rows=await api('/api/staff/customers');if(ticket!==generation)return;
+  if(JSON.stringify(rows)!==JSON.stringify(bossCustomerRows)){bossCustomerRows=customers=rows;draw();}
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;

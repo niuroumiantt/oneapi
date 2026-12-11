@@ -10,8 +10,8 @@
  const orgSection=section=>({budget:'usage'}[section]||(orgSections.includes(section)?section:'overview'));
  const orgFreshMs=30000;
  async function fetchOrgCredit(orgId,manager){
-  const [status,team]=await Promise.all([api('/api/employee-credit/status').catch(()=>({enabled:false})),manager?api('/api/employee-credit/team').catch(()=>null):null]);
-  paidCredit=manager?await api('/api/customer-credit/status?org='+encodeURIComponent(orgId)).catch(()=>null):null;
+  const [status,team,paid]=await Promise.all([api('/api/employee-credit/status').catch(()=>({enabled:false})),manager?api('/api/employee-credit/team').catch(()=>null):null,manager?api('/api/customer-credit/status?org='+encodeURIComponent(orgId)).catch(()=>null):null]);
+  paidCredit=paid;
   return {status,team:status.enabled&&status.organization_id===orgId?team:null};
  }
  const customerOrganizations=()=> (me.organizations||[]).filter(org=>!org.company_workspace);

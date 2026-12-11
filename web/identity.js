@@ -61,10 +61,11 @@
    else if(!path.startsWith('/api/staff/'))throw Object.assign(Error('请在对应工作空间完成此操作'),{status:403});
   }
   const mutation=Boolean(body||method)&&path!=='/api/billing/quote';
-  if(mutation){navigationData.clear();orgLoadedAt=0;panelDataAt=0;lastOrgBilling=null;}
+  if(mutation){navigationData.clear();orgLoadedAt=0;panelDataAt=0;lastOrgBilling=null;staffTeamCache=bossCustomerRows=null;}
   const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
   let data;try{data=await r.json();}catch{data={};}
   if(mutation||r.status===401)navigationData.clear();
+  if(r.status===401)staffTeamCache=bossStaff=bossCustomerRows=bossAccessInfo=null;
   if(!r.ok){const err=Error(data.error||translate(data.code,data.message)||'暂时无法完成，请稍后重试。');err.status=r.status;err.code=data.code;throw err;}
   return ledger?ledger.shape(data):data;
  }
@@ -1590,6 +1591,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  };
  // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
  const bossOpen=new Map();
+ // Last answers, so a click on a boss page paints at once and refreshes quietly behind it.
+ let bossStaff=null,bossCustomerRows=null,staffTeamCache=null;
  const bossParts=()=>{const [,space='commerce',...rest]=current.split('/');return {space,section:rest.join('/')};};
  // One sidebar for the boss, here and on the personal console: team, workbenches, access.
  const bossLink=(key,href,icon,label,active)=>`<a href="${href}" data-nav="${key}" class="${active===key?'active':''}" aria-current="${active===key?'page':'false'}">${ico(icon)}<span>${label}</span></a>`;
@@ -1617,7 +1620,14 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');
   }
   const fold=host.querySelector(`.pc-fold[data-group="${space}"]`);
-  if(fold){bossOpen.delete(space);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
+  if(fold){bossOpen.set(space,true);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
+ }
+ // Highlight the clicked entry before its data arrives; the sidebar never waits for the page.
+ function bossPreview(view){
+  if(!host)return;
+  const [,space,...rest]=view.split('/'),named={'staff-team':'team','staff-team/usage':'team-usage','boss/customers':'boss-customers'}[view];
+  if(!named&&bossSpaces[space]){bossMark(space,rest[0]||bossSpaces[space].home);return;}
+  for(const a of host.querySelectorAll('.pc-sidebar a[data-nav]')){const on=a.dataset.nav===named;a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');}
  }
  let bossAccessInfo=null;
  async function bossAccess(){
@@ -1631,8 +1641,9 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   // 旧的权限页已并入员工管理。
   if(name==='access'){location.replace('#staff-team');return;}
   // The boss signs in as staff; the header only needs who they are.
-  const info=await api('/api/staff/me');if(ticket!==generation)return;
-  staff=info.staff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
+  if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
+  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
+  staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
   if(name==='customers')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
   const access=await bossAccess();
@@ -1646,14 +1657,16 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    live.contentWindow?.postMessage({type:'workspace-navigate',section},location.origin);
    bossMark(key,section.split('/')[0]);return;
   }
-  bossOpen.delete(key);
+  bossOpen.set(key,true);
   const src=key==='technical'?'/api/staff/gateway/console?outer=1#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
   mount(panelPage(null,'boss-'+key,`<div class="boss-stage"><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
  }
  // 客户管理：最近注册的客户账户，可停用或恢复。
  async function bossCustomers(ticket){
-  customers=await api('/api/staff/customers');if(ticket!==generation)return;
-  mount(panelPage(null,'boss-customers',`<div class="boss-customers">${customerAccountsHtml()}</div>`));
+  const draw=()=>mount(panelPage(null,'boss-customers',`<div class="boss-customers">${customerAccountsHtml()}</div>`));
+  if(bossCustomerRows){customers=bossCustomerRows;draw();}
+  const rows=await api('/api/staff/customers');if(ticket!==generation)return;
+  if(JSON.stringify(rows)!==JSON.stringify(bossCustomerRows)){bossCustomerRows=customers=rows;draw();}
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;
@@ -1865,8 +1878,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  const orgSection=section=>({budget:'usage'}[section]||(orgSections.includes(section)?section:'overview'));
  const orgFreshMs=30000;
  async function fetchOrgCredit(orgId,manager){
-  const [status,team]=await Promise.all([api('/api/employee-credit/status').catch(()=>({enabled:false})),manager?api('/api/employee-credit/team').catch(()=>null):null]);
-  paidCredit=manager?await api('/api/customer-credit/status?org='+encodeURIComponent(orgId)).catch(()=>null):null;
+  const [status,team,paid]=await Promise.all([api('/api/employee-credit/status').catch(()=>({enabled:false})),manager?api('/api/employee-credit/team').catch(()=>null):null,manager?api('/api/customer-credit/status?org='+encodeURIComponent(orgId)).catch(()=>null):null]);
+  paidCredit=paid;
   return {status,team:status.enabled&&status.organization_id===orgId?team:null};
  }
  const customerOrganizations=()=> (me.organizations||[]).filter(org=>!org.company_workspace);
@@ -2768,12 +2781,18 @@ const rechargeAmounts=data=>{
   if(!host){host=document.createElement('div');host.id='identity-view';host.hidden=true;document.body.append(host);}
   document.body.classList.add('identity-route-pending');
   if(staffCompany()){
+   bossPreview(view);
    try{
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
-    me=await api('/api/platform/me');const orgId=me.organizations?.find(o=>o.role==='owner')?.id;
+    // Show the last answer at once; fetch again only when it is older than half a minute, and redraw only if something changed.
+    const cache=staffTeamCache,show=c=>{me=c.me;staffList=c.roles;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=c.credit.status;teamUsage=c.credit.team;organizationV2(c.data);};
+    if(cache){show(cache);if(Date.now()-cache.at<30000)return;}
+    const owner=cache?.me||await api('/api/platform/me'),orgId=owner.organizations?.find(o=>o.role==='owner')?.id;
     if(!orgId)throw Error('未找到公司所有者身份');
     const [data,credit,roles]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true),api('/api/staff/members').catch(()=>[])]);
-    if(ticket!==generation)return;staffList=roles;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
+    if(ticket!==generation)return;
+    const next={me:owner,data,credit,roles,at:Date.now(),key:JSON.stringify([data,credit,roles])};
+    staffTeamCache=next;if(next.key!==cache?.key)show(next);
    }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
   if(employeeApi){

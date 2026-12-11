@@ -390,6 +390,16 @@ test('new employee requires local approval; disabled customer sessions and revok
  assert.equal((await staff.call(`/api/staff/customers/${member.user.id}/status`,{method:'POST',body:{disabled:true}})).status,200);assert.equal((await member.j.call('/api/platform/me')).status,401);
  revoked=true;assert.equal((await staff.call('/api/staff/me')).status,401);revoked=false;
 });
+test('staff reads reuse a recent identity check while writes always ask the provider',async()=>{
+ const session=jar();await staffLogin(session);appCfg.staffRecheckMs=60000;
+ try{
+  assert.equal((await session.call('/api/staff/me')).status,200);
+  revoked=true;
+  assert.equal((await session.call('/api/staff/me')).status,200,'a read inside the window reuses the approval');
+  assert.equal((await session.call('/api/staff/customers/00000000-0000-4000-8000-000000000000/status',{method:'POST',body:{disabled:false}})).status,401,'a write checks the provider again');
+  assert.equal((await session.call('/api/staff/me')).status,401);
+ }finally{revoked=false;appCfg.staffRecheckMs=0;}
+});
 test('password recovery consumes the token and revokes all previous sessions',async()=>{
  const recovery=await user('recovery');const request=await recovery.j.call('/api/auth/request-password-reset',{method:'POST',body:{email:recovery.email,redirectTo:origin+'/#reset-password'}});assert.equal(request.status,200);while(await service.mail.drain());
  const message=sent.findLast(m=>m.to===recovery.email&&m.subject.includes('重设'));const link=new URL(message.text.match(/http[^\s]+/)[0]),resetToken=link.searchParams.get('reset_token');assert.ok(resetToken);

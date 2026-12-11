@@ -43,12 +43,27 @@ export function staffRoutes(app,pool,cfg){
  const configured=!!(cfg.staffIssuer&&cfg.staffClientId&&cfg.staffClientSecret);
  async function client(){if(!configured)throw new HttpError(503,'员工身份服务尚未配置');if(!discovery)discovery=oidc.discovery(new URL(cfg.staffIssuer),cfg.staffClientId,cfg.staffClientSecret,undefined,cfg.production?undefined:{execute:[oidc.allowInsecureRequests]}).catch(e=>{discovery=null;throw e;});return discovery;}
  function approved(info){return typeof info.sub==='string'&&info.staff_approved===true;}
+  // Asking the identity provider costs 0.3–1 s per call, so reads reuse a recent approval for a minute.
+  // Anything that changes data, and every non-production run, still asks the provider every time.
+  const checked=new Map();
+  function verify(row,key){
+   const recheckMs=cfg.staffRecheckMs??(cfg.production?60000:0),kept=checked.get(key);if(recheckMs&&kept&&kept.until>Date.now())return kept.verdict;
+   const verdict=(async()=>{try{const info=await oidc.fetchUserInfo(await client(),box.open(row.access_payload).accessToken,row.subject);return approved(info)?'ok':'denied';}catch{return 'invalid';}})();
+   if(recheckMs){
+    for(const [id,entry] of checked)if(entry.until<=Date.now())checked.delete(id);
+    const entry={until:Date.now()+recheckMs,verdict};checked.set(key,entry);verdict.then(result=>{if(result!=='ok'&&checked.get(key)===entry)checked.delete(key);});
+   }
+   return verdict;
+  }
  async function requireStaff(req,res,next){
   const value=cookie(req,cookieName);if(!value)throw new HttpError(401,'请先使用公司身份登录');
   const row=(await pool.query("SELECT s.*,m.email,m.name,m.role,m.status FROM staff_sessions s JOIN staff_members m ON m.subject=s.subject WHERE token_hash=$1 AND expires_at>now() AND last_seen>now()-interval '30 minutes'",[hash(value)])).rows[0];
   if(!row)throw new HttpError(401,'员工会话已过期，请重新登录');
-  let info;try{info=await oidc.fetchUserInfo(await client(),box.open(row.access_payload).accessToken,row.subject);}catch{await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[hash(value)]);throw new HttpError(401,'公司身份会话已失效，请重新登录');}
-  if(!approved(info)){await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[hash(value)]);throw new HttpError(403,'公司员工身份未获准访问');}
+  const key=hash(value),read=req.method==='GET'||req.method==='HEAD';
+  if(!read)checked.delete(key);
+  const verdict=await verify(row,key);
+  if(verdict==='invalid'){await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[key]);throw new HttpError(401,'公司身份会话已失效，请重新登录');}
+  if(verdict==='denied'){await pool.query('DELETE FROM staff_sessions WHERE token_hash=$1',[key]);throw new HttpError(403,'公司员工身份未获准访问');}
   if(row.status==='suspended')throw new HttpError(403,'员工权限已停用');
   req.staff={subject:row.subject,email:row.email,name:row.name,role:row.role,status:row.status,technical_access:isBusinessOwner(row),finance_access:isBusinessOwner(row)};req.actor={kind:'staff',id:row.subject};
   enforceStaffSurface(req);

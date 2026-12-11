@@ -58,10 +58,11 @@
    else if(!path.startsWith('/api/staff/'))throw Object.assign(Error('请在对应工作空间完成此操作'),{status:403});
   }
   const mutation=Boolean(body||method)&&path!=='/api/billing/quote';
-  if(mutation){navigationData.clear();orgLoadedAt=0;panelDataAt=0;lastOrgBilling=null;}
+  if(mutation){navigationData.clear();orgLoadedAt=0;panelDataAt=0;lastOrgBilling=null;staffTeamCache=bossCustomerRows=null;}
   const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
   let data;try{data=await r.json();}catch{data={};}
   if(mutation||r.status===401)navigationData.clear();
+  if(r.status===401)staffTeamCache=bossStaff=bossCustomerRows=bossAccessInfo=null;
   if(!r.ok){const err=Error(data.error||translate(data.code,data.message)||'暂时无法完成，请稍后重试。');err.status=r.status;err.code=data.code;throw err;}
   return ledger?ledger.shape(data):data;
  }
