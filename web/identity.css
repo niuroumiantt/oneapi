@@ -2918,3 +2918,18 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .mb-kimi::before{content:"K"}
 .ak-model-chips li,.mm-row-title{align-items:center}
 .ak-model-chips li{display:inline-flex}
+
+/* 员工名单：开通状态只是状态，不再做成按钮；Key 行的三个操作等宽对齐。 */
+.org-state{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.org-state::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.org-state.ok{color:#1f7a4d}.org-state.wait{color:#b7791f}.org-state.off{color:#98a2b3}
+.member-keys>.mk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eceef2}
+.member-keys .mk-info{display:grid;gap:2px;min-width:0}
+.member-keys .mk-info strong{font-size:14px;overflow-wrap:anywhere}
+.member-keys .mk-info small{margin:0;font-size:12px;color:#667085}
+.member-keys .mk-actions{display:grid;grid-template-columns:repeat(3,56px);gap:6px}
+.member-keys .mk-btn{height:30px;padding:0;border:1px solid #d6dae1;border-radius:6px;background:#fff;color:#1c2541;font:inherit;font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+.member-keys .mk-btn:hover{background:#f6f7f9}
+.member-keys .mk-btn.danger{color:#c0392b;border-color:#f0c5bf}
+.member-keys .mk-btn.danger:hover{background:#fff4f2}
+.member-keys .mk-legend{margin:6px 0 0}

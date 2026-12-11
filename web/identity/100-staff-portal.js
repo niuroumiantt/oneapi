@@ -38,7 +38,8 @@
   let at=0;try{at=Number(sessionStorage.getItem('semifly.staff-login'))||0;}catch{}
   if(Date.now()-at<90000)return false;
   try{sessionStorage.setItem('semifly.staff-login',String(Date.now()));}catch{}
-  location.replace('/api/staff/login?next='+encodeURIComponent(next));
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>登录已过期</h1><p>公司账号超过 2 小时没有操作，或登录已满 4 小时。正在跳到公司账号登录页（login.glocalstorage.cn），验证后自动回来。</p><a class="live-button primary" href="/api/staff/login?next=${encodeURIComponent(next)}">现在就去登录</a></section>`);
+  setTimeout(()=>location.replace('/api/staff/login?next='+encodeURIComponent(next)),1600);
   return true;
  }
  function staffLogin(){

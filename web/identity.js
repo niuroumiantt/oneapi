@@ -1289,11 +1289,8 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
   const failed=results.find((result,index)=>result.status==='rejected'&&keys[index]!=='funnel'&&keys[index]!=='trials'&&keys[index]!=='team'&&result.reason?.status!==401);
   if(denied){
    biz.gate=true;
-   // One automatic trip to the company sign-in; if it comes straight back, show the button instead of looping.
-   let tried=null;try{tried=sessionStorage.getItem('semifly.biz-login');}catch{}
-   if(!tried||Date.now()-Number(tried)>90000){try{sessionStorage.setItem('semifly.biz-login',String(Date.now()));}catch{}location.assign('/api/staff/login?next=sales');return;}
   }else{
-   biz.gate=false;try{sessionStorage.removeItem('semifly.biz-login');}catch{}
+   biz.gate=false;
    biz.error=failed?(failed.reason?.status===403?'公司身份已通过认证，等老板在「员工管理」里批准后开通商务管理。':failed.reason.message):'';
   }
   bizPaint();
@@ -1308,7 +1305,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  }
  const bizFunnelNote='<p class="biz-muted biz-note">转化漏斗自功能上线起统计，此前的访问没有记录。同一个人多次打开只算一次。</p>';
  function bizGate(){
-  return '<div class="biz-gate"><h2>需要验证员工身份</h2><p>商务数据来自员工系统。用公司账号验证一次，即可回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
+  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>公司账号超过 2 小时没有操作，或登录已满 4 小时，需要重新验证。点下面的按钮会跳到公司账号登录页（login.glocalstorage.cn），验证后自动回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
  }
  function bizSummary(rows){
   return rows.reduce((total,row)=>{for(const key of Object.keys(total))total[key]+=Number(row[key]||0);return total;},{customerRevenue:0,vipRevenue:0,customerSpend:0,vipSpend:0,customers:0,vips:0,customerCodes:0,vipCodes:0});
@@ -2029,7 +2026,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const accessCell=(person,on,self)=>{
    const index=staffRow(person.email),row=staffList[index];
    const text=row?(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通'):{active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
-   return !on?'已停用':row&&!self?btn(text,'edit-staff',`data-index="${index}"`,'quiet'):text;
+   const shown=on?text:'已停用';
+   return `<span class="org-state ${shown==='已开通'?'ok':shown==='已停用'?'off':'wait'}">${shown}</span>`;
   };
   const ownerRows=members.map((person,index)=>{
    const self=person.user_id===me.user.id,on=person.status==='active';
@@ -2040,7 +2038,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   }).join('');
   // People who signed in to the back office but never joined the company still need a decision.
   const memberEmails=new Set(members.map(person=>String(person.email).toLowerCase()));
-  const staffOnlyRows=staffList.map((row,index)=>({row,index})).filter(({row})=>!memberEmails.has(String(row.email).toLowerCase())&&row.role!=='platform_admin').map(({row,index})=>`<tr><td><strong>${esc(row.name)}</strong><small>${esc(row.email)}</small></td><td>仅后台账号</td><td>${btn(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通','edit-staff',`data-index="${index}"`,'quiet')}</td><td>—</td><td class="org-actions"></td></tr>`).join('');
+  const staffOnlyRows=staffList.map((row,index)=>({row,index})).filter(({row})=>!memberEmails.has(String(row.email).toLowerCase())&&row.role!=='platform_admin').map(({row,index})=>`<tr><td><strong>${esc(row.name)}</strong><small>${esc(row.email)}</small></td><td>仅后台账号</td><td><span class="org-state ${row.status==='suspended'?'off':row.role==='pending'?'wait':'ok'}">${row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通'}</span></td><td>—</td><td class="org-actions">${btn('设置','edit-staff',`data-index="${index}"`,'quiet')}</td></tr>`).join('');
   const ownerLinks=links.map(link=>`<li><span class="org-invite-kind">${link.recipient_email?esc(link.recipient_email):'通用链接'}</span><span class="org-invite-url">${esc(link.url)}</span><small>${new Date(link.expires_at).toLocaleDateString('zh-CN')} 到期</small>${btn('复制','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')}${btn('撤销','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</li>`).join('');
   const poolYuan=employeeYuan(team?.company_pool?.available_yuan||0);
   const ownerPeople=`<div class="org-people-page">
@@ -2052,7 +2050,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 他在「商务管理」用公司账号登录一次，销售权限自动开通</p>
    </section>
    ${pending.length?`<section class="org-card org-people-card"><div class="org-card-head"><h3>待审批 <span class="live-pill muted">${pending.length}</span></h3>${btn('刷新','refresh-join-requests','','quiet')}</div><div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>申请人</th><th>部门</th><th>操作</th></tr></thead><tbody>${pending.map(i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>${esc(i.department)||'未分组'}</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
-   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">点「工作台权限」可开通或停用商务管理 · 待身份中心登录 = 还没用公司账号登录过</span></div>
+   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">商务管理的开通与停用在每位员工的「设置」里 · 待身份中心登录 = 还没用公司账号登录过</span></div>
    <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows+staffOnlyRows}</tbody></table></div></section>
   </div>`;
   const people=staffCompany()?ownerPeople:poolBand+`<section class="org-card org-people-card"><div class="org-card-head"><div><h3>员工</h3><p>把邀请链接发给同事；他们验证邮箱并提交申请后，由管理者批准。</p></div><div>${!joinLink?btn(ico('plus')+' 生成邀请链接','create-join-link','','primary'):''} ${btn('刷新申请','refresh-join-requests','','quiet')}</div></div>${joinLink?`<div class="org-join-link"><label>当前邀请链接 · ${new Date(joinLink.expires_at).toLocaleDateString('zh-CN')} 到期<input type="text" readonly value="${esc(joinLink.url)}" aria-label="企业邀请链接"></label>${btn('复制链接','copy-join-link',`data-url="${esc(joinLink.url)}"`,'quiet')}${btn('撤销链接','revoke-join-link',`data-id="${joinLink.id}"`,'quiet')}</div>`:`<p class="live-small">尚未生成邀请链接。${grantNote}。</p>`}<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>姓名与邮箱</th><th>身份</th><th>部门</th><th>账户状态</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${members.map(memberRow).join('')+pending.map(pendingRow).join('')}</tbody></table></div><div class="org-table-foot"><span>已启用 ${active} · 待审批 ${pending.length}</span><span>${grantNote}</span></div></section>`;
@@ -2102,7 +2100,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   let at=0;try{at=Number(sessionStorage.getItem('semifly.staff-login'))||0;}catch{}
   if(Date.now()-at<90000)return false;
   try{sessionStorage.setItem('semifly.staff-login',String(Date.now()));}catch{}
-  location.replace('/api/staff/login?next='+encodeURIComponent(next));
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>登录已过期</h1><p>公司账号超过 2 小时没有操作，或登录已满 4 小时。正在跳到公司账号登录页（login.glocalstorage.cn），验证后自动回来。</p><a class="live-button primary" href="/api/staff/login?next=${encodeURIComponent(next)}">现在就去登录</a></section>`);
+  setTimeout(()=>location.replace('/api/staff/login?next='+encodeURIComponent(next)),1600);
   return true;
  }
  function staffLogin(){
@@ -3153,8 +3152,12 @@ document.addEventListener('change',e=>{
     const m=lastOrg.members[Number(b.dataset.index)],self=m.user_id===me.user.id,isManagerRole=['owner','admin','billing'].includes(m.role),keys=(teamUsage?.keys||[]).filter(k=>k.owner_id===m.user_id&&!k.revoked_at);
     const roleField=self||staffCompany()?'':`<label>企业身份<select name="role"><option value="${isManagerRole?m.role:'owner'}" ${isManagerRole?'selected':''}>企业管理者 · 管理员工、额度和账单</option><option value="member" ${!isManagerRole?'selected':''}>企业成员 · 只看自己的额度和 Key</option></select></label>`;
     const statusField=self?'':`<label>账户状态<select name="status"><option value="active" ${m.status==='active'?'selected':''}>使用中</option><option value="suspended" ${m.status==='suspended'?'selected':''}>停用</option></select></label>`;
-    const keyList=teamUsage?`<div class="member-keys"><b>有效 Key · ${keys.length}</b>${keys.map(k=>`<div><span>${esc(k.label)}<small>尾号 ${esc(k.key_hint)} · 同时 ${k.max_concurrent??3} 个 · 每分钟 ${k.per_minute??60} 次</small></span>${btn('管理','team-key-manage',`type="button" data-id="${esc(k.id)}"`,'quiet')}${btn('限流','team-key-limits',`type="button" data-id="${esc(k.id)}"`,'quiet')}${btn('停用','team-key-revoke',`type="button" data-id="${esc(k.id)}"`,'quiet')}</div>`).join('')||'<p class="live-small">这位员工还没有生成 Key。</p>'}</div>`:'';
-    form('管理 '+esc(m.name),`<input type="hidden" name="id" value="${m.id}">${roleField}<label>部门<select name="department"><option value="">未分组</option>${(lastOrg.departments||[]).map(d=>`<option value="${esc(d.name)}" ${d.name===m.department?'selected':''}>${esc(d.name)}</option>`).join('')}${m.department&&!(lastOrg.departments||[]).some(d=>d.name===m.department)?`<option value="${esc(m.department)}" selected>${esc(m.department)}（不在部门列表中）</option>`:''}</select><small class="live-small">${staffCompany()?'从公司已有部门中选择。':'部门列表在“设置 · 部门”中维护。'}</small></label>${statusField}${keyList}<p class="live-small">企业至少保留一位管理者。身份和状态变更会写入操作记录。</p>${self?'':btn('移出企业','remove-member',`type="button" data-id="${m.id}"`,'danger')}`,'live-member-update');
+    const keyBtn=(label,action,k,hint,tone='')=>`<button type="button" class="mk-btn ${tone}" data-live="${action}" data-id="${esc(k.id)}" title="${hint}">${label}</button>`;
+    const keyList=teamUsage?`<div class="member-keys"><b>有效 Key · ${keys.length}</b>${keys.map(k=>`<div class="mk-row"><span class="mk-info"><strong>${esc(k.label)}</strong><small>尾号 ${esc(k.key_hint)} · 同时 ${k.max_concurrent??3} 个 · 每分钟 ${k.per_minute??60} 次</small></span><span class="mk-actions">${keyBtn('管理','team-key-manage',k,'改名称、设这把 Key 的消费上限')}${keyBtn('限流','team-key-limits',k,'调整同时请求数和每分钟次数')}${keyBtn('停用','team-key-revoke',k,'立即停用，之后不能再调用','danger')}</span></div>`).join('')||'<p class="live-small">这位员工还没有生成 Key。</p>'}${keys.length?'<p class="live-small mk-legend">管理：改名称、设消费上限 · 限流：同时请求数与每分钟次数 · 停用：立即失效</p>':''}</div>`:'';
+    // Back-office access is one choice made here, next to the person, not a second dialog behind a status button.
+    const staffRecord=staffCompany()&&!self?staffList.find(x=>String(x.email).toLowerCase()===String(m.email).toLowerCase()):null;
+    const businessField=!staffCompany()||self?'':staffRecord?`<input type="hidden" name="subject" value="${esc(staffRecord.subject)}"><input type="hidden" name="was" value="${staffRecord.role!=='pending'?'yes':''}"><label class="demo-check"><input type="checkbox" name="business" value="yes" ${staffRecord.role!=='pending'?'checked':''}> 开通商务管理：客户管理、VIP 管理、服务自己的客户</label>`:'<p class="live-small">商务管理：他用公司账号登录一次后自动开通。</p>';
+    form('管理 '+esc(m.name),`<input type="hidden" name="id" value="${m.id}">${roleField}<label>部门<select name="department"><option value="">未分组</option>${(lastOrg.departments||[]).map(d=>`<option value="${esc(d.name)}" ${d.name===m.department?'selected':''}>${esc(d.name)}</option>`).join('')}${m.department&&!(lastOrg.departments||[]).some(d=>d.name===m.department)?`<option value="${esc(m.department)}" selected>${esc(m.department)}（不在部门列表中）</option>`:''}</select><small class="live-small">${staffCompany()?'从公司已有部门中选择。':'部门列表在“设置 · 部门”中维护。'}</small></label>${statusField}${businessField}${keyList}<p class="live-small">企业至少保留一位管理者。身份和状态变更会写入操作记录。</p>${self?'':btn('移出企业','remove-member',`type="button" data-id="${m.id}"`,'danger')}`,'live-member-update');
    }
    else if(action==='dept-rename'){form('部门改名',`<input type="hidden" name="id" value="${esc(b.dataset.id)}"><label>新名称<input name="name" maxlength="40" required value="${esc(b.dataset.name)}"></label><p class="live-small">所有成员会同步改名。改成已有部门的名字，会把两个部门合并。</p>`,'live-dept-rename','保存');}
    else if(action==='dept-delete'){dialog('删除部门 '+esc(b.dataset.name),`<p class="live-small">${Number(b.dataset.members)?`这个部门的 ${Number(b.dataset.members)} 位成员会回到“未分组”。`:'这个部门目前没有成员。'}操作会写入操作记录。</p>${btn('确认删除','confirm-dept-delete',`data-id="${esc(b.dataset.id)}"`,'danger')}`);}
@@ -3345,7 +3348,7 @@ document.addEventListener('change',e=>{
      await route(current);showToast(made.emailed?`邀请邮件已发送到 ${values.email}${copied?'，链接也已复制':''}。`:copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
     }catch(error){feedback.textContent=error.message;}
    }
-   else if(formId==='live-member-update'){await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,values,'PATCH');document.querySelector('#config-dialog').close();await route(current);}
+   else if(formId==='live-member-update'){const {subject,was,business,...member}=values;await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,member,'PATCH');if(subject&&(business==='yes')!==(was==='yes'))await api(`/api/staff/members/${encodeURIComponent(subject)}`,{role:business==='yes'?'operations':'pending',status:member.status==='suspended'?'suspended':'active'},'PATCH');document.querySelector('#config-dialog').close();await route(current);}
    else if(formId==='live-staff-update'){const admin=values.admin==='yes';await api(`/api/staff/members/${encodeURIComponent(values.subject)}`,{role:admin?'platform_admin':values.business==='yes'?'operations':'pending',status:values.status},'PATCH');document.querySelector('#config-dialog').close();await route(current);}
    else if(formId==='live-supply-supplier'){const created=await api('/api/staff/suppliers',values);document.querySelector('#config-dialog').close();location.hash='ops/supply/'+created.id;}
    else if(formId==='live-supply-supplier-update'){await api('/api/staff/suppliers/'+values.id,values,'PATCH');document.querySelector('#config-dialog').close();await supplierPage(generation);}

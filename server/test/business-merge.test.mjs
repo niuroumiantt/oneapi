@@ -53,7 +53,10 @@ test('boss frames hide their own section list because the sidebar already shows 
 
 test('员工管理 holds the staff permissions; 客户管理 holds the customer accounts; every sidebar shares one style', () => {
   const people = read('web/identity/090-organization.js'), portal = read('web/identity/100-staff-portal.js'), css = read('web/site-header.css'), boss = read('web/identity/078-boss.js');
-  assert.match(people, /btn\(text,'edit-staff'/);
+  // Access is shown as a plain state; the business-console switch lives in the member's 设置 dialog.
+  assert.match(people, /class=\"org-state /);
+  assert.doesNotMatch(people, /btn\(text,'edit-staff'/);
+  assert.match(read('web/identity/160-events.js'), /开通商务管理/);
   assert.match(people, /staffOnlyRows/);
   assert.match(people, /'staff-audit'/);
   assert.ok(!portal.includes('员工与权限</h2>'), 'the separate 员工与权限 table is gone');

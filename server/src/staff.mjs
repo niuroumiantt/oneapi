@@ -57,7 +57,7 @@ export function staffRoutes(app,pool,cfg){
   }
  async function requireStaff(req,res,next){
   const value=cookie(req,cookieName);if(!value)throw new HttpError(401,'请先使用公司身份登录');
-  const row=(await pool.query("SELECT s.*,m.email,m.name,m.role,m.status FROM staff_sessions s JOIN staff_members m ON m.subject=s.subject WHERE token_hash=$1 AND expires_at>now() AND last_seen>now()-interval '30 minutes'",[hash(value)])).rows[0];
+  const row=(await pool.query("SELECT s.*,m.email,m.name,m.role,m.status FROM staff_sessions s JOIN staff_members m ON m.subject=s.subject WHERE token_hash=$1 AND expires_at>now() AND last_seen>now()-interval '2 hours'",[hash(value)])).rows[0];
   if(!row)throw new HttpError(401,'员工会话已过期，请重新登录');
   const key=hash(value),read=req.method==='GET'||req.method==='HEAD';
   if(!read)checked.delete(key);

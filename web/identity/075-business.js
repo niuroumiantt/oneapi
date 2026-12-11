@@ -56,11 +56,8 @@
   const failed=results.find((result,index)=>result.status==='rejected'&&keys[index]!=='funnel'&&keys[index]!=='trials'&&keys[index]!=='team'&&result.reason?.status!==401);
   if(denied){
    biz.gate=true;
-   // One automatic trip to the company sign-in; if it comes straight back, show the button instead of looping.
-   let tried=null;try{tried=sessionStorage.getItem('semifly.biz-login');}catch{}
-   if(!tried||Date.now()-Number(tried)>90000){try{sessionStorage.setItem('semifly.biz-login',String(Date.now()));}catch{}location.assign('/api/staff/login?next=sales');return;}
   }else{
-   biz.gate=false;try{sessionStorage.removeItem('semifly.biz-login');}catch{}
+   biz.gate=false;
    biz.error=failed?(failed.reason?.status===403?'公司身份已通过认证，等老板在「员工管理」里批准后开通商务管理。':failed.reason.message):'';
   }
   bizPaint();
@@ -75,7 +72,7 @@
  }
  const bizFunnelNote='<p class="biz-muted biz-note">转化漏斗自功能上线起统计，此前的访问没有记录。同一个人多次打开只算一次。</p>';
  function bizGate(){
-  return '<div class="biz-gate"><h2>需要验证员工身份</h2><p>商务数据来自员工系统。用公司账号验证一次，即可回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
+  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>公司账号超过 2 小时没有操作，或登录已满 4 小时，需要重新验证。点下面的按钮会跳到公司账号登录页（login.glocalstorage.cn），验证后自动回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
  }
  function bizSummary(rows){
   return rows.reduce((total,row)=>{for(const key of Object.keys(total))total[key]+=Number(row[key]||0);return total;},{customerRevenue:0,vipRevenue:0,customerSpend:0,vipSpend:0,customers:0,vips:0,customerCodes:0,vipCodes:0});
