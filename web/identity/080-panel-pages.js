@@ -12,7 +12,8 @@
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'');
+   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (!org&&me?.backoffice?.technical?link('technical','#console/technical/suppliers','server','技术后台'):'');
  }
  let personalVipState=null;
  function personalVipLabel(){
