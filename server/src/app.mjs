@@ -51,7 +51,7 @@ import { agentRoutes } from './agents.mjs';
 import { agentCompareGateway, agentCompareRoutes } from './agent-compare.mjs';
 import { keyWatchRoutes } from './key-watch.mjs';
 import { officialPriceWatchRoutes } from './official-price-watch.mjs';
-import { businessConsoleRoutes,customerBusinessRoutes,requireFinance } from './business-console.mjs';
+import { businessConsoleRoutes,customerBusinessRoutes,requireFinance,forgetFinanceReports } from './business-console.mjs';
 export function createApp(pool,cfg,transport){
  configureCompanyIdentity(cfg);
  const app=express(),mail=mailService(pool,cfg,transport),auth=customerAuth(pool,cfg,mail),alipay=cfg.alipay?.enabled?alipayClient(cfg.alipay,cfg.alipayFetch||fetch):null,wechat=(cfg.wechat?.enabled||cfg.wechat?.pilotEnabled)?wechatpayClient(cfg.wechat,cfg.wechatFetch||fetch):null,payClients={alipay,wechat,wechatBills:wechat|| (wechatBillsConfigured(cfg.wechat)?wechatpayClient(cfg.wechat,cfg.wechatFetch||fetch):null)};
@@ -77,6 +77,7 @@ export function createApp(pool,cfg,transport){
   req.customer={id,name,email:phoneOnly?'':email,emailVerified,...(phoneOnly?{phoneOnly:true}:{})};req.actor={kind:'customer',id:session.user.id};next();};
  customerCompareRoutes(app,pool,cfg,requireCustomer);
  const parseApiBody=express.json({limit:'16kb',verify:(req,_res,buf)=>{if(req.originalUrl==='/api/payments/wechat/notify')req.rawBody=buf;}});
+ app.use('/api/staff',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method))res.on('finish',forgetFinanceReports);next();});
  app.use((req,res,next)=>req.path.startsWith('/api/staff/self-api/compare/')?next():parseApiBody(req,res,next));
  bankTransferCustomerRoutes(app,pool,requireCustomer,cfg);customerCreditRoutes(app,pool,cfg,requireCustomer);personalUsageRoutes(app,pool,requireCustomer);agentCompareGateway(app,pool,cfg,cfg.pilotFetch||fetch);employeeCreditRoutes(app,pool,cfg,requireCustomer,cfg.pilotFetch||fetch);pilotInferenceRoutes(app,pool,cfg,requireCustomer);organizationRoutes(app,pool,cfg,requireCustomer,mail);demoJourneyRoutes(app,pool,requireCustomer);billingRoutes(app,pool,requireCustomer,cfg,paymentRoutes(app,pool,requireCustomer,cfg,{...payClients,mail}));const staff=staffRoutes(app,pool,cfg);staffApiRoutes(app,pool,cfg,staff.requireStaff);staffCompanyRoutes(app,pool,cfg,staff.requireStaff,mail);workspaceRoutes(app,pool,staff.requireStaff,cfg);serverObservationRoutes(app,pool,staff.requireStaff,cfg);aliyunRoutes(app,pool,staff.requireStaff);capacityRoutes(app,pool,staff.requireStaff);gatewayLimitRoutes(app,pool,staff.requireStaff,gate);supplierRoutes(app,pool,staff.requireStaff);validationRoutes(app,pool,staff.requireStaff);supplierLabRoutes(app,pool,staff.requireStaff);gatewayConsoleRoutes(app,pool,staff.requireStaff,cfg,gate);pricingRoutes(app,pool,staff.requireStaff);productReviewRoutes(app,pool,staff.requireStaff);promotionRoutes(app,pool,staff.requireStaff);
  workbuddyOAuthRoutes(app,cfg,staff.requireStaff);

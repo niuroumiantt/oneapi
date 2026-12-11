@@ -569,8 +569,10 @@ async function draw() {
 async function load() {
  const started = generation;
  try {
-  const dash = await api('business/dashboard?summary=1');
+  // The finance workbench needs the full report on its first page; ask once and reuse it instead of a summary first.
+  const dash = await api(financeSurface ? 'business/dashboard' : 'business/dashboard?summary=1');
   if (started !== generation) return;
+  if (financeSurface) cache['business/dashboard'] = dash;
   state = { dash }; loadError = '';
  } catch (e) { if (started !== generation) return; state = null; loadError = e.message + '，请点击刷新重试。'; }
  await draw();

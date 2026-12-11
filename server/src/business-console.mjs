@@ -128,6 +128,26 @@ async function invoiceLimit(db, customerId) {
 
 // These interactive aggregates are too short to amortize PostgreSQL JIT compilation.
 // Keep the setting local to one read-only snapshot; never change pooled/session defaults.
+// The month report scans a month of calls and twelve months of bills (about 0.7 s). Every finance page asks for it, so
+// one answer is shared for a few seconds; any staff write drops it (app.mjs) so a change shows up on the next read.
+const reports = new Map(), REPORT_FRESH_MS = 45000;
+export const forgetFinanceReports = () => reports.clear();
+function sharedFinanceReport(pool, month) {
+ const hit = reports.get(month);
+ if (hit && hit.until > Date.now()) return hit.promise;
+ const promise = financeReport(pool, month);
+ reports.set(month, { until: Date.now() + REPORT_FRESH_MS, promise });
+ promise.catch(() => { if (reports.get(month)?.promise === promise) reports.delete(month); });
+ return promise;
+}
+// ensure_customers() only back-fills new accounts; running it on every click adds latency for nothing.
+let customersEnsured = 0;
+async function ensureCustomersSoon(pool) {
+ if (Date.now() - customersEnsured < REPORT_FRESH_MS) return;
+ await pool.query('SELECT ensure_customers()');
+ customersEnsured = Date.now();
+}
+
 export async function financeReport(pool, month) {
  const q = await pool.connect();
  try {
@@ -234,7 +254,7 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
    return res.json({staff:{name:req.staff.name,role:req.staff.role,finance:false,technical:false,admin:false},counts,top_customers:[],finance:null});
   }
 
-  await pool.query('SELECT ensure_customers()');
+  await ensureCustomersSoon(pool);
   const [counts, top] = await Promise.all([
    pool.query(`SELECT (SELECT count(*) FROM account_upgrade_requests WHERE status='pending')::int AS upgrades,
     (SELECT count(*) FROM support_tickets WHERE status<>'closed' AND tier='first_line')::int AS tickets,
@@ -262,14 +282,14 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
   res.json({
    staff: { name: req.staff.name, role: req.staff.role, finance, technical: isBusinessOwner(req.staff), admin: isAdmin(req.staff) },
    counts: c, top_customers: top.rows,
-   finance: finance && !summary ? await financeReport(pool, accountingMonth()) : null
+   finance: finance && !summary ? await sharedFinanceReport(pool, accountingMonth()) : null
   });
  });
 
  // ---- Finance ---------------------------------------------------------------------------------
  app.get('/api/staff/business/finance', requireStaff, async (req, res) => {
   requireFinance(req);
-  res.json(await financeReport(pool, accountingMonth(req.query.month)));
+  res.json(await sharedFinanceReport(pool, accountingMonth(req.query.month)));
  });
 
  app.get('/api/staff/business/invoices', requireStaff, async (req, res) => {
