@@ -2883,7 +2883,15 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .pc-stage:has(.boss-stage){padding:0;overflow:hidden}
 .boss-stage{flex:1;min-height:0;display:flex}
 .boss-frame{flex:1;width:100%;min-height:0;border:0;background:#fff}
-.boss-access{display:grid;gap:16px;padding:16px 20px;align-content:start}
-.personal-console[data-workspace-scope] .pc-sidebar nav .pc-sub{display:flex;flex-direction:column;gap:2px;margin:0 0 6px 21px;padding-left:6px;border-left:1px solid var(--ph-line,#e1e4ee)}
-.personal-console[data-workspace-scope] .pc-sidebar nav .pc-sub a{height:32px;min-height:32px;padding:5px 10px;font-size:13px;font-weight:500}
-.personal-console[data-workspace-scope] .pc-sidebar nav a:has(+ .pc-sub){background:transparent!important;border-color:transparent!important;font-weight:600}
+.boss-customers{display:grid;gap:16px;padding:16px 20px;align-content:start}
+/* 可折叠的工作台分组：标题、折叠钮、子页，所有分组一个写法。 */
+.personal-console .pc-sidebar nav .pc-group{position:relative;display:flex;flex-direction:column}
+.personal-console .pc-sidebar nav .pc-group>a{padding-right:38px}
+.personal-console .pc-sidebar nav .pc-group>.pc-fold{position:absolute;top:7px;right:4px;display:grid;place-items:center;width:30px;height:30px;min-height:0;padding:0;border:0;background:transparent;color:var(--ph-muted,#647084);cursor:pointer}
+.personal-console .pc-sidebar nav .pc-group>.pc-fold:hover{background:#eef1f5;color:var(--ph-ink,#20263c)}
+.pc-fold .ui-icon{transition:transform .15s ease}
+.pc-fold[aria-expanded=false] .ui-icon{transform:rotate(-90deg)}
+.personal-console .pc-sidebar nav .pc-sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 21px;padding-left:6px;border-left:1px solid var(--ph-line,#e1e4ee)}
+.personal-console .pc-sidebar nav .pc-sub[hidden]{display:none}
+.personal-console .pc-sidebar nav .pc-sub a{height:32px;min-height:32px;padding:5px 10px;font-size:13px;font-weight:500}
+.personal-console .pc-sidebar nav .pc-group:has(.pc-sub:not([hidden]))>a.active{background:transparent!important;border-color:transparent!important;font-weight:600}

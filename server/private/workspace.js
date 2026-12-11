@@ -270,7 +270,6 @@ pages.home = () => {
      ${manage('上游付款','付给供应商的充值与结算','payables')}
      ${manage('经营概况','收入成本与待办总览','overview')}
      ${manage('经营损益','按月进退与毛利拆解','pnl')}
-     <a class="owner-home-action" href="/#boss/commerce/home" target="_top"><span><strong>商务工作台</strong><small>客户、促销与决策</small></span><span aria-hidden="true">→</span></a>
     </div>
    </section>
   </div>`;
@@ -280,19 +279,10 @@ pages.home = () => {
    <h2>客户与团队</h2>
    ${manage('普通客户','查看客户档案，分配或更换负责人','customers')}
    ${manage('VIP 客户','查看申请与进度，分配负责销售','cw')}
-   <a class="owner-home-action" href="/#staff-team" target="_top"><span><strong>员工管理</strong><small>邀请、审批、移除员工和分配 API 额度</small></span><span aria-hidden="true">→</span></a>
   </section>
   <section class="owner-home-panel">
    <h2>待审批与跟进</h2>
    ${tasks.map(([page,key,label])=>`<button class="owner-home-action owner-home-task" data-work-page="${page}" data-work-key="${key}"><strong>${label}</strong><b>${esc(counts[key])}</b><span aria-hidden="true">→</span></button>`).join('')||'<p class="owner-home-empty">当前没有待审批或跟进的事项。</p>'}
-  </section>
-  <section class="owner-home-panel owner-home-tools">
-   <h2>其他管理</h2>
-   <div>
-    <a class="owner-home-action" href="/#boss/finance/home" target="_top"><span><strong>财务工作台</strong><small>预售、使用、上游与渠道留存</small></span><span aria-hidden="true">→</span></a>
-    ${staff.technical?'<a href="/api/staff/lab/console">技术运维 <span aria-hidden="true">→</span></a>':''}
-    <a href="/#staff-account" target="_top">账户与权限 <span aria-hidden="true">→</span></a>
-   </div>
   </section>
  </div>`;
 };

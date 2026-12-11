@@ -248,6 +248,7 @@ document.addEventListener('change',e=>{
    }
    else if(action==='refresh-join-requests'){await route(current);}
    else if(action==='resend'){const email=host.querySelector('[name=email]').value;if(!email)throw Error('请先填写邮箱。');await api('/api/auth/send-verification-email',{email,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+current});message.innerHTML=verificationHelp(false);}
+   else if(action==='boss-fold'){bossFold(b.dataset.group);}
    else if(action==='logout'){if(b.dataset.sessionKind==='staff'){await api('/api/staff/logout',{});window.ConsoleUI?.clearAccess();}else await api('/api/auth/sign-out',{});me=null;staff=null;lastOrg=null;lastOrgBilling=null;personalPilot=null;employeeCredit=null;personalConnectIssued=null;panelOrg=null;teamUsage=null;opsPageCache.clear();try{localStorage.removeItem(modelIntentKey);}catch{}publicTicket++;document.querySelectorAll('[data-account-slot]').forEach(slot=>slot.innerHTML=accountMenu(null));document.querySelectorAll('.account-menu').forEach(el=>el.removeAttribute('open'));if(location.hash==='#universe')refreshPublic();else location.hash='universe';}
    else if(action==='create-org')location.hash='upgrade';
    else if(action==='org-tab'){location.hash='organization/'+lastOrg.organization.id+'/'+b.dataset.tab;}

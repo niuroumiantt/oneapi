@@ -150,18 +150,27 @@
   const pendingRow=i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>申请加入</td><td>${esc(i.department)||'未分组'}</td><td><span class="live-pill muted">待审批</span></td><td class="org-usage-cell">—</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`;
   const grantNote=credit?'批准后加入公司，API 额度由老板分配':'批准后加入企业空间';
   const poolBand=team?`<section class="org-card"><div class="org-card-head"><div><h3>公司额度池 · ${employeeYuan(team.company_pool?.available_yuan||0)}</h3><p>移除员工或调低额度时，未使用的部分回到公司池；结算中的额度会在结算后释放。${staffCompany()?'':''}</p></div>${btn('增加公司预算','company-pool-add','','quiet')}</div></section>`:'';
+  // One list for the company's people: membership, API allowance and back-office access (the staff role) together.
+  const staffRow=email=>staffList.findIndex(s=>String(s.email).toLowerCase()===String(email).toLowerCase());
+  const accessCell=(person,on,self)=>{
+   const index=staffRow(person.email),row=staffList[index];
+   const text=row?(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通'):{active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
+   return !on?'已停用':row&&!self?btn(text,'edit-staff',`data-index="${index}"`,'quiet'):text;
+  };
   const ownerRows=members.map((person,index)=>{
    const self=person.user_id===me.user.id,on=person.status==='active';
-   const workspace={active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
    return `<tr><td><strong>${esc(person.name)}</strong><small>${esc(person.email)}</small></td>
-    <td>${self?'老板':'普通员工'}</td><td>${on?workspace:'已停用'}</td><td>${usageOf(person)}</td>
+    <td>${self?'老板':'普通员工'}</td><td>${accessCell(person,on,self)}</td><td>${usageOf(person)}</td>
     <td class="org-actions">${credit&&on?btn('调整额度','team-quota',`data-user="${esc(person.user_id)}" data-name="${esc(person.name)}"`,'quiet'):''}
     ${self?'':btn('设置','edit-member',`data-index="${index}"`,'quiet')+' '+btn('移除员工','remove-member',`data-id="${esc(person.id)}"`,'quiet')}</td></tr>`;
   }).join('');
+  // People who signed in to the back office but never joined the company still need a decision.
+  const memberEmails=new Set(members.map(person=>String(person.email).toLowerCase()));
+  const staffOnlyRows=staffList.map((row,index)=>({row,index})).filter(({row})=>!memberEmails.has(String(row.email).toLowerCase())&&row.role!=='platform_admin').map(({row,index})=>`<tr><td><strong>${esc(row.name)}</strong><small>${esc(row.email)}</small></td><td>仅后台账号</td><td>${btn(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通','edit-staff',`data-index="${index}"`,'quiet')}</td><td>—</td><td class="org-actions"></td></tr>`).join('');
   const ownerLinks=links.map(link=>`<li><span class="org-invite-kind">${link.recipient_email?esc(link.recipient_email):'通用链接'}</span><span class="org-invite-url">${esc(link.url)}</span><small>${new Date(link.expires_at).toLocaleDateString('zh-CN')} 到期</small>${btn('复制','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')}${btn('撤销','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</li>`).join('');
   const poolYuan=employeeYuan(team?.company_pool?.available_yuan||0);
   const ownerPeople=`<div class="org-people-page">
-   <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div>${team?btn('增加公司预算','company-pool-add','','quiet'):''}</header>
+   <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
     <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="或只给一个邮箱：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成专属链接</button></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
@@ -169,8 +178,8 @@
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 他在「商务管理」用公司账号登录一次，销售权限自动开通</p>
    </section>
    ${pending.length?`<section class="org-card org-people-card"><div class="org-card-head"><h3>待审批 <span class="live-pill muted">${pending.length}</span></h3>${btn('刷新','refresh-join-requests','','quiet')}</div><div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>申请人</th><th>部门</th><th>操作</th></tr></thead><tbody>${pending.map(i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>${esc(i.department)||'未分组'}</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
-   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">已开通 = 已能用商务管理 · 待身份中心登录 = 还没用公司账号登录过</span></div>
-   <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>
+   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">点「工作台权限」可开通或停用商务管理 · 待身份中心登录 = 还没用公司账号登录过</span></div>
+   <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows+staffOnlyRows}</tbody></table></div></section>
   </div>`;
   const people=staffCompany()?ownerPeople:poolBand+`<section class="org-card org-people-card"><div class="org-card-head"><div><h3>员工</h3><p>把邀请链接发给同事；他们验证邮箱并提交申请后，由管理者批准。</p></div><div>${!joinLink?btn(ico('plus')+' 生成邀请链接','create-join-link','','primary'):''} ${btn('刷新申请','refresh-join-requests','','quiet')}</div></div>${joinLink?`<div class="org-join-link"><label>当前邀请链接 · ${new Date(joinLink.expires_at).toLocaleDateString('zh-CN')} 到期<input type="text" readonly value="${esc(joinLink.url)}" aria-label="企业邀请链接"></label>${btn('复制链接','copy-join-link',`data-url="${esc(joinLink.url)}"`,'quiet')}${btn('撤销链接','revoke-join-link',`data-id="${joinLink.id}"`,'quiet')}</div>`:`<p class="live-small">尚未生成邀请链接。${grantNote}。</p>`}<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>姓名与邮箱</th><th>身份</th><th>部门</th><th>账户状态</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${members.map(memberRow).join('')+pending.map(pendingRow).join('')}</tbody></table></div><div class="org-table-foot"><span>已启用 ${active} · 待审批 ${pending.length}</span><span>${grantNote}</span></div></section>`;
   const stat=(cls,icon,label,value)=>`<div class="${cls}">${ico(icon)}<span>${label}</span><strong>${value}</strong></div>`;

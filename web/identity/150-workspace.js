@@ -9,7 +9,7 @@
   if(role==='owner'){
    if(section==='people')return 'staff-team';
    if(section==='usage')return 'staff-team/usage';
-   if(section==='settings')return 'boss/access';
+   if(section==='settings')return 'staff-team';
    if(section==='models')return 'boss/technical/suppliers';
    if(view.startsWith('billing/'))return 'boss/finance/payments';
    return 'boss/commerce/home';

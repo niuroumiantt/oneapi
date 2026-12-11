@@ -29,10 +29,11 @@ test('trial list tells the page who asked, so a boss can follow one employee', (
   assert.match(read('server/src/trial-credit.mjs'), /SELECT c\.id,c\.status,c\.requested_by,/);
 });
 
-test('the boss opens 商务 / 财务 / 技术 and 员工权限 from the same sidebar as everyone, with no horizontal tabs or second shell', () => {
+test('the boss opens 商务 / 财务 / 技术 from the same sidebar as everyone, with no horizontal tabs or second shell', () => {
   const boss = read('web/identity/078-boss.js'), nav = read('web/identity/080-panel-pages.js'), consoleSource = read('web/console.js');
-  for (const route of ['#boss/', '#staff-team', '#boss/access']) assert.ok(boss.includes(route), route);
-  for (const label of ['商务工作台', '财务工作台', '技术后台', '员工权限']) assert.ok(boss.includes(label), label);
+  for (const route of ['#boss/', '#staff-team', '#boss/customers']) assert.ok(boss.includes(route), route);
+  for (const label of ['员工管理', '客户管理', '公司 API 用量', '商务工作台', '财务工作台', '技术后台']) assert.ok(boss.includes(label), label);
+  assert.ok(!boss.includes('员工权限'), '员工权限 is part of 员工管理 now');
   assert.match(nav, /bossNav\(active,companyOwner\)/);
   assert.match(nav, /bossLink\('business','#personal\/business'/);
   assert.match(read('web/identity/155-router.js'), /bossPage\(view,ticket\)/);
@@ -48,4 +49,19 @@ test('boss frames hide their own section list because the sidebar already shows 
   assert.match(bridge, /get\('outer'\)==='1'/);
   assert.match(bridge, /html\.outer-nav aside\{display:none!important\}/);
   assert.match(read('web/identity/078-boss.js'), /surface='\+key\+'&outer=1/);
+});
+
+test('员工管理 holds the staff permissions; 客户管理 holds the customer accounts; every sidebar shares one style', () => {
+  const people = read('web/identity/090-organization.js'), portal = read('web/identity/100-staff-portal.js'), css = read('web/site-header.css'), boss = read('web/identity/078-boss.js');
+  assert.match(people, /btn\(text,'edit-staff'/);
+  assert.match(people, /staffOnlyRows/);
+  assert.match(people, /'staff-audit'/);
+  assert.ok(!portal.includes('员工与权限</h2>'), 'the separate 员工与权限 table is gone');
+  assert.match(portal, /customerAccountsHtml/);
+  assert.match(boss, /name==='access'\)\{location\.replace\('#staff-team'\)/);
+  // The sidebar rules do not depend on which workspace is open.
+  assert.doesNotMatch(css.match(/\.pc-sidebar[^{]*\{/g).join('\n'), /data-workspace-scope/);
+  // Every workbench folds the same way, including 技术后台 with its four zones.
+  assert.match(boss, /technical:\{[^\n]*suppliers[^\n]*upstream[^\n]*pool[^\n]*downstream/);
+  assert.match(read('web/identity/160-events.js'), /action==='boss-fold'/);
 });

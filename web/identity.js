@@ -1586,20 +1586,28 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  const bossSpaces={
   commerce:{label:'商务工作台',icon:'briefcase-business',home:'home',sections:[['home','总览'],['customers','客户档案'],['upgrades','企业认证审核'],['tickets','工单与反馈'],['answers','快捷问答库'],['products','模型与产品'],['suppliers','上游供应商'],['discounts','促销与折扣']]},
   finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['overview','经营概况'],['pnl','经营损益']]},
-  technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[]}
+  technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };
+ // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
+ const bossOpen=new Map();
  const bossParts=()=>{const [,space='commerce',...rest]=current.split('/');return {space,section:rest.join('/')};};
  // One sidebar for the boss, here and on the personal console: team, workbenches, access.
  const bossLink=(key,href,icon,label,active)=>`<a href="${href}" data-nav="${key}" class="${active===key?'active':''}" aria-current="${active===key?'page':'false'}">${ico(icon)}<span>${label}</span></a>`;
+ // One sidebar for everyone who is the boss: the same list on the personal console and on every boss page.
  function bossNav(active,team=true){
   const link=(key,href,icon,label)=>bossLink(key,href,icon,label,active);
-  const {section}=bossParts();
-  const spaces=Object.entries(bossSpaces).map(([key,space])=>{
-   const open=active==='boss-'+key&&space.sections.length;
-   const subs=open?`<div class="pc-sub">${space.sections.map(([id,label])=>`<a href="#boss/${key}/${id}" data-nav="boss-${key}:${id}" class="${(section||space.home)===id?'active':''}">${label}</a>`).join('')}</div>`:'';
-   return link('boss-'+key,'#boss/'+key+'/'+space.home,space.icon,space.label)+subs;
+  const current=bossParts().section.split('/')[0];
+  const groups=Object.entries(bossSpaces).map(([key,space])=>{
+   const here=active==='boss-'+key,open=bossOpen.has(key)?bossOpen.get(key):here;
+   const subs=space.sections.map(([id,label])=>`<a href="#boss/${key}/${id}" data-nav="boss-${key}:${id}" class="${here&&(current||space.home)===id?'active':''}">${label}</a>`).join('');
+   return `<div class="pc-group">${link('boss-'+key,'#boss/'+key+'/'+space.home,space.icon,space.label)}<button type="button" class="pc-fold" data-live="boss-fold" data-group="${key}" aria-expanded="${open}" aria-label="${open?'折叠':'展开'}${space.label}">${ico('chevron-down')}</button><div class="pc-sub"${open?'':' hidden'}>${subs}</div></div>`;
   }).join('');
-  return (team?bossLink('team','#staff-team','users-round','员工管理',staffCompany()&&active==='people'?'team':'')+bossLink('team-usage','#staff-team/usage','chart-no-axes-combined','公司 API 用量',staffCompany()&&active==='usage'?'team-usage':''):'')+spaces+link('boss-access','#boss/access','shield-check','员工权限');
+  return (team?bossLink('team','#staff-team','users-round','员工管理',staffCompany()&&active==='people'?'team':'')+link('boss-customers','#boss/customers','user-round','客户管理')+bossLink('team-usage','#staff-team/usage','chart-no-axes-combined','公司 API 用量',staffCompany()&&active==='usage'?'team-usage':''):'')+groups;
+ }
+ function bossFold(key){
+  const fold=host.querySelector(`.pc-fold[data-group="${key}"]`),sub=fold?.parentElement.querySelector('.pc-sub');
+  if(!sub)return;
+  const open=sub.hidden;sub.hidden=!open;fold.setAttribute('aria-expanded',String(open));bossOpen.set(key,open);
  }
  // Keep the highlighted sidebar entry in step with the page shown inside the frame.
  function bossMark(space,section){
@@ -1608,6 +1616,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    const on=sub?key==='boss-'+space&&sub===section:key==='boss-'+space;
    a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');
   }
+  const fold=host.querySelector(`.pc-fold[data-group="${space}"]`);
+  if(fold){bossOpen.delete(space);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
  }
  let bossAccessInfo=null;
  async function bossAccess(){
@@ -1618,29 +1628,32 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  }
  async function bossPage(view,ticket){
   const [,name='commerce',...rest]=view.split('/');
+  // 旧的权限页已并入员工管理。
+  if(name==='access'){location.replace('#staff-team');return;}
   // The boss signs in as staff; the header only needs who they are.
   const info=await api('/api/staff/me');if(ticket!==generation)return;
   staff=info.staff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
-  if(name==='access')return bossPermissions(ticket);
+  if(name==='customers')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
   const access=await bossAccess();
   if(ticket!==generation)return;
   if(!access.owner){mount(panelPage(null,'boss-'+key,note(space.label+'仅对老板账号开放。',true)));return;}
   let section=rest.join('/')||space.home;
-  if(space.sections.length&&!space.sections.some(([id])=>id===section))section=space.home;
+  if(!space.sections.some(([id])=>id===section.split('/')[0]))section=space.home;
   const live=host.querySelector(`iframe[data-boss-frame="${key}"]`);
   if(live){
    document.body.classList.remove('identity-route-pending');
    live.contentWindow?.postMessage({type:'workspace-navigate',section},location.origin);
-   bossMark(key,section);return;
+   bossMark(key,section.split('/')[0]);return;
   }
-  const src=key==='technical'?'/api/staff/gateway/console#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
+  bossOpen.delete(key);
+  const src=key==='technical'?'/api/staff/gateway/console?outer=1#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
   mount(panelPage(null,'boss-'+key,`<div class="boss-stage"><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
  }
- // Who may open the back office: staff roles and the customer accounts, moved here from the old staff-account page.
- async function bossPermissions(ticket){
-  [staffList,customers]=await Promise.all([api('/api/staff/members'),api('/api/staff/customers')]);if(ticket!==generation)return;
-  mount(panelPage(null,'boss-access',`<div class="boss-access">${staffAccessHtml()}</div>`));
+ // 客户管理：最近注册的客户账户，可停用或恢复。
+ async function bossCustomers(ticket){
+  customers=await api('/api/staff/customers');if(ticket!==generation)return;
+  mount(panelPage(null,'boss-customers',`<div class="boss-customers">${customerAccountsHtml()}</div>`));
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;
@@ -1648,9 +1661,9 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   if(!frame||event.source!==frame.contentWindow)return;
   const key=frame.dataset.bossFrame,message=event.data||{};
   if(message.type==='workspace-position'){
-   const section=String(message.section||'');
-   if(bossSpaces[key].sections.length&&!bossSpaces[key].sections.some(([id])=>id===section))return;
-   current='boss/'+key+'/'+section;history.replaceState(null,'','#'+current);bossMark(key,section);
+   const section=String(message.section||''),head=section.split('/')[0];
+   if(!bossSpaces[key].sections.some(([id])=>id===head))return;
+   current='boss/'+key+'/'+section;history.replaceState(null,'','#'+current);bossMark(key,head);
   }
   if(message.type==='workspace-switch'&&bossSpaces[message.workspace])location.hash='boss/'+message.workspace+(message.section?'/'+message.section:'');
  });
@@ -2002,18 +2015,27 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const pendingRow=i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>申请加入</td><td>${esc(i.department)||'未分组'}</td><td><span class="live-pill muted">待审批</span></td><td class="org-usage-cell">—</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`;
   const grantNote=credit?'批准后加入公司，API 额度由老板分配':'批准后加入企业空间';
   const poolBand=team?`<section class="org-card"><div class="org-card-head"><div><h3>公司额度池 · ${employeeYuan(team.company_pool?.available_yuan||0)}</h3><p>移除员工或调低额度时，未使用的部分回到公司池；结算中的额度会在结算后释放。${staffCompany()?'':''}</p></div>${btn('增加公司预算','company-pool-add','','quiet')}</div></section>`:'';
+  // One list for the company's people: membership, API allowance and back-office access (the staff role) together.
+  const staffRow=email=>staffList.findIndex(s=>String(s.email).toLowerCase()===String(email).toLowerCase());
+  const accessCell=(person,on,self)=>{
+   const index=staffRow(person.email),row=staffList[index];
+   const text=row?(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通'):{active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
+   return !on?'已停用':row&&!self?btn(text,'edit-staff',`data-index="${index}"`,'quiet'):text;
+  };
   const ownerRows=members.map((person,index)=>{
    const self=person.user_id===me.user.id,on=person.status==='active';
-   const workspace={active:'已开通',pending:'待授权',suspended:'已停用',unconfigured:'待身份中心登录'}[person.workspace_status]||'待身份中心登录';
    return `<tr><td><strong>${esc(person.name)}</strong><small>${esc(person.email)}</small></td>
-    <td>${self?'老板':'普通员工'}</td><td>${on?workspace:'已停用'}</td><td>${usageOf(person)}</td>
+    <td>${self?'老板':'普通员工'}</td><td>${accessCell(person,on,self)}</td><td>${usageOf(person)}</td>
     <td class="org-actions">${credit&&on?btn('调整额度','team-quota',`data-user="${esc(person.user_id)}" data-name="${esc(person.name)}"`,'quiet'):''}
     ${self?'':btn('设置','edit-member',`data-index="${index}"`,'quiet')+' '+btn('移除员工','remove-member',`data-id="${esc(person.id)}"`,'quiet')}</td></tr>`;
   }).join('');
+  // People who signed in to the back office but never joined the company still need a decision.
+  const memberEmails=new Set(members.map(person=>String(person.email).toLowerCase()));
+  const staffOnlyRows=staffList.map((row,index)=>({row,index})).filter(({row})=>!memberEmails.has(String(row.email).toLowerCase())&&row.role!=='platform_admin').map(({row,index})=>`<tr><td><strong>${esc(row.name)}</strong><small>${esc(row.email)}</small></td><td>仅后台账号</td><td>${btn(row.status==='suspended'?'已停用':row.role==='pending'?'待授权':'已开通','edit-staff',`data-index="${index}"`,'quiet')}</td><td>—</td><td class="org-actions"></td></tr>`).join('');
   const ownerLinks=links.map(link=>`<li><span class="org-invite-kind">${link.recipient_email?esc(link.recipient_email):'通用链接'}</span><span class="org-invite-url">${esc(link.url)}</span><small>${new Date(link.expires_at).toLocaleDateString('zh-CN')} 到期</small>${btn('复制','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')}${btn('撤销','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</li>`).join('');
   const poolYuan=employeeYuan(team?.company_pool?.available_yuan||0);
   const ownerPeople=`<div class="org-people-page">
-   <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div>${team?btn('增加公司预算','company-pool-add','','quiet'):''}</header>
+   <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
     <div class="org-invite-make">${btn(ico('link')+' 生成邀请链接','create-join-link','','primary')}<span>生成后自动复制，贴到微信即可</span><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="或只给一个邮箱：name@company.com" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成专属链接</button></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
@@ -2021,8 +2043,8 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 他在「商务管理」用公司账号登录一次，销售权限自动开通</p>
    </section>
    ${pending.length?`<section class="org-card org-people-card"><div class="org-card-head"><h3>待审批 <span class="live-pill muted">${pending.length}</span></h3>${btn('刷新','refresh-join-requests','','quiet')}</div><div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>申请人</th><th>部门</th><th>操作</th></tr></thead><tbody>${pending.map(i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>${esc(i.department)||'未分组'}</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
-   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">已开通 = 已能用商务管理 · 待身份中心登录 = 还没用公司账号登录过</span></div>
-   <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>
+   <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">点「工作台权限」可开通或停用商务管理 · 待身份中心登录 = 还没用公司账号登录过</span></div>
+   <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows+staffOnlyRows}</tbody></table></div></section>
   </div>`;
   const people=staffCompany()?ownerPeople:poolBand+`<section class="org-card org-people-card"><div class="org-card-head"><div><h3>员工</h3><p>把邀请链接发给同事；他们验证邮箱并提交申请后，由管理者批准。</p></div><div>${!joinLink?btn(ico('plus')+' 生成邀请链接','create-join-link','','primary'):''} ${btn('刷新申请','refresh-join-requests','','quiet')}</div></div>${joinLink?`<div class="org-join-link"><label>当前邀请链接 · ${new Date(joinLink.expires_at).toLocaleDateString('zh-CN')} 到期<input type="text" readonly value="${esc(joinLink.url)}" aria-label="企业邀请链接"></label>${btn('复制链接','copy-join-link',`data-url="${esc(joinLink.url)}"`,'quiet')}${btn('撤销链接','revoke-join-link',`data-id="${joinLink.id}"`,'quiet')}</div>`:`<p class="live-small">尚未生成邀请链接。${grantNote}。</p>`}<div class="live-table-wrap org-table-wrap"><table><thead><tr><th>姓名与邮箱</th><th>身份</th><th>部门</th><th>账户状态</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${members.map(memberRow).join('')+pending.map(pendingRow).join('')}</tbody></table></div><div class="org-table-foot"><span>已启用 ${active} · 待审批 ${pending.length}</span><span>${grantNote}</span></div></section>`;
   const stat=(cls,icon,label,value)=>`<div class="${cls}">${ico(icon)}<span>${label}</span><strong>${value}</strong></div>`;
@@ -2087,12 +2109,12 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   <p class="live-small">还没有公司账号？<a href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">先开通</a>，用收到邀请的公司邮箱。</p>
   </section>`);
  }
- // 老板的「员工权限」页（#boss/access）：员工岗位与客户账户。
- const staffAccessHtml=()=>`<section class="live-panel"><div class="live-panel-title"><div><h2>员工与权限</h2><p>员工先通过公司身份登录申请，再由平台管理员授权。更改岗位会撤销该员工的既有会话。</p></div>${btn('查看审计','staff-audit')}</div><div class="live-table-wrap"><table><thead><tr><th>员工</th><th>商务</th><th>财务</th><th>技术</th><th>状态</th><th>操作</th></tr></thead><tbody>${staffList.map((s,i)=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.email)}</small></td><td>${s.role==='pending'?'关':'开'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.role==='platform_admin'?'老板身份':'不开放'}</td><td>${s.status==='active'?'有效':s.status==='pending'?'待授权':'已停用'}</td><td>${btn('设置权限','edit-staff',`data-index="${i}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section><section class="live-panel"><div class="live-panel-title"><div><h2>客户账户</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet')}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
+ // 老板的「客户管理」页（#boss/customers）：客户账户的停用与恢复。
+ const customerAccountsHtml=()=>`<section class="live-panel"><div class="live-panel-title"><div><h2>客户管理</h2><p>最近 100 个真实注册账户；不会展示密码、会话凭据或客户 Key。</p></div></div><div class="live-table-wrap"><table><thead><tr><th>客户</th><th>邮箱验证</th><th>账户状态</th><th>操作</th></tr></thead><tbody>${customers.length?customers.map((u,i)=>`<tr><td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td><td>${u.emailVerified?'已验证':'未验证'}</td><td>${u.disabled?'已停用':'正常'}</td><td>${btn(u.disabled?'恢复账户':'停用账户','customer-status',`data-index="${i}"`,'quiet')}</td></tr>`).join(''):'<tr><td colspan="4" class="live-empty">暂无客户账户</td></tr>'}</tbody></table></div></section>`;
  async function staffAccount(ticket){
   const info=await api('/api/staff/me');if(ticket!==generation)return;staff=info.staff;me=null;
-  if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请平台管理员在“员工与权限”中为你分配岗位，授权后重新登录。'));return;}
-  location.replace(staff.role==='platform_admin'?'#boss/access':'#console/business/home');
+  if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请老板在「员工管理」中为你开通岗位，授权后重新登录。'));return;}
+  location.replace(staff.role==='platform_admin'?'#staff-team':'#console/business/home');
  }
  const supplyChecks={source:'供应来源',sales_rights:'服务与销售范围',model_version:'模型版本',protocol:'协议与能力',data_region:'数据处理地区',usage_billing:'用量与账单',capacity:'容量与限额'};
  const supplyStatus={candidate:'候选',reviewing:'资料核验中',blocked:'暂停',draft:'草稿'};
@@ -2711,7 +2733,7 @@ const rechargeAmounts=data=>{
   if(role==='owner'){
    if(section==='people')return 'staff-team';
    if(section==='usage')return 'staff-team/usage';
-   if(section==='settings')return 'boss/access';
+   if(section==='settings')return 'staff-team';
    if(section==='models')return 'boss/technical/suppliers';
    if(view.startsWith('billing/'))return 'boss/finance/payments';
    return 'boss/commerce/home';
@@ -2760,8 +2782,8 @@ const rechargeAmounts=data=>{
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
     me=await api('/api/platform/me');const orgId=me.organizations?.find(o=>o.role==='owner')?.id;
     if(!orgId)throw Error('未找到公司所有者身份');
-    const [data,credit]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true)]);
-    if(ticket!==generation)return;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
+    const [data,credit,roles]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true),api('/api/staff/members').catch(()=>[])]);
+    if(ticket!==generation)return;staffList=roles;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
    }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
   if(employeeApi){
@@ -3088,6 +3110,7 @@ document.addEventListener('change',e=>{
    }
    else if(action==='refresh-join-requests'){await route(current);}
    else if(action==='resend'){const email=host.querySelector('[name=email]').value;if(!email)throw Error('请先填写邮箱。');await api('/api/auth/send-verification-email',{email,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+current});message.innerHTML=verificationHelp(false);}
+   else if(action==='boss-fold'){bossFold(b.dataset.group);}
    else if(action==='logout'){if(b.dataset.sessionKind==='staff'){await api('/api/staff/logout',{});window.ConsoleUI?.clearAccess();}else await api('/api/auth/sign-out',{});me=null;staff=null;lastOrg=null;lastOrgBilling=null;personalPilot=null;employeeCredit=null;personalConnectIssued=null;panelOrg=null;teamUsage=null;opsPageCache.clear();try{localStorage.removeItem(modelIntentKey);}catch{}publicTicket++;document.querySelectorAll('[data-account-slot]').forEach(slot=>slot.innerHTML=accountMenu(null));document.querySelectorAll('.account-menu').forEach(el=>el.removeAttribute('open'));if(location.hash==='#universe')refreshPublic();else location.hash='universe';}
    else if(action==='create-org')location.hash='upgrade';
    else if(action==='org-tab'){location.hash='organization/'+lastOrg.organization.id+'/'+b.dataset.tab;}

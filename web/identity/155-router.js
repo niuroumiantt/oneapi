@@ -16,8 +16,8 @@
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
     me=await api('/api/platform/me');const orgId=me.organizations?.find(o=>o.role==='owner')?.id;
     if(!orgId)throw Error('未找到公司所有者身份');
-    const [data,credit]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true)]);
-    if(ticket!==generation)return;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
+    const [data,credit,roles]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true),api('/api/staff/members').catch(()=>[])]);
+    if(ticket!==generation)return;staffList=roles;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=credit.status;teamUsage=credit.team;organizationV2(data);
    }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
   if(employeeApi){

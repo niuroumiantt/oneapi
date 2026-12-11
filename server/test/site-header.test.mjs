@@ -29,7 +29,7 @@ test('shared account rendering escapes untrusted display names and preserves ses
  assert.doesNotMatch(html,/<img/);
  assert.match(html,/&lt;img/);
  assert.match(html,/data-session-kind="staff"/);
- assert.match(html,/href="#boss\/access"/);
+ assert.match(html,/href="#staff-team"/);
 });
 test('context tools stay outside global navigation and supplied account replaces the public slot',()=>{
  const html=header().render('workspace',{account:'<b>Account</b>',tools:'<input data-personal-search>'});
