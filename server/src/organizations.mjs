@@ -1,8 +1,9 @@
 import {returnUnusedCredit} from './company-credit.mjs';
 import { randomUUID } from 'node:crypto';
-import { HttpError,id,text,token,hash,vault,transaction,audit,hasStaffPermission,requestedStaffPermissions } from './core.mjs';
+import { HttpError,id,text,email as normalizeEmail,token,hash,vault,transaction,audit,hasStaffPermission,requestedStaffPermissions } from './core.mjs';
 import {isCompanyEmployeeEmail} from './company-identity.mjs';
 import {accountEmail} from './email-template.mjs';
+import {phoneAccountEmailDomain} from './sms-auth.mjs';
 export const roles=['owner','admin','department_admin','billing','member'];
 // Customer permissions are deliberately two-level: managers see and run the whole space, members see themselves.
 export const managerRoles=['owner','admin','billing'];
@@ -111,8 +112,8 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  app.post(prefix+'/organizations/:org/join-links',requireCustomer,async(req,res)=>{const result=await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可生成邀请链接');
   await requireCompanyOwner(db,req,actor);
-  const email=isCompanyOrg(actor.organization_id)?text(req.body?.email,'公司邮箱',254).toLowerCase():null;
-  if(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!isCompanyEmployeeEmail(email)))throw new HttpError(400,'请输入公司邮箱');
+  const email=isCompanyOrg(actor.organization_id)?normalizeEmail(req.body?.email):null;
+  if(email?.endsWith('@'+phoneAccountEmailDomain))throw new HttpError(400,'请输入可以收信的员工邮箱');
   if(email){
    const alreadyMember=await db.query(`SELECT 1 FROM memberships m JOIN "user" u ON u.id=m.user_id WHERE m.organization_id=$1 AND lower(u.email)=$2`,[req.params.org,email]);
    if(alreadyMember.rowCount)throw new HttpError(409,'该邮箱已经在员工名单中');
@@ -142,7 +143,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   const found=(await db.query('SELECT id,organization_id FROM organization_join_links WHERE token_hash=$1',[hash(secret)])).rows[0];if(!found)throw new HttpError(400,'企业邀请链接已失效');
   await db.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[found.organization_id]);
   const link=(await db.query('SELECT * FROM organization_join_links WHERE id=$1',[found.id])).rows[0];if(link.status!=='active'||new Date(link.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');
-  if(isCompanyOrg(link.organization_id)&&!link.recipient_email)throw new HttpError(403,'请向老板索取绑定公司邮箱的专属邀请');
+  if(isCompanyOrg(link.organization_id)&&!link.recipient_email)throw new HttpError(403,'请向老板索取绑定指定邮箱的专属邀请');
   if(link.recipient_email!==null&&link.recipient_email!==req.customer.email.toLowerCase())throw new HttpError(403,'请使用老板指定的邮箱登录，再提交加入申请');
   const existing=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id]);if(existing.rowCount)throw new HttpError(409,'你已是这家企业的成员');
   const prior=(await db.query('SELECT id,status,link_id FROM organization_join_requests WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id])).rows[0];if(prior?.status==='pending'&&prior.link_id===link.id)return {organizationId:link.organization_id,status:'pending'};
@@ -155,12 +156,12 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   await requireCompanyOwner(db,req,actor);
   const request=(await db.query('SELECT * FROM organization_join_requests WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id(req.params.request),req.params.org])).rows[0];if(!request)throw new HttpError(404,'加入申请不存在');if(request.status!=='pending')throw new HttpError(409,'申请已处理');
   if(decision==='approve'){
-   const invitation=(await db.query(`SELECT l.recipient_email,l.status,u.email,u."emailVerified" AS verified
+   const invitation=(await db.query(`SELECT l.recipient_email,l.status,u.email,u."emailVerified" AS verified,u."phoneOnly"
     FROM organization_join_links l JOIN "user" u ON u.id=$2 AND NOT u.disabled WHERE l.id=$1`,
     [request.link_id,request.user_id])).rows[0];
    if(!invitation?.verified)throw new HttpError(409,'申请人的邮箱尚未验证或账号已停用');
    const company=isCompanyOrg(actor.organization_id);
-   if(company&&(!invitation.recipient_email||!isCompanyEmployeeEmail(invitation.email)))throw new HttpError(409,'请重新发出绑定公司邮箱的专属邀请');
+   if(company&&(!invitation.recipient_email||invitation.phoneOnly))throw new HttpError(409,'请重新发出绑定指定邮箱的专属邀请');
    if(invitation.recipient_email&&(invitation.status!=='active'||invitation.recipient_email!==invitation.email.toLowerCase()))throw new HttpError(409,'邀请已撤销或邮箱已变更，请重新邀请');
    if(invitation.recipient_email)await db.query("UPDATE organization_join_links SET status='revoked' WHERE id=$1",[request.link_id]);
    const exists=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[req.params.org,request.user_id]);if(exists.rowCount)throw new HttpError(409,'申请人已是企业成员');const kept=(await db.query('SELECT name FROM organization_departments WHERE organization_id=$1 AND lower(name)=lower($2)',[req.params.org,request.department||''])).rows[0]?.name||'';await db.query("INSERT INTO memberships(organization_id,user_id,role,department) VALUES($1,$2,'member',$3)",[req.params.org,request.user_id,kept]);if(req.params.org===cfg.employeeCredit?.organizationId)await db.query('INSERT INTO employee_credit_accounts(user_id,organization_id,granted_yuan) VALUES($1,$2,0) ON CONFLICT DO NOTHING',[request.user_id,req.params.org]);

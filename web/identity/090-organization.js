@@ -173,7 +173,7 @@
   const ownerPeople=`<div class="org-people-page">
    <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
-    <div class="org-invite-make"><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="员工公司邮箱" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成并发送专属邀请</button><span data-invite-feedback role="status"></span></form></div>
+    <div class="org-invite-make"><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="员工邮箱" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成并发送专属邀请</button><span data-invite-feedback role="status"></span></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
     ${links.length?`<ul class="org-invites">${ownerLinks}</ul>`:''}
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 基本员工权限生效，可另外勾选工作台</p>

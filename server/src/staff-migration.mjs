@@ -23,7 +23,7 @@ export async function migrateStaffIdentity(pool, organizationId, {requireOwner=f
    FROM memberships m JOIN "user" u ON u.id=m.user_id
    WHERE m.organization_id=$1`,[organizationId])).rows;
   let ownerReady=0;
-  const eligible=u=>u.emailVerified&&u.credential&&!u.disabled&&!u.phoneOnly&&isCompanyEmployeeEmail(u.email);
+  const eligible=u=>u.emailVerified&&u.credential&&!u.disabled&&!u.phoneOnly;
   const unbound=[], assigned=new Set(staff.flatMap(s=>s.local_user_id?[s.local_user_id]:[]));
   const usedEmails=new Map();
   for(const member of staff){
@@ -33,8 +33,10 @@ export async function migrateStaffIdentity(pool, organizationId, {requireOwner=f
   const bindings=[];
   for(const member of staff){
    const email=member.email.toLowerCase(), owner=member.role==='platform_admin';
+   // An approved invitation already establishes a stable account binding. The legacy
+   // domain check only applies when inferring a binding for an old staff identity.
    const candidates=members.filter(u=>eligible(u)&&
-    (member.local_user_id?u.id===member.local_user_id:email===u.email.toLowerCase())&&
+    (member.local_user_id?u.id===member.local_user_id:isCompanyEmployeeEmail(u.email)&&email===u.email.toLowerCase())&&
     (owner?u.role==='owner'&&u.status==='active':member.status!=='active'||u.status==='active'));
    const user=candidates.length===1?candidates[0]:null;
    if(!user||(!member.local_user_id&&(usedEmails.get(email)!==1||assigned.has(user.id)))){
@@ -51,7 +53,7 @@ export async function migrateStaffIdentity(pool, organizationId, {requireOwner=f
   const unresolvedEmails=new Set(staff.map(s=>s.email.toLowerCase()));
   for(const user of members){
    if(user.role!=='member'||user.status!=='active'||assigned.has(user.id))continue;
-   if(!eligible(user)||unresolvedEmails.has(user.email.toLowerCase())){
+   if(!eligible(user)||!isCompanyEmployeeEmail(user.email)||unresolvedEmails.has(user.email.toLowerCase())){
     unbound.push({userId:user.id,email:user.phoneOnly?'':user.email,role:'member'});
     continue;
    }

@@ -50,7 +50,7 @@ export function staffRoutes(app,pool,cfg,getSession){
  }
  async function requireStaff(req,res,next){
   const row=await readIdentity(await getSession(req));
-  if(!row)throw new HttpError(401,'请用公司邮箱和密码登录');
+  if(!row)throw new HttpError(401,'请用员工账号的邮箱和密码登录');
   if(!row.admitted||row.status!=='active'||row.role==='pending')throw new HttpError(403,'公司账号尚未批准或已停用');
   req.staff={...row,technical_access:hasStaffPermission(row,'technical'),finance_access:hasStaffPermission(row,'finance')};
   req.actor={kind:'staff',id:row.subject};

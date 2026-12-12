@@ -58,7 +58,7 @@ test('native staff cutover, targeted invitations and independently revocable per
   };
   return {call,email,id:registered.data.user.id,signIn};
  }
- const owner=await register('owner'),staff=await register('previous'),newStaff=await register('new');
+ const owner=await register('owner'),staff=await register('previous'),newStaff=await register('new','semifly.ai');
  const phone=browser(),outsider=await register('public','example.test');
  const org=(await pool.query("INSERT INTO organizations(name,created_by) VALUES('Native staff migration',$1) RETURNING id",[owner.id])).rows[0].id;
  cfg.employeeCredit.organizationId=org;
@@ -92,12 +92,13 @@ test('native staff cutover, targeted invitations and independently revocable per
  });
  const team='/api/staff/company/organizations/'+org;
  let requestId,subject;
- await t.test('only the owner can invite and approve; no automatic business grant',async()=>{
+ await t.test('only the owner can invite and approve an exact verified address on any email domain',async()=>{
   await outsider.signIn();await newStaff.signIn();
   assert.equal((await newStaff.call('/api/staff/me')).status,403);
   assert.equal((await post(staff.call,team+'/join-links',{email:newStaff.email})).status,403);
   assert.equal((await post(owner.call,team+'/join-links',{})).status,400);
-  assert.equal((await post(owner.call,team+'/join-links',{email:outsider.email})).status,400);
+  assert.equal((await post(owner.call,team+'/join-links',{email:'bad-email'})).status,400);
+  assert.equal((await post(owner.call,team+'/join-links',{email:'phone-13900000000@phone-account.invalid'})).status,400);
   assert.equal((await post(owner.call,'/api/platform/organizations/'+org+'/join-links',{email:newStaff.email})).status,403);
   const invitation=await post(owner.call,team+'/join-links',{email:newStaff.email});
   assert.equal(invitation.status,201,JSON.stringify(invitation.data));
@@ -108,6 +109,9 @@ test('native staff cutover, targeted invitations and independently revocable per
   assert.equal((await post(newStaff.call,'/api/platform/join-requests',{token})).status,202);
   requestId=(await owner.call(team)).data.joinRequests[0].id;
   assert.equal((await post(newStaff.call,team+'/join-requests/'+requestId+'/approve',{permissions:['finance']})).status,403);
+  await pool.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',[newStaff.id]);
+  assert.equal((await post(owner.call,team+'/join-requests/'+requestId+'/approve',{})).status,409);
+  await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[newStaff.id]);
   assert.equal((await post(owner.call,team+'/join-requests/'+requestId+'/approve',{permissions:['platform_admin']})).status,400);
   assert.equal((await newStaff.call('/api/staff/me')).status,403);
   assert.equal((await post(owner.call,team+'/join-requests/'+requestId+'/approve',{})).status,200);
@@ -116,6 +120,7 @@ test('native staff cutover, targeted invitations and independently revocable per
   const member=await newStaff.call('/api/staff/me');
   assert.equal(member.status,200,JSON.stringify(member.data));subject=member.data.staff.subject;
   assert.deepEqual(member.data.staff.permissions,[]);
+  assert.deepEqual(await migrateStaffIdentity(pool,org,{requireOwner:true,check:true}),{ownerReady:1,unbound:[],bindings:0});
   assert.equal((await newStaff.call('/api/staff/self-api/status')).status,200);
   for(const path of ['/api/staff/business/customers','/api/staff/business/finance','/api/staff/gateway/console','/api/staff/company/me'])
    assert.equal((await newStaff.call(path)).status,403,path);

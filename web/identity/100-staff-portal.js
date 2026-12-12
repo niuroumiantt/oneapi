@@ -54,9 +54,9 @@
   const section=intent.get('section'),partner=intent.get('partner');
   if(section)login.set('section',section);
   if(partner)login.set('partner',partner);
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司账号登录</h1><p>使用公司邮箱和 Semifly 密码登录。</p>
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司账号登录</h1><p>使用受邀且已验证的邮箱和 Semifly 密码登录。</p>
     <form id="live-company-login" class="live-form" data-next="${esc(login.toString())}">
-      <label>公司邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>账号邮箱<input name="email" type="email" autocomplete="username" required></label>
       ${passwordField('password','密码')}
       <div id="live-form-message" role="status"></div>
       <button class="live-button primary" type="submit">登录</button>

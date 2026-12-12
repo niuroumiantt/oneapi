@@ -1307,7 +1307,7 @@ const d=overviewData(),tabLink=(tab,text,cls='')=>panelOrg?`<button type="button
  }
  const bizFunnelNote='<p class="biz-muted biz-note">转化漏斗自功能上线起统计，此前的访问没有记录。同一个人多次打开只算一次。</p>';
  function bizGate(){
-  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>请在 Semifly 重新输入公司邮箱和密码，验证后返回商务管理。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
+  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>请在 Semifly 重新输入员工账号的邮箱和密码，验证后返回商务管理。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
  }
  function bizSummary(rows){
   return rows.reduce((total,row)=>{for(const key of Object.keys(total))total[key]+=Number(row[key]||0);return total;},{customerRevenue:0,vipRevenue:0,customerSpend:0,vipSpend:0,customers:0,vips:0,customerCodes:0,vipCodes:0});
@@ -2060,7 +2060,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const ownerPeople=`<div class="org-people-page">
    <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
    <section class="org-card org-invite">
-    <div class="org-invite-make"><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="员工公司邮箱" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成并发送专属邀请</button><span data-invite-feedback role="status"></span></form></div>
+    <div class="org-invite-make"><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="员工邮箱" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成并发送专属邀请</button><span data-invite-feedback role="status"></span></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
     ${links.length?`<ul class="org-invites">${ownerLinks}</ul>`:''}
     <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 基本员工权限生效，可另外勾选工作台</p>
@@ -2132,9 +2132,9 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   const section=intent.get('section'),partner=intent.get('partner');
   if(section)login.set('section',section);
   if(partner)login.set('partner',partner);
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司账号登录</h1><p>使用公司邮箱和 Semifly 密码登录。</p>
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司账号登录</h1><p>使用受邀且已验证的邮箱和 Semifly 密码登录。</p>
     <form id="live-company-login" class="live-form" data-next="${esc(login.toString())}">
-      <label>公司邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>账号邮箱<input name="email" type="email" autocomplete="username" required></label>
       ${passwordField('password','密码')}
       <div id="live-form-message" role="status"></div>
       <button class="live-button primary" type="submit">登录</button>
@@ -2868,7 +2868,7 @@ const rechargeAmounts=data=>{
    // 旧的供应管理台、平台运营台已并入老板工作台；老地址统一转到员工权限入口。
    if(view==='admin'||view.startsWith('ops/')){location.replace('#staff-account');return;}
    if(view==='staff-account'){try{await staffAccount(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401&&staffSignIn('account'))return;staff=null;staffLogin();host.querySelector('.live-staff-entry').insertAdjacentHTML('afterbegin',note(e.status===401?'没有登录成功，请再试一次。':e.message,true));}return;}
-   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply||joinPreview.hasAccount?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后用公司邮箱和密码登录 Semifly，可使用老板授予的权限。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
+   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply||joinPreview.hasAccount?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后用受邀邮箱和密码登录 Semifly，可使用老板授予的权限。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);
