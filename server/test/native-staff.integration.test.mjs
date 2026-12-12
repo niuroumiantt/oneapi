@@ -82,6 +82,7 @@ test('native staff cutover, targeted invitations and independently revocable per
   await owner.signIn();await staff.signIn();
   assert.equal((await owner.call('/api/staff/me')).data.staff.subject,ownerSubject);
   assert.equal((await owner.call('/api/staff/login?next=team')).location,'/#staff-team');
+  assert.equal((await owner.call('/api/staff/login?next=team&section=usage')).location,'/#staff-team/usage');
   assert.equal((await owner.call('/api/staff/login?next=https%3A%2F%2Fexample.test')).location,'/#staff-account');
   assert.equal((await owner.call('/api/staff/callback')).status,404);
   assert.equal((await owner.call('/api/staff/company/me')).data.user.id,owner.id);

@@ -25,7 +25,7 @@
     if(ticket!==generation)return;
     const next={me:owner,data,credit,at:Date.now(),key:JSON.stringify([data,credit])};
     staffTeamCache=next;if(next.key!==cache?.key)show(next);
-   }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
+   }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignInForRoute(view))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
   if(employeeApi){
    if(!['personal','personal/models','personal/keys','personal/usage','personal/compare'].includes(view)&&!/^personal\/connect\/[a-z0-9.-]+$/.test(view)){location.hash='personal';return;}

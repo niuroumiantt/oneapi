@@ -13,7 +13,8 @@ function loginDestination(next, section, partner) {
  if (next === 'gateway') return '/#boss/technical/'+(typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : 'suppliers');
  if (next === 'business') return '/api/staff/workspace/console';
  if (next === 'sales') return '/#personal/business';
- if (next === 'team') return '/#staff-team';
+ if (next === 'team') return section==='usage'?'/#staff-team/usage':'/#staff-team';
+ if (next === 'customers') return '/#boss/customers';
  if (!Object.hasOwn(consoleEntries, next)) return accountDestination;
  const page = typeof section==='string' && /^[a-z]{1,32}$/.test(section) ? section : consoleEntries[next];
  // Boss workbenches live under #boss/*; keep #console/* only for the employee shell.

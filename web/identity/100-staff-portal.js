@@ -37,9 +37,15 @@
  function staffPermissionFields(selected=[]){
   return `<fieldset><legend>工作台权限</legend><p class="live-small">基本员工权限包含本人的额度、用量和 Key。</p>${Object.entries(staffPermissionLabels).map(([key,label])=>`<label class="demo-check"><input type="checkbox" name="permissions" value="${key}" ${selected.includes(key)?'checked':''}> ${label}</label>`).join('')}</fieldset>`;
  }
- function staffSignIn(next='account'){
-  location.replace('/api/staff/login?'+new URLSearchParams({next,relogin:'1'}));
+ function staffSignIn(next='account',section){
+  const parameters=new URLSearchParams({next,relogin:'1'});
+  if(section)parameters.set('section',section);
+  location.replace('/api/staff/login?'+parameters);
   return true;
+ }
+ function staffSignInForRoute(view){
+  const [route,space,section]=view.split('/');
+  return route==='boss'?staffSignIn(space||'commerce',section):staffSignIn('team',space);
  }
  function staffLogin(){
   staff=null;bossStaff=null;bossAccessInfo=null;opsPageCache.clear();

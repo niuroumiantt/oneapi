@@ -1653,7 +1653,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   // Ask who this is and what they may open at the same time; they do not depend on each other.
   const early=!bossStaff&&name!=='customers'?bossAccess():null;early?.catch(()=>{});
   if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
-  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
+  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignInForRoute(view);});
   staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{business:staff.role==='platform_admin'||staff.permissions?.includes('business'),finance:staff.finance_access,technical:staff.technical_access}};
   if(name==='customers'&&staff.role==='platform_admin')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
@@ -1686,7 +1686,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;
-  if(event.data?.type==='workspace-auth'&&event.data.reason==='staff'){staffSignIn('owner');return;}
+  if(event.data?.type==='workspace-auth'&&event.data.reason==='staff'){staffSignInForRoute(current);return;}
   const frame=host.querySelector('iframe[data-boss-frame]');
   if(!frame||event.source!==frame.contentWindow)return;
   const key=frame.dataset.bossFrame,message=event.data||{};
@@ -2115,9 +2115,15 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  function staffPermissionFields(selected=[]){
   return `<fieldset><legend>工作台权限</legend><p class="live-small">基本员工权限包含本人的额度、用量和 Key。</p>${Object.entries(staffPermissionLabels).map(([key,label])=>`<label class="demo-check"><input type="checkbox" name="permissions" value="${key}" ${selected.includes(key)?'checked':''}> ${label}</label>`).join('')}</fieldset>`;
  }
- function staffSignIn(next='account'){
-  location.replace('/api/staff/login?'+new URLSearchParams({next,relogin:'1'}));
+ function staffSignIn(next='account',section){
+  const parameters=new URLSearchParams({next,relogin:'1'});
+  if(section)parameters.set('section',section);
+  location.replace('/api/staff/login?'+parameters);
   return true;
+ }
+ function staffSignInForRoute(view){
+  const [route,space,section]=view.split('/');
+  return route==='boss'?staffSignIn(space||'commerce',section):staffSignIn('team',space);
  }
  function staffLogin(){
   staff=null;bossStaff=null;bossAccessInfo=null;opsPageCache.clear();
@@ -2818,7 +2824,7 @@ const rechargeAmounts=data=>{
     if(ticket!==generation)return;
     const next={me:owner,data,credit,at:Date.now(),key:JSON.stringify([data,credit])};
     staffTeamCache=next;if(next.key!==cache?.key)show(next);
-   }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
+   }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignInForRoute(view))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
   if(employeeApi){
    if(!['personal','personal/models','personal/keys','personal/usage','personal/compare'].includes(view)&&!/^personal\/connect\/[a-z0-9.-]+$/.test(view)){location.hash='personal';return;}

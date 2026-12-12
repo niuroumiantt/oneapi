@@ -63,7 +63,7 @@
   // Ask who this is and what they may open at the same time; they do not depend on each other.
   const early=!bossStaff&&name!=='customers'?bossAccess():null;early?.catch(()=>{});
   if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
-  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
+  else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignInForRoute(view);});
   staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{business:staff.role==='platform_admin'||staff.permissions?.includes('business'),finance:staff.finance_access,technical:staff.technical_access}};
   if(name==='customers'&&staff.role==='platform_admin')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
@@ -96,7 +96,7 @@
  }
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!host)return;
-  if(event.data?.type==='workspace-auth'&&event.data.reason==='staff'){staffSignIn('owner');return;}
+  if(event.data?.type==='workspace-auth'&&event.data.reason==='staff'){staffSignInForRoute(current);return;}
   const frame=host.querySelector('iframe[data-boss-frame]');
   if(!frame||event.source!==frame.contentWindow)return;
   const key=frame.dataset.bossFrame,message=event.data||{};

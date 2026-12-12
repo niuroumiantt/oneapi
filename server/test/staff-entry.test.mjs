@@ -14,7 +14,8 @@ test('an expired staff session goes straight to company sign-in, with no interst
   }
   const router = read('web/identity/155-router.js');
   assert.match(router, /staffSignIn\('account'\)/);
-  assert.match(router, /staffSignIn\(view\.startsWith\('boss\/'\)\?'owner':'team'\)/);
+  assert.match(router, /staffSignInForRoute\(view\)/);
+  assert.match(portal, /staffSignIn\(space\|\|'commerce',section\)/);
   assert.ok(!router.includes('if(e.status===401){staff=null;staffLogin();}'), 'no staff page may stop at the sign-in interstitial on a 401');
   assert.ok(!router.includes('me=null;staff=null;staffLogin();host.querySelector'), 'a staff 401 must not sign the customer out of the header');
 });
