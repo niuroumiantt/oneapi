@@ -15,7 +15,11 @@
  function bossNav(active,team=true){
   const link=(key,href,icon,label)=>bossLink(key,href,icon,label,active);
   const current=bossParts().section.split('/')[0];
-  const groups=Object.entries(bossSpaces).map(([key,space])=>{
+  const grants=staff?.permissions||[];
+  const groups=Object.entries(bossSpaces).filter(([key])=>team||(
+   key==='finance'&&(me?.backoffice?.finance||grants.includes('finance'))||
+   key==='technical'&&(me?.backoffice?.technical||grants.includes('technical'))
+  )).map(([key,space])=>{
    const here=active==='boss-'+key,open=bossOpen.has(key)?bossOpen.get(key):here;
    const subs=space.sections.map(([id,label])=>`<a href="#boss/${key}/${id}" data-nav="boss-${key}:${id}" class="${here&&(current||space.home)===id?'active':''}">${label}</a>`).join('');
    return `<div class="pc-group">${link('boss-'+key,'#boss/'+key+'/'+space.home,space.icon,space.label)}<button type="button" class="pc-fold" data-live="boss-fold" data-group="${key}" aria-expanded="${open}" aria-label="${open?'折叠':'展开'}${space.label}">${ico('chevron-down')}</button><div class="pc-sub"${open?'':' hidden'}>${subs}</div></div>`;
@@ -60,12 +64,12 @@
   const early=!bossStaff&&name!=='customers'?bossAccess():null;early?.catch(()=>{});
   if(!bossStaff){bossStaff=(await api('/api/staff/me')).staff;if(ticket!==generation)return;}
   else api('/api/staff/me').catch(error=>{if(error.status===401&&ticket===generation)staffSignIn('owner');});
-  staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{}};
-  if(name==='customers')return bossCustomers(ticket);
+  staff=bossStaff;me={user:{id:staff.subject,name:staff.name,email:staff.email},organizations:[],backoffice:{business:staff.role==='platform_admin'||staff.permissions?.includes('business'),finance:staff.finance_access,technical:staff.technical_access}};
+  if(name==='customers'&&staff.role==='platform_admin')return bossCustomers(ticket);
   const key=bossSpaces[name]?name:'commerce',space=bossSpaces[key];
   const access=await(early||bossAccess());
   if(ticket!==generation)return;
-  if(!access.owner){mount(panelPage(null,'boss-'+key,note(space.label+'仅对老板账号开放。',true)));return;}
+  if(!access[key]){mount(panelPage(null,'boss-'+key,note('当前账号没有'+space.label+'权限。',true)));return;}
   let section=rest.join('/')||space.home;
   if(!space.sections.some(([id])=>id===section.split('/')[0]))section=space.home;
   const live=host.querySelector(`iframe[data-boss-frame="${key}"]`);

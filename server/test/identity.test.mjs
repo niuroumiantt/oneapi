@@ -8,7 +8,6 @@ import { signContent,responseNode } from '../src/alipay.mjs';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateKeyPair,exportJWK,SignJWT } from 'jose';
 import { createApp } from '../src/app.mjs';
 import { GRANT_YUAN,holdYuan,channelFeeYuan,employeeRequest,usageFrom,settleEmployeeCalls,callClient,callSummary } from '../src/employee-credit.mjs';
 import { vault,hasBusiness,hash,token } from '../src/core.mjs';
@@ -62,9 +61,9 @@ function wxNotify(event_type,resource,signOpts){
  const body=JSON.stringify({id:randomBytes(8).toString('hex'),create_time:'2026-11-12T10:00:00+08:00',resource_type:'encrypt-resource',event_type,summary:'通知',resource:{original_type:ad,algorithm:'AEAD_AES_256_GCM',ciphertext,associated_data:ad,nonce}});
  return fetch(origin+'/api/payments/wechat/notify',{method:'POST',headers:{'Content-Type':'application/json',...wxSign(body,signOpts)},body});
 }
-let pool,appServer,idpServer,service,origin,idpOrigin,appCfg,pilotDir,pilotFetch=fetch,compareFetch=fetch,identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true},revoked=false;
+let pool,appServer,service,origin,appCfg,pilotDir,pilotFetch=fetch,compareFetch=fetch,identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};
 const smsSent=new Map();
-const sent=[],codes=new Map(),access=new Map();let serial=1;
+const sent=[];let serial=1;
 const password='Local-only!Testing-1842';
 function jar(ip='192.0.2.'+(serial++)){const cookies=new Map();return {cookies,async call(path,{method='GET',body,headers={}}={}){
  const response=await fetch(path.startsWith('http')?path:origin+path,{method,redirect:'manual',headers:{Origin:origin,'x-real-ip':ip,...(body?{'Content-Type':'application/json'}:{}),Cookie:[...cookies].map(([k,v])=>`${k}=${v}`).join('; '),...headers},body:body?JSON.stringify(body):undefined});
@@ -83,26 +82,18 @@ before(async()=>{
  process.env.SUPPLIER_LAB_SECRET="test-only-laboratory-secret-1234567890123456";
  const databaseURL=process.env.TEST_DATABASE_URL||'postgresql://oneapi_test:local_test_only_62178@127.0.0.1:55438/oneapi_test';assert.ok(new URL(databaseURL).pathname.endsWith('_test'),'Tests require a dedicated *_test database');
  pool=new pg.Pool({connectionString:databaseURL});
- const {privateKey,publicKey}=await generateKeyPair('RS256'),jwk={...await exportJWK(publicKey),kid:'fixture',alg:'RS256',use:'sig'};
- idpServer=createServer(async(req,res)=>{const url=new URL(req.url,idpOrigin);const json=obj=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(obj));};
-  if(url.pathname==='/.well-known/openid-configuration')return json({issuer:idpOrigin,authorization_endpoint:idpOrigin+'/authorize',token_endpoint:idpOrigin+'/token',jwks_uri:idpOrigin+'/jwks',userinfo_endpoint:idpOrigin+'/userinfo',response_types_supported:['code'],subject_types_supported:['public'],id_token_signing_alg_values_supported:['RS256'],token_endpoint_auth_methods_supported:['client_secret_post','client_secret_basic'],code_challenge_methods_supported:['S256']});
-  if(url.pathname==='/jwks')return json({keys:[jwk]});
-  if(url.pathname==='/authorize'){const code=randomBytes(24).toString('hex');codes.set(code,{...Object.fromEntries(url.searchParams),identity:{...identity}});res.statusCode=302;res.setHeader('Location',url.searchParams.get('redirect_uri')+'?code='+code+'&state='+url.searchParams.get('state'));return res.end();}
-  if(url.pathname==='/token'){let body='';for await(const chunk of req)body+=chunk;const data=new URLSearchParams(body),entry=codes.get(data.get('code'));codes.delete(data.get('code'));if(!entry||createHash('sha256').update(data.get('code_verifier')||'').digest('base64url')!==entry.code_challenge){res.statusCode=400;return json({error:'invalid_grant'});}const t=randomBytes(24).toString('hex');access.set(t,entry.identity);return json({access_token:t,token_type:'Bearer',expires_in:3600,id_token:await new SignJWT({nonce:entry.nonce}).setProtectedHeader({alg:'RS256',kid:'fixture'}).setSubject(entry.identity.sub).setAudience('oneapi-test-staff').setIssuer(idpOrigin).setIssuedAt().setExpirationTime('1h').sign(privateKey)});}
-  if(url.pathname==='/userinfo'){const claims=access.get((req.headers.authorization||'').slice(7));if(!claims||revoked){res.statusCode=401;return json({error:'invalid_token'});}return json(claims);}res.statusCode=404;res.end();
- });await new Promise(r=>idpServer.listen(0,'127.0.0.1',r));idpOrigin='http://127.0.0.1:'+idpServer.address().port;
  // Reserve a server port before constructing the fixed-origin authentication configuration.
  appServer=createServer();await new Promise(r=>appServer.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+appServer.address().port;
- const cfg=config({APP_ORIGIN:origin,DATABASE_URL:databaseURL,BETTER_AUTH_SECRET:'test-only-strong-secret-932847239847293847',STAFF_OIDC_ISSUER:idpOrigin,STAFF_OIDC_CLIENT_ID:'oneapi-test-staff',STAFF_OIDC_CLIENT_SECRET:'test-client-secret',STAFF_BOOTSTRAP_SUB:'staff-owner',BANK_TRANSFER_VERIFIED:'true',BANK_TRANSFER_ACCOUNT_NAME:'Company Test',BANK_TRANSFER_BANK_NAME:'Test Bank Branch',BANK_TRANSFER_ACCOUNT_NUMBER:'0000000000000000'});
+ const cfg=config({APP_ORIGIN:origin,DATABASE_URL:databaseURL,BETTER_AUTH_SECRET:'test-only-strong-secret-932847239847293847',BANK_TRANSFER_VERIFIED:'true',BANK_TRANSFER_ACCOUNT_NAME:'Company Test',BANK_TRANSFER_BANK_NAME:'Test Bank Branch',BANK_TRANSFER_ACCOUNT_NUMBER:'0000000000000000'});
  cfg.alipay={...cfg.alipay,enabled:true,appId:'2021000000000001',sellerId:'2088000000000001',privateKey:pem(appKeys.privateKey),publicKey:pem(alipayKeys.publicKey),allowedEmails:new Set(['nobody@example.test'])};cfg.alipayFetch=fakeAlipay;
  cfg.wechat={...cfg.wechat,enabled:true,mchId:WX.mchId,appId:WX.appId,certSerial:WX.certSerial,privateKey:pem(wxMerchant.privateKey),publicKeyId:WX.publicKeyId,publicKey:pem(wxPlatform.publicKey),apiV3Key:wxApiV3Key,allowedEmails:new Set(['nobody@example.test'])};cfg.wechatFetch=fakeWechat;
  cfg.sms={phoneHashSecret:'test-only-phone-hash-secret-3874918734'};
  cfg.smsProvider={send:async(phone,challenge)=>{smsSent.set(challenge,phone);return true;},
   verify:async(phone,challenge,code)=>smsSent.get(challenge)===phone&&code==='123456'};
  appCfg=cfg;cfg.pilotFetch=(...args)=>pilotFetch(...args);cfg.compareReferenceFetch=(...args)=>compareFetch(...args);
- service=createApp(pool,cfg,{sendMail:async m=>{sent.push(m);return {};},verify:async()=>true});await migrate(pool,service.auth);await pool.query('TRUNCATE "user",staff_members,staff_oidc_states,mail_outbox,request_limits,"rateLimit",channel_states,upstream_model_flags,upstream_watch_runs,upstream_watch_events,acceptance_profiles,agents,published_reports,identity_check_runs,identity_check_items CASCADE');appServer.on('request',service.app);
+ service=createApp(pool,cfg,{sendMail:async m=>{sent.push(m);return {};},verify:async()=>true});await migrate(pool,service.auth);await pool.query('TRUNCATE "user",staff_members,mail_outbox,request_limits,"rateLimit",channel_states,upstream_model_flags,upstream_watch_runs,upstream_watch_events,acceptance_profiles,agents,published_reports,identity_check_runs,identity_check_items CASCADE');appServer.on('request',service.app);
 });
-after(async()=>{appServer?.close();idpServer?.close();await pool?.end();if(pilotDir)await rm(pilotDir,{recursive:true,force:true});});
+after(async()=>{appServer?.close();await pool?.end();if(pilotDir)await rm(pilotDir,{recursive:true,force:true});});
 test('email must be verified; unknown identity cannot read workspace; CSRF is rejected',async()=>{
  const j=jar();assert.equal((await j.call('/api/platform/me')).status,401);
  const r=await j.call('/api/auth/sign-up/email',{method:'POST',body:{email:'unverified@example.test',password,name:'Unverified'}});assert.equal(r.status,200);assert.equal((await j.call('/api/platform/me')).status,401);
@@ -239,53 +230,76 @@ test('isolated demo journey covers personal and enterprise orders, allocation, a
  assert.equal((await other.j.call(`/api/demo/keys/${enterpriseKey.data.key.id}/usage`,{method:'POST',body:{organization_id:orgB.id,model_code:'demo-code',input_tokens:100,output_tokens:100}})).status,404);
  assert.equal((await member.j.call('/api/demo/allocations',{method:'POST',body:{organization_id:orgA.id,user_id:member.user.id,limit_yuan:500,model_codes:[]}})).status,403);
 });
-async function staffLogin(j,path='/api/staff/login?next=account',destination='/#staff-account'){
- const first=await j.call(path);assert.equal(first.status,302);
- if(path.includes('relogin=1'))assert.equal(new URL(first.location).searchParams.get('prompt'),'login');
- const code=await j.call(first.location);assert.equal(code.status,302);
- const done=await j.call(code.location);assert.equal(done.status,302);assert.equal(done.location,destination);
- return code.location;
+let staff,staffOrg;
+const fixtureUsers=new Map();
+async function fixtureRole(subject,role,permissions=role==='operations'?['business']:[]){
+ const org=appCfg.employeeCredit.organizationId;
+ await pool.query("UPDATE staff_members SET role=$2,status='active',permissions=$3 WHERE subject=$1",[subject,role,permissions]);
+ await pool.query(`UPDATE memberships m SET role=$3 FROM staff_members s WHERE s.subject=$1 AND m.user_id=s.local_user_id
+  AND m.organization_id=$2`,[subject,org,role==='platform_admin'?'owner':'member']);
 }
-let staff;
-test('real OIDC code/PKCE/nonce flow creates separate staff session; replay and cross-browser callback fail',async()=>{
- staff=jar();const callback=await staffLogin(staff,'/api/staff/login','/#console/owner/home');assert.equal((await staff.call('/api/staff/me')).data.staff.role,'platform_admin');assert.equal((await staff.call('/api/platform/me')).status,401);
- assert.equal((await jar().call(callback)).location,'/#staff?error=authentication_failed');assert.equal((await staff.call(callback)).location,'/#staff?error=authentication_failed');
- const same=await staff.call('/api/staff/me');assert.equal(same.status,200);
- const last=await staff.call('/api/staff/members/staff-owner',{method:'PATCH',body:{role:'support',status:'active'}});assert.equal(last.status,409);
+async function staffLogin(j,path='/api/staff/login?next=account',destination='/#staff-account'){
+ let local=fixtureUsers.get(identity.sub);
+ if(!local){
+  const email=identity.email, registered=await j.call('/api/auth/sign-up/email',{method:'POST',body:{email,password,name:identity.name,callbackURL:origin+'/#account'}});
+  assert.equal(registered.status,200,JSON.stringify(registered.data));
+  while(await service.mail.drain());
+  const message=sent.findLast(m=>m.to===email&&m.subject.includes('验证'));
+  const verified=await j.call(message.text.match(/https?:\/\/\S+/)[0]);assert.equal(verified.status,302);
+  local=registered.data.user;fixtureUsers.set(identity.sub,local);
+  await pool.query("INSERT INTO staff_members(subject,email,name,role,status,local_user_id) VALUES($1,$2,$3,$4,$5,$6)",
+   [identity.sub,email,local.name,identity.sub==='staff-owner'?'platform_admin':'pending',identity.sub==='staff-owner'?'active':'pending',local.id]);
+ }
+ if(!staffOrg)staffOrg=(await organization({user:local},'Internal staff fixtures')).id;
+ if(!appCfg.employeeCredit.organizationId)appCfg.employeeCredit.organizationId=staffOrg;
+ const role=(await pool.query('SELECT role FROM staff_members WHERE subject=$1',[identity.sub])).rows[0].role;
+ await pool.query(`INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,$3)
+  ON CONFLICT(organization_id,user_id) DO NOTHING`,[appCfg.employeeCredit.organizationId,local.id,role==='platform_admin'?'owner':'member']);
+ if(j.fixtureUser!==local.id||!(await j.call('/api/auth/get-session')).data?.session){
+  const signed=await j.call('/api/auth/sign-in/email',{method:'POST',body:{email:local.email,password}});
+  assert.equal(signed.status,200,JSON.stringify(signed.data));j.fixtureUser=local.id;
+ }
+ const result=await j.call(path.replace('&relogin=1',''));
+ assert.equal(result.status,302);assert.equal(result.location,destination);
+}
+test('local owner session keeps the stable staff identity and company-owner boundary',async()=>{
+ staff=jar();await staffLogin(staff,'/api/staff/login','/#boss/commerce/home');
+ assert.equal((await staff.call('/api/staff/me')).data.staff.role,'platform_admin');
+ assert.equal((await staff.call('/api/platform/me')).status,200);
+ assert.equal((await staff.call('/api/staff/callback')).status,404);
+ assert.equal((await staff.call('/api/staff/members/staff-owner',{method:'PATCH',body:{permissions:[]}})).status,403);
 });
 test('supplier lab link resumes after staff sign-in and rejects arbitrary return targets',async()=>{
- const visitor=jar();const entry=await visitor.call('/api/staff/lab/console');assert.equal(entry.status,302);assert.equal(entry.location,'/api/staff/login?next=lab');
- const first=await visitor.call(entry.location);assert.equal(first.status,302);const code=await visitor.call(first.location);assert.equal(code.status,302);const done=await visitor.call(code.location);assert.equal(done.status,302);assert.equal(done.location,'/api/staff/lab/console');
+ const visitor=jar(),entry=await visitor.call('/api/staff/lab/console');
+ assert.equal(entry.location,'/api/staff/login?next=lab');
+ assert.equal((await visitor.call(entry.location)).location,'/#staff?next=lab');
+ await staffLogin(visitor,entry.location,'/api/staff/lab/console');
  assert.equal((await visitor.call('/api/staff/lab/config')).status,200);
- const unsafe=jar();const login=await unsafe.call('/api/staff/login?next=https://example.test/');const redirect=await unsafe.call(login.location);const callback=await unsafe.call(redirect.location);assert.equal(callback.location,'/#staff-account');
+ await staffLogin(visitor,'/api/staff/login?next=https://outside.example','/#staff-account');
 });
-test('company entry resumes the selected workbench and preserves the employee permission boundary',async()=>{
+test('company entry resumes the workbench and preserves employee permissions',async()=>{
  const start='/api/staff/login?next=owner&section=customers';
- await staffLogin(jar(),start+'&relogin=1','/#console/owner/customers');
- await staffLogin(jar(),'/api/staff/login?next=owner&section=//outside.test','/#console/owner/home');
+ await staffLogin(jar(),start,'/#boss/commerce/customers');
+ await staffLogin(jar(),'/api/staff/login?next=owner&section=//outside.test','/#boss/commerce/home');
  const original=identity;
  try {
-  identity={sub:'staff-entry-employee',email:'entry-employee@example.test',name:'Entry Employee',staff_approved:true};
-  const employee=jar();
-  await staffLogin(employee,'/api/staff/login','/#staff-account');
-  assert.equal((await staff.call('/api/staff/members/staff-entry-employee',{method:'PATCH',body:{role:'operations',status:'active'}})).status,200);
+  identity={sub:'staff-entry-employee',email:'entry-employee@example.test',name:'Entry Employee'};
+  const employee=jar();await staffLogin(employee);
+  assert.equal((await employee.call('/api/staff/me')).status,403);
+  await fixtureRole(identity.sub,'operations');
   await staffLogin(employee,'/api/staff/login','/#console/business/home');
   await staffLogin(employee,'/api/staff/login?next=employee&section=vipcodes','/#console/business/vipcodes');
-  await staffLogin(employee,start,'/#console/owner/customers');
   assert.equal((await employee.call('/api/staff/workspace/access')).data.owner,false);
   assert.equal((await employee.call('/api/staff/workspace/view?surface=owner')).status,403);
   assert.equal((await employee.call('/api/staff/logout',{method:'POST',body:{}})).status,200);
   assert.equal((await employee.call('/api/staff/workspace/access')).status,401);
-  identity={...identity,staff_approved:false};
-  await staffLogin(jar(),start,'/#staff?error=authentication_failed&next=owner&section=customers');
  } finally { identity=original; }
 });
-test('VIP customer links restore the specified lead after staff OIDC login',async()=>{
+test('VIP customer links restore the specified lead after local staff login',async()=>{
  const partner='1ac344ff-74f2-48aa-bca5-a55d9f694683';
  for(const value of [partner,'https://example.test/']){
-  const browser=jar(),start=await browser.call('/api/staff/login?next=vip&partner='+encodeURIComponent(value));
-  const code=await browser.call(start.location),done=await browser.call(code.location);
-  assert.equal(done.location,'/promotion/vip.html?staff=1'+(value===partner?'&partner='+partner:''));
+  await staffLogin(jar(),'/api/staff/login?next=vip&partner='+encodeURIComponent(value),
+   '/promotion/vip.html?staff=1'+(value===partner?'&partner='+partner:''));
  }
 });
 test('supplier drafts and validation records persist with staff permissions and never become sale-ready',async()=>{
@@ -351,9 +365,9 @@ test('supplier drafts and validation records persist with staff permissions and 
  assert.equal(requested.data.validation_run_id,passingRun.data.id);assert.equal(requested.data.price_proposal_id,price.data.id);
  assert.equal((await staff.call('/api/staff/model-products/'+product.data.id+'/reviews',{method:'POST',body:{}})).status,409);
  assert.equal((await staff.call('/api/staff/model-product-reviews/'+requested.data.id+'/decision',{method:'POST',body:{status:'internally_reviewed',notes:'Self review'}})).status,409);
- identity={sub:'staff-reviewer',email:'reviewer@example.test',name:'Reviewer',staff_approved:true};const reviewer=jar();await staffLogin(reviewer);
+ identity={sub:'staff-reviewer',email:'reviewer@example.test',name:'Reviewer',};const reviewer=jar();await staffLogin(reviewer);
  assert.equal((await reviewer.call('/api/staff/model-product-reviews')).status,403);
- assert.equal((await staff.call('/api/staff/members/staff-reviewer',{method:'PATCH',body:{role:'platform_admin',status:'active'}})).status,200);
+ await fixtureRole('staff-reviewer','platform_admin');
  await staffLogin(reviewer);
  await pool.query("UPDATE model_price_proposals SET created_at=now()-interval '2 seconds' WHERE id=$1",[price.data.id]);
  const revisedPrice=await staff.call('/api/staff/price-proposals',{method:'POST',body:{...priceBody,input_yuan_per_million:'13.00'}});assert.equal(revisedPrice.status,201);
@@ -384,21 +398,15 @@ test('supplier drafts and validation records persist with staff permissions and 
  assert.equal((await staff.call('/api/staff/supplier-offers',{method:'POST',body:{supplier_id:supplierId,model_name:'Other',upstream_model_id:'other',protocol:'native',region:'CN'}})).status,409);
  const audit=(await staff.call('/api/staff/audit')).data;assert.ok(audit.some(e=>e.action==='supplier_offer.check_updated'&&e.subject_id===offerId));assert.ok(audit.some(e=>e.action==='supplier_offer.validation_recorded'&&e.subject_id===offerId));assert.ok(audit.some(e=>e.action==='model_product.created'&&e.subject_id===product.data.id));assert.ok(audit.some(e=>e.action==='model_product.review_requested'&&e.subject_id===product.data.id));assert.ok(audit.some(e=>e.action==='model_product.review_decided'&&e.subject_id===product.data.id));assert.ok(audit.some(e=>e.action==='model_price.decided'&&e.subject_id===product.data.id));assert.ok(audit.some(e=>e.action==='promotion_campaign.created'&&e.subject_id===campaign.data.id));
 });
-test('new employee requires local approval; disabled customer sessions and revoked IdP tokens stop working',async()=>{
- identity={sub:'staff-second',email:'second@example.test',name:'Second',staff_approved:true};const second=jar();await staffLogin(second);assert.equal((await second.call('/api/staff/me')).data.staff.status,'pending');assert.equal((await second.call('/api/staff/customers')).status,403);
- assert.equal((await staff.call('/api/staff/members/staff-second',{method:'PATCH',body:{role:'finance',status:'active'}})).status,200);assert.equal((await second.call('/api/staff/me')).status,401);await staffLogin(second);assert.equal((await second.call('/api/staff/customers')).status,200,'any business access can see customers');assert.equal((await second.call('/api/staff/suppliers')).status,403);assert.equal((await second.call('/api/staff/model-products')).status,403);assert.equal((await second.call('/api/staff/promotion-campaigns')).status,403);
- assert.equal((await staff.call(`/api/staff/customers/${member.user.id}/status`,{method:'POST',body:{disabled:true}})).status,200);assert.equal((await member.j.call('/api/platform/me')).status,401);
- revoked=true;assert.equal((await staff.call('/api/staff/me')).status,401);revoked=false;
-});
-test('staff reads reuse a recent identity check while writes always ask the provider',async()=>{
- const session=jar();await staffLogin(session);appCfg.staffRecheckMs=60000;
+test('staff checks local status for reads and writes and disabled customer sessions stop working',async()=>{
+ const staffAccount=await staff.call('/api/staff/me');assert.equal(staffAccount.status,200);
+ assert.equal((await staff.call(`/api/staff/customers/${member.user.id}/status`,{method:'POST',body:{disabled:true}})).status,200);
+ assert.equal((await member.j.call('/api/platform/me')).status,401);
+ await pool.query("UPDATE staff_members SET status='suspended' WHERE subject='staff-owner'");
  try{
-  assert.equal((await session.call('/api/staff/me')).status,200);
-  revoked=true;
-  assert.equal((await session.call('/api/staff/me')).status,200,'a read inside the window reuses the approval');
-  assert.equal((await session.call('/api/staff/customers/00000000-0000-4000-8000-000000000000/status',{method:'POST',body:{disabled:false}})).status,401,'a write checks the provider again');
-  assert.equal((await session.call('/api/staff/me')).status,401);
- }finally{revoked=false;appCfg.staffRecheckMs=0;}
+  assert.equal((await staff.call('/api/staff/me')).status,403);
+  assert.equal((await staff.call('/api/staff/customers/00000000-0000-4000-8000-000000000000/status',{method:'POST',body:{disabled:false}})).status,403);
+ }finally{await pool.query("UPDATE staff_members SET status='active' WHERE subject='staff-owner'");}
 });
 test('password recovery consumes the token and revokes all previous sessions',async()=>{
  const recovery=await user('recovery');const request=await recovery.j.call('/api/auth/request-password-reset',{method:'POST',body:{email:recovery.email,redirectTo:origin+'/#reset-password'}});assert.equal(request.status,200);while(await service.mail.drain());
@@ -444,6 +452,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
  const boss=await user('company-boss'),staffer=await user('company-staff'),outsider=await user('company-outsider');
  const company=await organization(boss,'Company'),link=await joinLink(boss,company);await applyAndApprove(boss,company,staffer,link);
  await organization(outsider,'Self Serve Inc');
+ appCfg.employeeCredit.organizationId='';
  assert.equal((await staffer.j.call('/api/employee-credit/status')).data.enabled,false,'disabled until configured');
  await pool.query("INSERT INTO staff_members(subject,email,name) VALUES('credit-fixture','credit@example.test','Credit') ON CONFLICT DO NOTHING");
  const supplier=(await pool.query("INSERT INTO supplier_lab_suppliers(name,kind,created_by) VALUES('KerAPI credit fixture','supplier','credit-fixture') RETURNING id")).rows[0].id;
@@ -712,7 +721,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
       {const r=await flash();assert.equal(r.status,429);assert.deepEqual(seen,[primary,backup],'the duplicate is skipped');}
       await pool.query('DELETE FROM supplier_lab_endpoints WHERE credential_id=$1',[dup]);await pool.query('DELETE FROM supplier_lab_credentials WHERE id=$1',[dup]);
       // An official standby key (docs/14-gateway-settings.md F5): its own key, mapped model by model, tried after KerAPI.
-      {const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+      {const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
        const add=body=>ops.call('/api/staff/lab/standby-keys',{method:'POST',body}),official=[];
        pilotFetch=async(url,o)=>{const u=String(url);
         if(u==='https://api.deepseek.com/models')return new Response(JSON.stringify({data:[{id:'deepseek-chat'},{id:'deepseek-reasoner'}]}),{status:200});
@@ -745,7 +754,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
        {const before=official.length;assert.equal((await flash()).status,502,'disabled: KerAPI failures reach the caller again');assert.equal(official.length,before);}
        assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_events WHERE action='gateway.standby_key_added'")).rows[0].n,2);}
       pilotFetch=before;await pool.query('DELETE FROM request_limits');}
-     const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+     const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
      const ov=await ops.call('/api/staff/lab/overview');assert.equal(ov.status,200,JSON.stringify(ov.data));assert.ok(ov.data.credentials.some(c=>c.id===credential&&c.failed_24h>=1));assert.ok(ov.data.models.some(m=>m.id==='deepseek-flash'&&m.routed&&m.fallbacks.length>=1));assert.ok(Array.isArray(ov.data.risks));
      assert.equal((await ops.call('/api/staff/lab/credentials/'+standby+'/priority',{method:'POST',body:{role:'primary'}})).status,200);assert.equal((await pool.query('SELECT priority FROM supplier_lab_credentials WHERE id=$1',[credential])).rows[0].priority,2,'the old primary becomes standby');
      assert.equal((await ops.call('/api/staff/lab/credentials/'+standby+'/priority',{method:'POST',body:{role:'boss'}})).status,400);assert.equal((await staffer.j.call('/api/staff/lab/overview')).status,401);
@@ -768,7 +777,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
      await pool.query('UPDATE supplier_lab_credentials SET disabled_at=now() WHERE id=$1',[standby]);}
 
  {// Agent 检测：在员工 Key 上开录制会话、按功能打标，再把录到的请求回放到指定 Key；网关拒绝的也记下来
-  const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+  const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
   const saved=pilotFetch;const reply=()=>new Response(JSON.stringify({choices:[{message:{content:'收到'}}],usage:{prompt_tokens:5,completion_tokens:1}}),{status:200,headers:{'content-type':'application/json'}});
   pilotFetch=async()=>reply();
   const wb=(body,key=created.data.secret)=>jar().call('/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+key,'user-agent':'WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0'},body:{...glmBody,...body}});
@@ -810,7 +819,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
   }finally{pilotFetch=saved;}}
 
  {// Agent 对比：评测 Key 走网关但不计员工额度，记完整对话；按任务打标；B 路手贴；盲评两次换位；人工盲投
-  const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+  const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
   const savedHosts=process.env.SUPPLIER_LAB_ALLOWED_HOSTS;process.env.SUPPLIER_LAB_ALLOWED_HOSTS='api.deepseek.com,kerapi.cn';
   const saved=pilotFetch;const reply=c=>new Response(JSON.stringify({choices:[{message:{content:c}}],usage:{prompt_tokens:7,completion_tokens:3}}),{status:200,headers:{'content-type':'application/json'}});
   pilotFetch=async(url,options)=>{const b=JSON.parse(options.body);
@@ -872,7 +881,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
   pilotFetch=beforeLimits;
   await pool.query('DELETE FROM employee_calls WHERE id=ANY($1)',[inFlight]);await pool.query('DELETE FROM request_limits');}
  // Company-wide gate and per-organization limits (docs/14-gateway-settings.md C6/C10).
- {const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+ {const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
   const limits=(body)=>ops.call('/api/staff/lab/gateway-limits',{method:'POST',body}),orgLimits=(org,body)=>ops.call('/api/staff/lab/gateway-limits/organizations/'+org,{method:'POST',body});
   await pool.query('DELETE FROM request_limits');await pool.query('UPDATE employee_credit_accounts SET granted_yuan=granted_yuan+5 WHERE user_id=$1',[staffer.user.id]);
   await pool.query('UPDATE organizations SET tpm=NULL WHERE id=$1',[company.id]);
@@ -926,7 +935,7 @@ test('employee credit is one-time, company-only, reserved before calling and cha
 });
 test('official price watch is technical-staff only, compares fixtures, never writes the catalog',async()=>{
  assert.equal((await jar().call('/api/staff/lab/official-prices')).status,401);
- const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+ const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
  const empty=await ops.call('/api/staff/lab/official-prices');assert.equal(empty.status,200,JSON.stringify(empty.data));
  assert.ok(String(empty.data.note).includes('不自动改价'));assert.ok(empty.data.holidays.years.some(y=>y.year===2026));
  assert.ok(empty.data.catalog.some(m=>m.id==='deepseek-flash'&&m.rates.input==='1'));
@@ -945,7 +954,7 @@ test('official price watch is technical-staff only, compares fixtures, never wri
 
 test('cloud cost and capacity page reads real gateway calls, is technical-staff only and never echoes secrets',async()=>{
  assert.equal((await jar().call('/api/staff/capacity')).status,401);
- const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};const ops=jar();await staffLogin(ops);identity=savedIdentity;
+ const savedIdentity=identity;identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const ops=jar();await staffLogin(ops);identity=savedIdentity;
  const r=await ops.call('/api/staff/capacity?days=7');assert.equal(r.status,200,JSON.stringify(r.data));
  const calls=(await pool.query("SELECT count(*)::int AS n FROM employee_calls WHERE created_at>=now()-interval '7 days'")).rows[0].n;
  assert.ok(calls>0);assert.equal(r.data.usage.calls,calls);assert.ok(r.data.usage.peak_concurrency>=1);
@@ -963,7 +972,7 @@ test('back office: two switches, tickets, channel pause and budgeted stress runs
  // The enterprise-upgrade flow is gone: no way to apply, nothing to review.
  assert.equal((await u.j.call('/api/platform/upgrade',{method:'POST',body:{legal_name:'x'}})).status,404);
  assert.equal((await jar().call('/api/staff/workspace/business')).status,401);
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const biz=(await admin.call('/api/staff/workspace/business')).data;assert.equal(biz.upgrades,undefined);assert.ok(biz.models.length>=1&&biz.models.every(m=>m.routed),'only models some upstream serves are listed');
  assert.equal((await admin.call('/api/staff/upgrades/00000000-0000-0000-0000-000000000000/approve',{method:'POST',body:{}})).status,404);
  const ticket=await other.j.call('/api/support/tickets',{method:'POST',body:{subject:'调用失败',body:'GLM 返回 500'}});assert.equal(ticket.status,201);assert.equal((await u.j.call('/api/support/tickets')).data.length,0,'tickets are private');
@@ -1168,7 +1177,7 @@ test('back office: two switches, tickets, channel pause and budgeted stress runs
   }finally{pilotFetch=saved;}}
 });
 test('pack refunds return only red cash with no fee, forfeit green, survive rejection and replay',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('refund-buyer');appCfg.alipay.allowedEmails.add(buyer.email);
  // Full-price pack ¥30: face 3000, cash 3000, no gift. Green forfeiture is covered in the discounted-flow test.
  const order=(await buyer.j.call('/api/billing/personal/alipay-orders',{method:'POST',body:{amount_fen:3000,idempotency_key:'refund-order-key-0001'}})).data.order;
@@ -1214,7 +1223,7 @@ test('pack refunds return only red cash with no fee, forfeit green, survive reje
 });
 
 test('cash-first checkout keeps ¥100 cash and gives ¥200 credit with a regular 50% promotion',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};
  await staffLogin(jar());
  const buyer=await user('cash-first');appCfg.alipay.allowedEmails.add(buyer.email);
  const post=(path,body)=>buyer.j.call(path,{method:'POST',body});
@@ -1246,7 +1255,7 @@ test('cash-first checkout keeps ¥100 cash and gives ¥200 credit with a regular
  assert.deepEqual([legacy.data.amount_fen,legacy.data.face_fen],[10000,10000]);
 });
 test('discounted checkout retains three amounts and multi-model Keys share ceilings without overdrawing the wallet',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};
  const admin=jar();await staffLogin(admin);
  const buyer=await user('billing-journeys');appCfg.alipay.allowedEmails.add(buyer.email);
  const previous=appCfg.customerPaid;
@@ -1334,7 +1343,7 @@ test('discounted checkout retains three amounts and multi-model Keys share ceili
 });
 
 test('invoicing a recharge locks out refunds; voiding the invoice releases them',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('invoice-lock-buyer');appCfg.alipay.allowedEmails.add(buyer.email);
  const order=(await buyer.j.call('/api/billing/personal/alipay-orders',{method:'POST',body:{amount_fen:3000,idempotency_key:'invoice-lock-order-001'}})).data.order;
  const out=(await pool.query('SELECT out_trade_no FROM payment_orders WHERE id=$1',[order.id])).rows[0];seedAlipayTrade(out.out_trade_no,'30.00').status='TRADE_SUCCESS';
@@ -1363,12 +1372,12 @@ test('invoicing a recharge locks out refunds; voiding the invoice releases them'
 
 test('sign out revokes persistent customer session',async()=>{assert.equal((await owner.j.call('/api/auth/sign-out',{method:'POST',body:{}})).status,200);assert.equal((await owner.j.call('/api/platform/me')).status,401);});
 test('two workspaces share credentials, actual acceptance and fail-closed catalog releases',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};
  const admin=jar();await staffLogin(admin);
  for(const path of ['/api/staff/console','/api/staff/console.js','/api/staff/workspace/view','/api/staff/lab/view','/api/staff/workspace/bridge.js'])assert.equal((await admin.call(path)).status,200,path);
  assert.equal((await jar().call('/api/staff/console')).location,'/api/staff/login?next=business');
- identity={sub:'technical-fixture',email:'technical@example.test',name:'Technician',staff_approved:true};const tech=jar();await staffLogin(tech);
- assert.equal((await admin.call('/api/staff/members/technical-fixture',{method:'PATCH',body:{role:'support',status:'active'}})).status,200);await staffLogin(tech);
+ identity={sub:'technical-fixture',email:'technical@example.test',name:'Technician',};const tech=jar();await staffLogin(tech);
+ await fixtureRole('technical-fixture','support');await staffLogin(tech);
  assert.equal((await tech.call('/api/staff/lab/config')).status,403);assert.equal((await tech.call('/api/staff/lab/view')).status,403);assert.equal((await tech.call('/api/staff/observability')).status,403);assert.equal((await jar().call('/api/staff/observability')).status,401);
  assert.equal((await admin.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:true}})).status,410);
  assert.equal((await tech.call('/api/staff/members/technical-fixture/technical-access',{method:'PUT',body:{enabled:true}})).status,403);
@@ -1376,7 +1385,7 @@ test('two workspaces share credentials, actual acceptance and fail-closed catalo
  assert.equal((await tech.call('/api/staff/me')).data.staff.technical_access,false);
  assert.equal((await admin.call('/api/staff/members')).data.find(m=>m.subject==='technical-fixture').technical_access,false);
  assert.equal((await tech.call('/api/staff/lab/config')).status,403,'legacy technical flag does not widen employee access');
- await admin.call('/api/staff/members/technical-fixture',{method:'PATCH',body:{role:'platform_admin',status:'active'}});await staffLogin(tech);
+ await fixtureRole('technical-fixture','platform_admin');await staffLogin(tech);
  assert.equal((await tech.call('/api/staff/lab/config')).status,200);assert.equal((await tech.call('/api/staff/observability')).status,200);
  appCfg.metricsFile=join(pilotDir,'metrics.json');await writeFile(appCfg.metricsFile,JSON.stringify({schema:1,collected_at:new Date().toISOString(),cpu_percent:12,network:{interface:'eth0',rx_bps:0},services:[],secret:'never-forward-this'}));const observed=await tech.call('/api/staff/observability');assert.equal(observed.data.status,'ok');assert.equal(observed.data.cpu_percent,12);assert.ok(!JSON.stringify(observed.data).includes('never-forward-this'));
  assert.equal((await tech.call('/api/staff/suppliers',{method:'POST',body:{}})).status,400,'business access reaches validation');
@@ -1562,7 +1571,7 @@ test('wechat native recharge credits the exact amount once, only after a signed 
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_events WHERE action='billing.recharge.wechat_paid' AND subject_id=ANY($1)",[[created.data.order.id,second.id]])).rows[0].n,2);
 });
 test('wechat pack refunds settle by signed notification and restore rejected reservations',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('wx-refund-buyer');appCfg.wechat.allowedEmails.add(buyer.email);
  const order=(await buyer.j.call('/api/billing/personal/wechat-orders',{method:'POST',body:{amount_fen:3000,idempotency_key:'wx-refund-order-0001'}})).data.order;
  const o=(await pool.query('SELECT out_trade_no FROM payment_orders WHERE id=$1',[order.id])).rows[0];wxTrades.get(o.out_trade_no).state='SUCCESS';
@@ -1616,9 +1625,9 @@ test('GLM reasoning effort is translated to values GLM accepts',()=>{
  assert.equal(send('deepseek-flash',undefined,{response_format:{type:'json_schema',json_schema:{name:'r',schema}}}).response_format.type,'json_schema','DeepSeek keeps json_schema');
 });
 test('business console: finance switch, codes, CRM, invoices against paid money, discount approval, first-line replies',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
- identity={sub:'biz-fixture',email:'biz@example.test',name:'Biz',staff_approved:true};const biz=jar();await staffLogin(biz);
- assert.equal((await admin.call('/api/staff/members/biz-fixture',{method:'PATCH',body:{role:'operations',status:'active'}})).status,200);await staffLogin(biz);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
+ identity={sub:'biz-fixture',email:'biz@example.test',name:'Biz',};const biz=jar();await staffLogin(biz);
+ await fixtureRole('biz-fixture','operations');await staffLogin(biz);
  const post=(j,path,body={})=>j.call(path,{method:'POST',body});
 
  // Finance is a third switch: a business employee sees no revenue, cost, invoice or refund data.
@@ -1777,13 +1786,13 @@ test('list-credit refund formula and dual-approval bank transfer',async()=>{
  assert.equal(refundCashFen({faceFen:10000,cashPaidFen:3000,remainingFen:7000,consumedCashFen:3000,hasIssuedInvoice:false}).code,'red_exhausted');
  assert.equal(refundCashFen({faceFen:100,cashPaidFen:30,remainingFen:90,consumedCashFen:10,hasIssuedInvoice:false}).netFen,20);
 
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
- identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',staff_approved:true};const fa=jar();await staffLogin(fa);
- identity={sub:'finance-b',email:'finance-b@example.test',name:'Finance B',staff_approved:true};const fb=jar();await staffLogin(fb);
- assert.equal((await admin.call('/api/staff/members/finance-a',{method:'PATCH',body:{role:'platform_admin',status:'active'}})).status,200);
- assert.equal((await admin.call('/api/staff/members/finance-b',{method:'PATCH',body:{role:'platform_admin',status:'active'}})).status,200);
- identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',staff_approved:true};await staffLogin(fa);
- identity={sub:'finance-b',email:'finance-b@example.test',name:'Finance B',staff_approved:true};await staffLogin(fb);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
+ identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',};const fa=jar();await staffLogin(fa);
+ identity={sub:'finance-b',email:'finance-b@example.test',name:'Finance B',};const fb=jar();await staffLogin(fb);
+ await fixtureRole('finance-a','platform_admin');
+ await fixtureRole('finance-b','platform_admin');
+ identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',};await staffLogin(fa);
+ identity={sub:'finance-b',email:'finance-b@example.test',name:'Finance B',};await staffLogin(fb);
  assert.equal((await admin.call('/api/staff/members/finance-a/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
  assert.equal((await admin.call('/api/staff/members/finance-b/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
 
@@ -1816,7 +1825,7 @@ test('list-credit refund formula and dual-approval bank transfer',async()=>{
 test('ordinary customer: discounted purchase, signed payment, scoped key, shared gateway, precise usage and refund',async()=>{
  const {creditPaidOrder}=await import('../src/payments.mjs');
  const {settlePaidCall,refundQuote}=await import('../src/pack-ledger.mjs');
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('paid-flow'),other=await user('paid-other');appCfg.alipay.allowedEmails.add(buyer.email);
  appCfg.customerPaid={enabled:true,models:['deepseek-flash']};
  await pool.query("UPDATE channel_states SET paused=false WHERE model_id='deepseek-flash'");
@@ -1959,7 +1968,7 @@ test('ordinary customer: discounted purchase, signed payment, scoped key, shared
 
 
 test('payment rounding, actual channel cost isolation and audited admin waiver',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('rounding-buyer');appCfg.alipay.allowedEmails.add(buyer.email);
  const order=(await buyer.j.call('/api/billing/personal/alipay-orders',{method:'POST',body:{face_fen:500,idempotency_key:'rounding-order-key-001'}})).data.order;
  const o=(await pool.query('SELECT out_trade_no,account_id FROM payment_orders WHERE id=$1',[order.id])).rows[0];seedAlipayTrade(o.out_trade_no,'5.00').status='TRADE_SUCCESS';
@@ -1984,8 +1993,8 @@ test('payment rounding, actual channel cost isolation and audited admin waiver',
  assert.equal(listing.customers.find(c=>c.email===buyer.email).received_fen,'500');
  // No fee percentage or waiver anymore: refund is always the full red remainder.
  assert.equal((await admin.call(path+'/refund-quote?fee_percent=0')).data.net_fen,'500');
- identity={sub:'fee-finance-fixture',email:'fee-finance@example.test',name:'Finance',staff_approved:true};const financeStaff=jar();await staffLogin(financeStaff);
- await admin.call('/api/staff/members/fee-finance-fixture',{method:'PATCH',body:{role:'operations',status:'active'}});
+ identity={sub:'fee-finance-fixture',email:'fee-finance@example.test',name:'Finance',};const financeStaff=jar();await staffLogin(financeStaff);
+ await fixtureRole('fee-finance-fixture','operations');
  assert.equal((await admin.call('/api/staff/members/fee-finance-fixture/finance-access',{method:'PUT',body:{enabled:true}})).status,410);
  await pool.query("INSERT INTO staff_finance_access(subject,granted_by) VALUES('fee-finance-fixture','staff-owner') ON CONFLICT(subject) DO NOTHING");await staffLogin(financeStaff);
  assert.equal((await financeStaff.call(path+'/refund-quote')).status,403);
@@ -2004,7 +2013,7 @@ test('payment rounding, actual channel cost isolation and audited admin waiver',
 });
 
 test('Alipay statement reconciliation is idempotent, preserves manual corrections and customer credit',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('bill-buyer');appCfg.alipay.allowedEmails.add(buyer.email);
  const order=(await buyer.j.call('/api/billing/personal/alipay-orders',{method:'POST',body:{face_fen:500,idempotency_key:'bill-order-key-001'}})).data.order;
  let o=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[order.id])).rows[0];seedAlipayTrade(o.out_trade_no,'5.00').status='TRADE_SUCCESS';await buyer.j.call('/api/billing/alipay-orders/'+order.id);
@@ -2047,7 +2056,7 @@ test('Alipay statement reconciliation is idempotent, preserves manual correction
 
 test('WeChat statements reconcile receipt and cross-month refund fees exactly once without customer postings',async()=>{
  const {applyWechatStatement,syncWechatBill}=await import('../src/wechat-bills.mjs');
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const buyer=await user('wx-bill-buyer');appCfg.wechat.allowedEmails.add(buyer.email);
  const order=(await buyer.j.call('/api/billing/personal/wechat-orders',{method:'POST',body:{amount_fen:500,idempotency_key:'wx-bill-order-0001'}})).data.order;
  let o=(await pool.query('SELECT * FROM payment_orders WHERE id=$1',[order.id])).rows[0];wxTrades.get(o.out_trade_no).state='SUCCESS';await buyer.j.call('/api/billing/payment-orders/'+order.id);
@@ -2094,8 +2103,8 @@ test('WeChat statements reconcile receipt and cross-month refund fees exactly on
 });
 
 test('corporate transfer notices remain uncredited until independent review, isolated and duplicate-safe',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
- identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',staff_approved:true};const fa=jar();await staffLogin(fa);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Owner',};const admin=jar();await staffLogin(admin);
+ identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',};const fa=jar();await staffLogin(fa);
  const buyer=await user('bank-notice'),stranger=await user('bank-outsider'),org=await organization(buyer,'Notice Enterprise');
  const path=`/api/billing/organizations/${org.id}`,today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date()),post=(j,path,b)=>j.call(path,{method:'POST',body:b});
  const claim={cash_yuan:'100.01',paid_on:today,payer_name:'Notice Enterprise',payer_reference:'PAYER-100',note:'contract 1',idempotency_key:'notice-000001'};
@@ -2133,9 +2142,9 @@ test('corporate transfer notices remain uncredited until independent review, iso
 });
 
 test('only platform admins may self-review bank transfers, with durable role and audit evidence',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
- identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',staff_approved:true};const finance=jar();await staffLogin(finance);
- await admin.call('/api/staff/members/finance-a',{method:'PATCH',body:{role:'operations',status:'active'}});await staffLogin(finance);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Owner',};const admin=jar();await staffLogin(admin);
+ identity={sub:'finance-a',email:'finance-a@example.test',name:'Finance A',};const finance=jar();await staffLogin(finance);
+ await fixtureRole('finance-a','operations');await staffLogin(finance);
  const buyer=await user('bank-admin-review'),org=await organization(buyer,'Admin Review Enterprise');
  const customers=(await admin.call('/api/staff/business/customers')).data.customers,c=customers.find(c=>c.organization_id===org.id);
  const post=(j,path,body={})=>j.call(path,{method:'POST',body}),path='/api/staff/business/bank-transfers';
@@ -2249,7 +2258,7 @@ test('shared finance matching preserves duplicate bills, cross-month matches and
 });
 
 test('customer usage preaggregation matches direct call counts for personal and enterprise customers',async()=>{
- identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',staff_approved:true};revoked=false;const admin=jar();await staffLogin(admin);
+ identity={sub:'staff-owner',email:'owner@example.test',name:'Test Owner',};const admin=jar();await staffLogin(admin);
  const response=await admin.call('/api/staff/business/customers');assert.equal(response.status,200);
  for(const c of response.data.customers){
   const expected=(await pool.query("SELECT count(*)::int AS calls,max(e.created_at) AS latest FROM employee_calls e WHERE e.created_at>=now()-interval '30 days' AND (e.owner_id=$1 OR e.owner_id IN (SELECT a.user_id FROM employee_credit_accounts a WHERE a.organization_id=$2))",[c.user_id,c.organization_id])).rows[0];

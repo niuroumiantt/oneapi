@@ -18,7 +18,7 @@ test('promotion funnel counts visits, new sign-ups and payments per employee',{s
  const cfg={origin:'http://127.0.0.1',secret:'promo-funnel-test-secret-1234567890123',production:false};
  await migrate(pool,customerAuth(pool,cfg,{queue:async()=>{throw Error('No real mail');}}));
  const tag=randomUUID().slice(0,8),alice='alice-'+tag,bob='bob-'+tag,boss='boss-'+tag;
- for(const [subject,role] of [[alice,'operations'],[bob,'operations'],[boss,'platform_admin']])await pool.query("INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$1,$3,'active')",[subject,subject+'@example.test',role]);
+ for(const [subject,role] of [[alice,'operations'],[bob,'operations'],[boss,'platform_admin']])await pool.query("INSERT INTO staff_members(subject,email,name,role,status,permissions) VALUES($1,$2,$1,$3,'active',$4)",[subject,subject+'@example.test',role,role==='operations'?['business']:[]]);
  const fresh='fresh-'+tag,stale='stale-'+tag;
  await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[fresh,fresh+'@example.test']);
  await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now()-interval \'30 days\',now(),false,false)',[stale,stale+'@example.test']);

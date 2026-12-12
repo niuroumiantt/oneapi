@@ -19,7 +19,7 @@ test('trial credit: sales ask, the boss approves, a free pack appears and expire
  const cfg={origin:'http://127.0.0.1',secret:'trial-credit-test-secret-12345678901234',production:false};
  await migrate(pool,customerAuth(pool,cfg,{queue:async()=>{throw Error('No real mail');}}));
  const tag=randomUUID().slice(0,8),alice='alice-'+tag,bob='bob-'+tag,boss='boss-'+tag;
- for(const [subject,role] of [[alice,'operations'],[bob,'operations'],[boss,'platform_admin']])await pool.query("INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$1,$3,'active')",[subject,subject+'@example.test',role]);
+ for(const [subject,role] of [[alice,'operations'],[bob,'operations'],[boss,'platform_admin']])await pool.query("INSERT INTO staff_members(subject,email,name,role,status,permissions) VALUES($1,$2,$1,$3,'active',$4)",[subject,subject+'@example.test',role,role==='operations'?['business']:[]]);
  const mine='mine-'+tag,theirs='theirs-'+tag,payer='payer-'+tag,second='second-'+tag;
  for(const u of [mine,theirs,payer,second])await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[u,u+'@example.test']);
  const touch=(user,owner,code)=>pool.query("INSERT INTO promo_touches(kind,code,owner_subject,visitor,user_id,attached_at) VALUES('direct',$1,$2,$3,$4,now())",[code,owner,randomUUID().replaceAll('-',''),user]);

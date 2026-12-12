@@ -2,8 +2,14 @@ import { createHash, randomBytes, createCipheriv, createDecipheriv, hkdfSync } f
 import { isIP } from 'node:net';
 import { mergeHolidays } from './china-holidays.mjs';
 export class HttpError extends Error { constructor(status,message,code){super(message);this.status=status;if(code)this.code=code;} }
-// Back-office access is two switches: business (any assigned role) and technical.
-export const hasBusiness=staff=>staff?.status==='active'&&staff.role!=='pending';
+export const staffPermissions=['business','finance','technical'];
+export const hasStaffPermission=(staff,permission)=>staff?.status==='active'&&staff.role!=='pending'&&
+ (staff.role==='platform_admin'||(staff.permissions??(['operations','supply','finance','support'].includes(staff.role)?['business']:[])).includes(permission));
+export const hasBusiness=staff=>hasStaffPermission(staff,'business');
+export function requestedStaffPermissions(value){
+ if(!Array.isArray(value)||value.some(permission=>!staffPermissions.includes(permission)))throw new HttpError(400,'员工权限不正确');
+ return staffPermissions.filter(permission=>value.includes(permission));
+}
 export const hash=v=>createHash('sha256').update(v).digest('hex');
 export const token=()=>randomBytes(32).toString('base64url');
 export function text(value,label,max=100){if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw new HttpError(400,`${label}格式不正确`);return value.trim();}
@@ -45,5 +51,5 @@ export function config(env=process.env){
 
  // Holidays: built-in State Council 放假 days ∪ EMPLOYEE_CREDIT_HOLIDAYS (env only adds temporary dates).
  const envHolidays=(env.EMPLOYEE_CREDIT_HOLIDAYS||'').split(',').map(x=>x.trim()).filter(Boolean);
- return {origin,production,alipay,wechat,sms:smsConfig(env),cw:{enabled:env.CW_ENABLED==='true',paymentNoticeEmail:env.CW_PAYMENT_NOTICE_EMAIL||(production&&new URL(origin).hostname==='semifly.cn'?'sales@glocalstorage.com':'')},customerPaid:{usagePrices,personalCatalogModels,enabled:env.CUSTOMER_PAID_ENABLED==='true',models:(env.CUSTOMER_PAID_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},employeeCredit:{organizationId:env.EMPLOYEE_CREDIT_ORG_ID||'',holidays:mergeHolidays(envHolidays)},pilot:{emails:new Set((env.PILOT_USER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),keyFile:env.PILOT_DEEPSEEK_KEY_FILE||''},secret:env.BETTER_AUTH_SECRET,databaseURL:env.DATABASE_URL,port:Number(env.PORT||4180),staffIssuer:env.STAFF_OIDC_ISSUER,staffClientId:env.STAFF_OIDC_CLIENT_ID,staffClientSecret:env.STAFF_OIDC_CLIENT_SECRET,bootstrapSub:env.STAFF_BOOTSTRAP_SUB||'',bankTransfer,smtp:{host:env.SMTP_HOST,port:Number(env.SMTP_PORT||465),secure:env.SMTP_PORT!=='587',auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD}},mailFrom:env.SMTP_FROM||env.SMTP_USER,source:env.SOURCE_SHA||'local'};
+ return {origin,production,alipay,wechat,sms:smsConfig(env),cw:{enabled:env.CW_ENABLED==='true',paymentNoticeEmail:env.CW_PAYMENT_NOTICE_EMAIL||(production&&new URL(origin).hostname==='semifly.cn'?'sales@glocalstorage.com':'')},customerPaid:{usagePrices,personalCatalogModels,enabled:env.CUSTOMER_PAID_ENABLED==='true',models:(env.CUSTOMER_PAID_MODELS||'').split(',').map(x=>x.trim()).filter(Boolean)},employeeCredit:{organizationId:env.EMPLOYEE_CREDIT_ORG_ID||'',holidays:mergeHolidays(envHolidays)},pilot:{emails:new Set((env.PILOT_USER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),keyFile:env.PILOT_DEEPSEEK_KEY_FILE||''},secret:env.BETTER_AUTH_SECRET,databaseURL:env.DATABASE_URL,port:Number(env.PORT||4180),bankTransfer,smtp:{host:env.SMTP_HOST,port:Number(env.SMTP_PORT||465),secure:env.SMTP_PORT!=='587',auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD}},mailFrom:env.SMTP_FROM||env.SMTP_USER,source:env.SOURCE_SHA||'local'};
 }

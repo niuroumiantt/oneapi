@@ -1,6 +1,6 @@
 import {returnUnusedCredit} from './company-credit.mjs';
 import { randomUUID } from 'node:crypto';
-import { HttpError,id,text,token,hash,vault,transaction,audit } from './core.mjs';
+import { HttpError,id,text,token,hash,vault,transaction,audit,hasStaffPermission,requestedStaffPermissions } from './core.mjs';
 import {isCompanyEmployeeEmail} from './company-identity.mjs';
 import {accountEmail} from './email-template.mjs';
 export const roles=['owner','admin','department_admin','billing','member'];
@@ -25,14 +25,18 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   const row=(await db.query('SELECT name FROM organization_departments WHERE organization_id=$1 AND lower(name)=lower($2)',[org,name])).rows[0];
   if(!row)throw new HttpError(400,'请从企业的部门列表中选择');return row.name;
  }
- // Company membership changes never mutate personal login or platform-owner access.
- async function syncEmployeeStaff(db,org,user,status){
-  if(org!==cfg.employeeCredit?.organizationId)return [];
-  // Re-enabling is an employee approval, including previously pending staff.
-  const staff=(await db.query(`UPDATE staff_members s SET status=$2,role=CASE WHEN $2='active' THEN 'operations' ELSE s.role END
-   FROM "user" u WHERE u.id=$1 AND u."emailVerified" AND lower(u.email)=lower(s.email) AND s.role<>'platform_admin' RETURNING s.subject`,[user,status])).rows;
-  for(const s of staff)await db.query('DELETE FROM staff_sessions WHERE subject=$1',[s.subject]);
-  return staff;
+ const isCompanyOrg=org=>org===cfg.employeeCredit?.organizationId;
+ async function requireCompanyOwner(db,req,actor){
+  if(!isCompanyOrg(actor.organization_id))return;
+  if(actor.role!=='owner'||!req.staff||!(await db.query(
+   "SELECT 1 FROM staff_members WHERE subject=$1 AND local_user_id=$2 AND role='platform_admin' AND status='active'",
+   [req.staff.subject,actor.user_id]
+  )).rowCount)throw new HttpError(403,'请用老板账号在员工管理中操作');
+ }
+ async function setEmployeeStatus(db,org,user,status){
+  if(!isCompanyOrg(org))return;
+  await db.query("UPDATE staff_members SET status=$2 WHERE local_user_id=$1 AND role<>'platform_admin'",[user,status]);
+  if(status==='suspended')await db.query('UPDATE session SET "staffPasswordAt"=NULL WHERE "userId"=$1',[user]);
  }
  const departmentName=value=>{const name=text(value,'部门名称',40).trim();if(!name)throw new HttpError(400,'部门名称不能为空');return name;};
  async function manager(db,org,user){const actor=await member(db,org,user,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可以管理部门');return actor;}
@@ -41,7 +45,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  }
  app.get(prefix+'/me',requireCustomer,async(req,res)=>{
   const orgs=(await pool.query('SELECT o.id,o.name,m.role,m.department FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=$1 AND m.status=\'active\' ORDER BY o.created_at',[req.customer.id])).rows;
-  const staff=(await pool.query("SELECT s.role FROM staff_members s WHERE lower(s.email)=lower($1) AND s.status='active' LIMIT 1",[req.customer.email])).rows[0];
+  const staff=(await pool.query("SELECT s.role,s.status,s.permissions FROM staff_members s WHERE s.local_user_id=$1 AND s.status='active'",[req.customer.id])).rows[0];
   const upgrade=(await pool.query('SELECT status,reject_reason,organization_id,legal_name FROM account_upgrade_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',[req.customer.id])).rows[0]||null;
   const personalAssets=(await pool.query('SELECT EXISTS(SELECT 1 FROM billing_accounts WHERE owner_id=$1 AND cash_balance_fen>0) AS present',[req.customer.id])).rows[0].present;
   // VIP identity badge / workbench entry follows staff Approve (status=active), not interview-confirmed.
@@ -53,7 +57,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
    user:{...req.customer,vip,company_employee:companyEmployee},
    upgrade,personal_assets:personalAssets,
    organizations:orgs.map(o=>({...o,is_manager:isManager(o.role),company_workspace:o.id===cfg.employeeCredit?.organizationId?(o.role==='owner'?'owner':'employee'):undefined})),
-   backoffice:{business:Boolean(staff&&staff.role!=='pending'),technical:Boolean(staff&&staff.role==='platform_admin')},
+   backoffice:{business:hasStaffPermission(staff,'business'),technical:hasStaffPermission(staff,'technical'),finance:hasStaffPermission(staff,'finance')},
    capabilities:{identity:true,payments:false,inference:false}
   });
  });
@@ -66,14 +70,15 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   const args=[m.organization_id];if(conditions)args.push(req.customer.id);
   const members=(await pool.query('SELECT m.id,m.user_id,m.role,m.department,m.status,m.created_at,u.name,u.email FROM memberships m JOIN "user" u ON u.id=m.user_id WHERE m.organization_id=$1'+conditions+' ORDER BY m.created_at',args)).rows;
   let joinLinks=[],joinRequests=[];if(isManager(m.role)){
-   joinLinks=(await pool.query("SELECT id,token_secret,status,expires_at,created_at,recipient_email FROM organization_join_links WHERE organization_id=$1 AND status='active' AND expires_at>now() ORDER BY created_at DESC",[m.organization_id])).rows.map(({token_secret,...row})=>({...row,url:cfg.origin+'/#join/'+linkVault.open(token_secret)}));
+   joinLinks=(await pool.query("SELECT id,token_secret,status,expires_at,created_at,recipient_email FROM organization_join_links WHERE organization_id=$1 AND status='active' AND expires_at>now() AND ($2::boolean=false OR recipient_email IS NOT NULL) ORDER BY created_at DESC",[m.organization_id,isCompanyOrg(m.organization_id)])).rows.map(({token_secret,...row})=>({...row,url:cfg.origin+'/#join/'+linkVault.open(token_secret)}));
    joinRequests=(await pool.query("SELECT r.id,r.user_id,r.display_name,r.department,r.status,r.created_at,u.email FROM organization_join_requests r JOIN \"user\" u ON u.id=r.user_id WHERE r.organization_id=$1 AND r.status='pending' ORDER BY r.created_at LIMIT 100",[m.organization_id])).rows;
   }
   if(req.staff?.role==='platform_admin'){
-   const staff=(await pool.query(`SELECT lower(email) AS email,status,role FROM staff_members WHERE lower(email)=ANY($1::text[])`,[members.map(person=>person.email.toLowerCase())])).rows;
+   const staff=(await pool.query(`SELECT local_user_id,status,role,permissions FROM staff_members WHERE local_user_id=ANY($1::text[])`,[members.map(person=>person.user_id)])).rows;
    for(const person of members){
-    const matches=staff.filter(s=>s.email===person.email.toLowerCase());
+    const matches=staff.filter(s=>s.local_user_id===person.user_id);
     person.workspace_status=matches.length===1?matches[0].status:'unconfigured';
+    person.workspace_permissions=matches[0]?.permissions||[];
    }
   }
   const departments=await departmentList(pool,m.organization_id);
@@ -105,10 +110,9 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  });res.json({ok:true});});
  app.post(prefix+'/organizations/:org/join-links',requireCustomer,async(req,res)=>{const result=await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可生成邀请链接');
-  const ownerInvite=req.actor?.kind==='staff';
-  // The boss can address a link to one mailbox, or make an open link to paste anywhere; either way every applicant still needs his approval.
-  const email=ownerInvite&&req.body?.email?text(req.body.email,'员工邮箱',254).toLowerCase():null;
-  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new HttpError(400,'请输入有效的员工邮箱');
+  await requireCompanyOwner(db,req,actor);
+  const email=isCompanyOrg(actor.organization_id)?text(req.body?.email,'公司邮箱',254).toLowerCase():null;
+  if(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!isCompanyEmployeeEmail(email)))throw new HttpError(400,'请输入公司邮箱');
   if(email){
    const alreadyMember=await db.query(`SELECT 1 FROM memberships m JOIN "user" u ON u.id=m.user_id WHERE m.organization_id=$1 AND lower(u.email)=$2`,[req.params.org,email]);
    if(alreadyMember.rowCount)throw new HttpError(409,'该邮箱已经在员工名单中');
@@ -130,6 +134,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  });res.status(201).json(result);});
  app.post(prefix+'/organizations/:org/join-links/:link/revoke',requireCustomer,async(req,res)=>{await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可撤销邀请链接');
+  await requireCompanyOwner(db,req,actor);
   const result=await db.query("UPDATE organization_join_links SET status='revoked' WHERE id=$1 AND organization_id=$2 AND status='active' RETURNING id",[id(req.params.link),req.params.org]);if(!result.rowCount)throw new HttpError(404,'有效邀请链接不存在');
   await audit(db,req.actor,'join_link.revoked',req.params.org,req.params.link);
  });res.json({ok:true});});
@@ -137,6 +142,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   const found=(await db.query('SELECT id,organization_id FROM organization_join_links WHERE token_hash=$1',[hash(secret)])).rows[0];if(!found)throw new HttpError(400,'企业邀请链接已失效');
   await db.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[found.organization_id]);
   const link=(await db.query('SELECT * FROM organization_join_links WHERE id=$1',[found.id])).rows[0];if(link.status!=='active'||new Date(link.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');
+  if(isCompanyOrg(link.organization_id)&&!link.recipient_email)throw new HttpError(403,'请向老板索取绑定公司邮箱的专属邀请');
   if(link.recipient_email!==null&&link.recipient_email!==req.customer.email.toLowerCase())throw new HttpError(403,'请使用老板指定的邮箱登录，再提交加入申请');
   const existing=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id]);if(existing.rowCount)throw new HttpError(409,'你已是这家企业的成员');
   const prior=(await db.query('SELECT id,status,link_id FROM organization_join_requests WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id])).rows[0];if(prior?.status==='pending'&&prior.link_id===link.id)return {organizationId:link.organization_id,status:'pending'};
@@ -146,41 +152,61 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
  });res.status(202).json(result);});
  app.post(prefix+'/organizations/:org/join-requests/:request/:decision',requireCustomer,async(req,res)=>{const decision=req.params.decision;if(!['approve','reject'].includes(decision))throw new HttpError(404,'操作不存在');await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true);if(!isManager(actor.role))throw new HttpError(403,'仅企业管理者可审核加入申请');
+  await requireCompanyOwner(db,req,actor);
   const request=(await db.query('SELECT * FROM organization_join_requests WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id(req.params.request),req.params.org])).rows[0];if(!request)throw new HttpError(404,'加入申请不存在');if(request.status!=='pending')throw new HttpError(409,'申请已处理');
   if(decision==='approve'){
    const invitation=(await db.query(`SELECT l.recipient_email,l.status,u.email,u."emailVerified" AS verified
     FROM organization_join_links l JOIN "user" u ON u.id=$2 AND NOT u.disabled WHERE l.id=$1`,
     [request.link_id,request.user_id])).rows[0];
    if(!invitation?.verified)throw new HttpError(409,'申请人的邮箱尚未验证或账号已停用');
+   const company=isCompanyOrg(actor.organization_id);
+   if(company&&(!invitation.recipient_email||!isCompanyEmployeeEmail(invitation.email)))throw new HttpError(409,'请重新发出绑定公司邮箱的专属邀请');
    if(invitation.recipient_email&&(invitation.status!=='active'||invitation.recipient_email!==invitation.email.toLowerCase()))throw new HttpError(409,'邀请已撤销或邮箱已变更，请重新邀请');
    if(invitation.recipient_email)await db.query("UPDATE organization_join_links SET status='revoked' WHERE id=$1",[request.link_id]);
    const exists=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[req.params.org,request.user_id]);if(exists.rowCount)throw new HttpError(409,'申请人已是企业成员');const kept=(await db.query('SELECT name FROM organization_departments WHERE organization_id=$1 AND lower(name)=lower($2)',[req.params.org,request.department||''])).rows[0]?.name||'';await db.query("INSERT INTO memberships(organization_id,user_id,role,department) VALUES($1,$2,'member',$3)",[req.params.org,request.user_id,kept]);if(req.params.org===cfg.employeeCredit?.organizationId)await db.query('INSERT INTO employee_credit_accounts(user_id,organization_id,granted_yuan) VALUES($1,$2,0) ON CONFLICT DO NOTHING',[request.user_id,req.params.org]);
-   const staff=await syncEmployeeStaff(db,req.params.org,request.user_id,'active');
-   for(const s of staff)await audit(db,req.actor,'staff.employee_approved',req.params.org,s.subject,{role:'operations'});
+   if(company){
+    const permissions=requestedStaffPermissions(req.body?.permissions??[]);
+    const member=(await db.query(`INSERT INTO staff_members(subject,email,name,role,status,permissions,local_user_id)
+     VALUES('local:'||$1,$2,$3,'employee','active',$4,$1)
+     ON CONFLICT(local_user_id) DO UPDATE SET status='active',permissions=excluded.permissions
+     WHERE staff_members.role<>'platform_admin' RETURNING subject`,[request.user_id,invitation.email,request.display_name,permissions])).rows[0];
+    if(!member)throw new HttpError(409,'该账号已绑定老板身份');
+    await audit(db,req.actor,'staff.employee_approved',req.params.org,member.subject,{permissions});
+   }
   }
   await db.query('UPDATE organization_join_requests SET status=$2,reviewed_by=$3,reviewed_at=now() WHERE id=$1',[request.id,decision==='approve'?'approved':'rejected',req.customer.id]);
   await audit(db,req.actor,'join_request.'+(decision==='approve'?'approved':'rejected'),req.params.org,request.id,{userId:request.user_id});
  });res.json({ok:true});});
  app.patch(prefix+'/organizations/:org/members/:member',requireCustomer,async(req,res)=>{await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true),target=(await db.query('SELECT * FROM memberships WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id(req.params.member),req.params.org])).rows[0];if(!target)throw new HttpError(404,'成员不存在');
+  await requireCompanyOwner(db,req,actor);
+  if(isCompanyOrg(actor.organization_id)&&target.role==='owner')throw new HttpError(403,'员工管理只能更改普通员工');
   const next=desired({role:req.body.role??target.role,department:req.body.department??target.department}),status=req.body.status??target.status;
   if(next.department!==target.department)next.department=await listedDepartment(db,req.params.org,next.department);
-  if(next.role!==target.role&&!['owner','member'].includes(next.role))throw new HttpError(400,'当前只支持企业管理者与企业成员两种身份');
+  if(next.role!==target.role&&(isCompanyOrg(actor.organization_id)||!['owner','member'].includes(next.role)))throw new HttpError(400,'当前只支持企业管理者与企业成员两种身份');
   if(!['active','suspended'].includes(status))throw new HttpError(400,'成员状态不正确');
   if(!canManage(actor,target)||!canManage(actor,next))throw new HttpError(403,'不能修改这个成员或授予该权限');
   if(isManager(target.role)&&target.status==='active'&&(!isManager(next.role)||status!=='active')){const count=Number((await db.query("SELECT count(*) FROM memberships WHERE organization_id=$1 AND role IN ('owner','admin','billing') AND status='active'",[req.params.org])).rows[0].count);if(count<=1)throw new HttpError(409,'企业必须保留至少一位管理者');}
   await db.query('UPDATE memberships SET role=$2,department=$3,status=$4 WHERE id=$1',[target.id,next.role,next.department,status]);
-  if(status==='suspended'||status!==target.status)await syncEmployeeStaff(db,req.params.org,target.user_id,status);
+  if(status==='suspended'||status!==target.status)await setEmployeeStatus(db,req.params.org,target.user_id,status);
+  if(isCompanyOrg(actor.organization_id)&&req.body.permissions!==undefined){
+   const permissions=requestedStaffPermissions(req.body.permissions);
+   const grant=(await db.query("UPDATE staff_members SET permissions=$2 WHERE local_user_id=$1 AND role<>'platform_admin' RETURNING subject",[target.user_id,permissions])).rows[0];
+   if(!grant)throw new HttpError(409,'该成员尚未绑定已验证的员工账号');
+   await audit(db,req.actor,'staff.permission_updated',req.params.org,grant.subject,{permissions});
+  }
   if(status==='suspended')await db.query("UPDATE organization_join_links SET status='revoked' WHERE organization_id=$1 AND created_by=$2 AND status='active'",[req.params.org,target.user_id]);
   await audit(db,req.actor,'member.updated',req.params.org,target.id,{before:{role:target.role,department:target.department,status:target.status},after:{...next,status}});
  });res.json({ok:true});});
  app.delete(prefix+'/organizations/:org/members/:member',requireCustomer,async(req,res)=>{await transaction(pool,async db=>{
   const actor=await member(db,req.params.org,req.customer.id,true),target=(await db.query('SELECT * FROM memberships WHERE id=$1 AND organization_id=$2',[id(req.params.member),req.params.org])).rows[0];if(!target)throw new HttpError(404,'成员不存在');
+  await requireCompanyOwner(db,req,actor);
+  if(isCompanyOrg(actor.organization_id)&&target.role==='owner')throw new HttpError(403,'员工管理只能更改普通员工');
   if(target.user_id!==req.customer.id&&!canManage(actor,target))throw new HttpError(403,'不能移除这个成员');
   if(isManager(target.role)&&target.status==='active'){const count=Number((await db.query("SELECT count(*) FROM memberships WHERE organization_id=$1 AND role IN ('owner','admin','billing') AND status='active'",[req.params.org])).rows[0].count);if(count<=1)throw new HttpError(409,'请先把管理权限交给另一位成员');}
   await db.query("UPDATE organization_join_links SET status='revoked' WHERE organization_id=$1 AND created_by=$2 AND status='active'",[req.params.org,target.user_id]);
   const returnedYuan=await returnUnusedCredit(db,req.params.org,target.user_id,{remove:true});
-  await syncEmployeeStaff(db,req.params.org,target.user_id,'suspended');
+  await setEmployeeStatus(db,req.params.org,target.user_id,'suspended');
   await audit(db,req.actor,'employee_credit.returned',req.params.org,target.user_id,{yuan:returnedYuan});
   await db.query('DELETE FROM memberships WHERE id=$1',[target.id]);await audit(db,req.actor,'member.removed',req.params.org,target.user_id,{role:target.role});
  });res.json({ok:true});});

@@ -3,8 +3,7 @@ import {isBusinessOwner} from './staff-policy.mjs';
 import {organizationRoutes} from './organizations.mjs';
 import {employeeCreditRoutes} from './employee-credit.mjs';
 
-// SSO owner session plus an existing verified company-owner membership. Neither
-// an email alone nor a customer admin session confers platform-owner rights.
+// The verified local account must still hold the active company-owner membership.
 export function staffCompanyRoutes(app,pool,cfg,requireStaff,mail=null){
  const identity=async(req,res,next)=>{
   if(!isBusinessOwner(req.staff))throw new HttpError(403,'仅老板可以管理公司员工');
@@ -12,7 +11,7 @@ export function staffCompanyRoutes(app,pool,cfg,requireStaff,mail=null){
   if(!org)throw new HttpError(404,'公司尚未配置');
   if(req.params.org&&req.params.org!==org)throw new HttpError(403,'不能管理其他企业');
   const users=(await pool.query(`SELECT u.id,u.name,u.email,u."emailVerified" FROM staff_members s
-   JOIN "user" u ON lower(u.email)=lower(s.email)
+   JOIN "user" u ON u.id=s.local_user_id
    JOIN memberships m ON m.user_id=u.id AND m.organization_id=$2
    WHERE s.subject=$1 AND s.role='platform_admin' AND s.status='active'
     AND u."emailVerified" AND NOT coalesce(u.disabled,false) AND m.role='owner' AND m.status='active' LIMIT 2`,[req.staff.subject,org])).rows;

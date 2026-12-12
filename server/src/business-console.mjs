@@ -5,13 +5,13 @@ import {bankSnapshot,transferDay} from './bank-transfers.mjs';
 import {addPack} from './pack-ledger.mjs';
 // Business console: the owner's and finance's view of the company (revenue, cost, margin, invoices),
 // supplier and customer codes with a light CRM, discount grants, and first-line support.
-import { HttpError, id, text, transaction, audit, hasBusiness } from './core.mjs';
+import { HttpError, id, text, transaction, audit, hasBusiness,hasStaffPermission } from './core.mjs';
 import { OFFICIAL_MODELS } from './official-models.mjs';
 import { isManager } from './organizations.mjs';
 import { REFUND_POLICY_ZH } from './list-credit.mjs';
 import { fen } from './money-input.mjs';
 
-export const hasFinance = isBusinessOwner;
+export const hasFinance = staff => hasStaffPermission(staff,'finance');
 const isAdmin = isBusinessOwner;
 function requireBusiness(req) { if (!hasBusiness(req.staff)) throw new HttpError(403, '需要业务运营权限'); }
 export function requireFinance(req) { if (!hasFinance(req.staff)) throw new HttpError(403, '需要财务权限'); }
@@ -239,8 +239,17 @@ export function businessConsoleRoutes(app, pool, requireStaff, cfg={}) {
 
  // ---- Dashboard -------------------------------------------------------------------------------
  app.get('/api/staff/business/dashboard', requireStaff, async (req, res) => {
-  requireBusiness(req);
   const finance = hasFinance(req.staff), summary = req.query.summary === '1';
+  if(!finance)requireBusiness(req);
+  if(!isAdmin(req.staff)&&finance&&req.query.finance==='1'){
+   const counts=(await pool.query(`SELECT
+    (SELECT count(*)::int FROM tax_invoices WHERE direction='output' AND status='requested') AS invoices_requested,
+    (SELECT count(*)::int FROM payment_refunds WHERE status='pending') AS refunds_pending,
+    ((SELECT count(*) FROM bank_transfer_entries WHERE status='pending')+
+     (SELECT count(*) FROM bank_transfer_notices WHERE status='submitted'))::int AS bank_transfers_pending`)).rows[0];
+   return res.json({staff:{name:req.staff.name,role:req.staff.role,finance:true,technical:hasStaffPermission(req.staff,'technical'),admin:false},
+    counts,top_customers:[],finance:await sharedFinanceReport(pool,accountingMonth())});
+  }
   if(!isAdmin(req.staff)){
    const args=[false,req.staff.subject];
    const counts=(await pool.query(`SELECT

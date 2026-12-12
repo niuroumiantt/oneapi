@@ -55,6 +55,9 @@
    }else if(formId==='live-phone-password-login'){
     await api('/api/auth/sms/sign-in-password',values);
     await route(current);
+   }else if(formId==='live-company-login'){
+    await api('/api/auth/sign-in/email',{email:values.email,password:values.password});
+    location.replace('/api/staff/login?'+form.dataset.next);
    }else if(formId==='live-auth-form'){
     const emailSignup=authMode==='register'||authMode==='email-register';
     if(emailSignup){
@@ -148,8 +151,16 @@
      await route(current);showToast(made.emailed?`邀请邮件已发送到 ${values.email}${copied?'，链接也已复制':''}。`:copied?'专属链接已复制，直接贴给他。':'专属链接已生成，点「复制」。');
     }catch(error){feedback.textContent=error.message;}
    }
-   else if(formId==='live-member-update'){const {subject,was,business,...member}=values;await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${values.id}`,member,'PATCH');if(subject&&(business==='yes')!==(was==='yes'))await api(`/api/staff/members/${encodeURIComponent(subject)}`,{role:business==='yes'?'operations':'pending',status:member.status==='suspended'?'suspended':'active'},'PATCH');document.querySelector('#config-dialog').close();await route(current);}
-   else if(formId==='live-staff-update'){const admin=values.admin==='yes';await api(`/api/staff/members/${encodeURIComponent(values.subject)}`,{role:admin?'platform_admin':values.business==='yes'?'operations':'pending',status:values.status},'PATCH');document.querySelector('#config-dialog').close();await route(current);}
+   else if(formId==='live-approve-employee'){
+    await api(`/api/platform/organizations/${lastOrg.organization.id}/join-requests/${values.id}/approve`,{permissions:new FormData(form).getAll('permissions')});
+    document.querySelector('#config-dialog').close();await route(current);
+   }
+   else if(formId==='live-member-update'){
+    const {id,...member}=values;
+    if(staffCompany()&&form.querySelector('[name=permissions]'))member.permissions=new FormData(form).getAll('permissions');
+    await api(`/api/platform/organizations/${lastOrg.organization.id}/members/${id}`,member,'PATCH');
+    document.querySelector('#config-dialog').close();await route(current);
+   }
    else if(formId==='live-supply-supplier'){const created=await api('/api/staff/suppliers',values);document.querySelector('#config-dialog').close();location.hash='ops/supply/'+created.id;}
    else if(formId==='live-supply-supplier-update'){await api('/api/staff/suppliers/'+values.id,values,'PATCH');document.querySelector('#config-dialog').close();await supplierPage(generation);}
    else if(formId==='live-supply-test'){await api('/api/staff/supplier-offers/'+offerDetail.offer.id+'/tests',{...values,observed_at:new Date(values.observed_at).toISOString()});document.querySelector('#config-dialog').close();await supplierPage(generation,offerDetail.offer.id);showToast('测试证据已登记，仍需核验后才可用于发布决策。');}

@@ -29,30 +29,34 @@
   const invitation=joinPreview;if(!invitation)return;
   const body=me?`<div class="invite-confirm"><span class="live-eyebrow">企业加入申请</span><h2>申请加入 ${esc(invitation.organizationName)}</h2><p>以 <b>${esc(me.user.email)}</b> 提交申请。企业管理者批准前，你没有企业预算、模型权限或 API Key。</p>${(invitation.departments||[]).length?`<label class="invite-dept">所在部门（可选）<select data-join-department><option value="">暂不选择，由管理者分配</option>${invitation.departments.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}<div id="live-form-message" role="status"></div>${btn('提交加入申请','request-join','','primary')}</div>`:
   `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?(invitation.hasAccount?'这个邮箱已有账号，请直接登录。':'请使用老板指定的邮箱。'):'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}${authMode==='register'?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
-  mount(`<section class="invite-layout"><div class="invite-intro"><span class="live-eyebrow">JOIN A TEAM</span><h1>一起，把想法<br>变成下一步。</h1><p><b>${esc(invitation.organizationName)}</b> 邀请你申请加入企业空间。</p><div class="invite-target">申请方式 <strong>任意邮箱 · 逐人审批</strong></div><small>这条链接可分享给多人；提交申请不会自动获得预算或模型权限。</small></div><div class="invite-panel">${body}</div></section>`);
+  mount(`<section class="invite-layout"><div class="invite-intro"><span class="live-eyebrow">JOIN A TEAM</span><h1>一起，把想法<br>变成下一步。</h1><p><b>${esc(invitation.organizationName)}</b> 邀请你申请加入企业空间。</p><div class="invite-target">申请方式 <strong>${invitation.addressed?'指定邮箱 · 老板审批':'任意邮箱 · 逐人审批'}</strong></div><small>${invitation.addressed?'链接仅供指定邮箱使用，批准后才开通员工权限。':'这条链接可分享给多人；提交申请不会自动获得预算或模型权限。'}</small></div><div class="invite-panel">${body}</div></section>`);
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
  function form(title,content,id,submit='保存'){dialog(title,`<form class="live-form" id="${id}">${content}<div id="live-dialog-message" role="status"></div><button class="live-button primary" type="submit">${submit}</button></form>`);}
- // A staff session is needed and missing: go straight to the company sign-in and come back. One automatic trip per 90 seconds; if it comes straight back, the page below explains instead of looping.
+ const staffPermissionLabels={business:'商务管理',finance:'财务工作台',technical:'技术后台'};
+ function staffPermissionFields(selected=[]){
+  return `<fieldset><legend>工作台权限</legend><p class="live-small">基本员工权限包含本人的额度、用量和 Key。</p>${Object.entries(staffPermissionLabels).map(([key,label])=>`<label class="demo-check"><input type="checkbox" name="permissions" value="${key}" ${selected.includes(key)?'checked':''}> ${label}</label>`).join('')}</fieldset>`;
+ }
  function staffSignIn(next='account'){
-  let at=0;try{at=Number(sessionStorage.getItem('semifly.staff-login'))||0;}catch{}
-  if(Date.now()-at<90000)return false;
-  try{sessionStorage.setItem('semifly.staff-login',String(Date.now()));}catch{}
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>登录已过期</h1><p>公司账号超过 2 小时没有操作，或登录已满 4 小时。正在跳到公司账号登录页（login.glocalstorage.cn），验证后自动回来。</p><a class="live-button primary" href="/api/staff/login?next=${encodeURIComponent(next)}">现在就去登录</a></section>`);
-  setTimeout(()=>location.replace('/api/staff/login?next='+encodeURIComponent(next)),1600);
+  location.replace('/api/staff/login?'+new URLSearchParams({next,relogin:'1'}));
   return true;
  }
  function staffLogin(){
-  staff=null;opsPageCache.clear();
-  const query=new URLSearchParams(location.hash.split('?')[1]);
-  const next=query.get('next'),section=query.get('section');
-  const login=new URLSearchParams();
-  if(['owner','employee','technical'].includes(next))login.set('next',next);
-  if(login.size&&/^[a-z]{1,32}$/.test(section||''))login.set('section',section);
-  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司身份登录</h1><p>用公司账号验证一次，即可继续。</p>
-  ${query.has('error')?note('登录没有完成，请重试。',true):''}
-  <a class="live-button primary" href="/api/staff/login${login.size?'?'+login:''}">公司身份登录 ${ico('arrow-right')}</a>
-  <p class="live-small">还没有公司账号？<a href="https://login.glocalstorage.cn/if/flow/oneapi-staff-activation/">先开通</a>，用收到邀请的公司邮箱。</p>
+  staff=null;bossStaff=null;bossAccessInfo=null;opsPageCache.clear();
+  const intent=new URLSearchParams(location.hash.split('?')[1]);
+  const login=new URLSearchParams({next:intent.get('next')||'auto'});
+  const section=intent.get('section'),partner=intent.get('partner');
+  if(section)login.set('section',section);
+  if(partner)login.set('partner',partner);
+  mount(`<section class="live-panel live-staff-entry live-padding"><h1>公司账号登录</h1><p>使用公司邮箱和 Semifly 密码登录。</p>
+    <form id="live-company-login" class="live-form" data-next="${esc(login.toString())}">
+      <label>公司邮箱<input name="email" type="email" autocomplete="username" required></label>
+      ${passwordField('password','密码')}
+      <div id="live-form-message" role="status"></div>
+      <button class="live-button primary" type="submit">登录</button>
+    </form>
+    <a class="live-button quiet" href="#workspace">找回密码</a>
+    <p class="live-small">首次加入请使用老板发送的专属邀请。</p>
   </section>`);
  }
  // 老板的「客户管理」页（#boss/customers）：客户账户的停用与恢复。
@@ -60,5 +64,5 @@
  async function staffAccount(ticket){
   const info=await api('/api/staff/me');if(ticket!==generation)return;staff=info.staff;me=null;
   if(staff.status!=='active'){mount(hero('YOUR CREW','身份已确认，等待岗位授权。',`${esc(staff.name)} · ${esc(staff.email)}`)+note('你的公司身份已通过认证。请老板在「员工管理」中为你开通岗位，授权后重新登录。'));return;}
-  location.replace(staff.role==='platform_admin'?'#boss/commerce/home':'#console/business/home');
+  location.replace(staff.role==='platform_admin'?'#boss/commerce/home':staff.permissions?.includes('business')?'#personal/business':'#personal');
  }

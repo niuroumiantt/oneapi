@@ -13,7 +13,7 @@
  function chooseModelIntent(id,scope){if(!((scope==='personal'&&id==='all')||(window.SemiflyModels||[]).some(m=>m.id===id))||!['personal','enterprise'].includes(scope))return false;try{localStorage.setItem(modelIntentKey,JSON.stringify({id,scope,at:Date.now()}));}catch{}return true;}
  function modelIntentNote(scope){const intent=readModelIntent(),model=(window.SemiflyModels||[]).find(m=>m.id===intent?.id);return intent?.scope===scope&&model?`<p class="model-intent">已选择 <b>${esc(model.name)}</b>，登录后继续配置。 <a href="#market">返回模型广场 ${ico('arrow-right')}</a></p>`:'';}
 
- let host,current='account',authMode='login',generation=0,lastOrg=null,lastOrgBilling=null,joinPreview=null,me=null,staff=null,staffList=[],customers=[],sessions=[],resetToken=new URL(location.href).searchParams.get('reset_token'),supplyData={suppliers:[],offers:[]},offerDetail=null,promotionData={campaigns:[],products:[]},pricingData={products:[],proposals:[],decisions:[]},reviewData={products:[],reviews:[]},resetScrollOnMount=false;
+ let host,current='account',authMode='login',generation=0,lastOrg=null,lastOrgBilling=null,joinPreview=null,me=null,staff=null,customers=[],sessions=[],resetToken=new URL(location.href).searchParams.get('reset_token'),supplyData={suppliers:[],offers:[]},offerDetail=null,promotionData={campaigns:[],products:[]},pricingData={products:[],proposals:[],decisions:[]},reviewData={products:[],reviews:[]},resetScrollOnMount=false;
  const opsPageCache=new Map();
  const navigationData=window.NavigationData.create({read:path=>api(path),owner:()=>me?.user?.id||null});
  const accountReadPaths=['/api/billing/personal','/api/pilot/status','/api/employee-credit/status','/api/customer-credit/status'];

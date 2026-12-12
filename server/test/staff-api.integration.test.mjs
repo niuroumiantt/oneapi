@@ -23,7 +23,7 @@ test('staff API uses only preassigned company allowance and own keys',{skip:!url
  const suffix=randomUUID(),a='staff-api-a-'+suffix,b='staff-api-b-'+suffix,c='staff-api-unfunded-'+suffix;
  for(const uid of [a,b,c]){
   await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[uid,uid+'@example.test']);
-  await pool.query("INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$1,'operations','active')",[uid,uid+'@example.test']);
+  await pool.query("INSERT INTO staff_members(subject,email,name,role,status,local_user_id) VALUES($1,$2,$1,'operations','active',$1)",[uid,uid+'@example.test']);
  }
  const org=(await pool.query("INSERT INTO organizations(name,created_by) VALUES('Staff API fixture',$1) RETURNING id",[a])).rows[0].id;cfg.employeeCredit={organizationId:org};
  for(const uid of [a,b,c])await pool.query("INSERT INTO memberships(organization_id,user_id,role,status) VALUES($1,$2,'member','active')",[org,uid]);

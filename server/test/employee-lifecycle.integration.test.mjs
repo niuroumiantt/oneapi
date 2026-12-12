@@ -21,17 +21,18 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
  await migrate(pool,customerAuth(pool,cfg,{queue:async()=>{throw Error('No real mail');}}));
  const owner='owner-'+randomUUID(),employee='member-'+randomUUID(),outsider='other-'+randomUUID();
  for(const id of [owner,employee,outsider]){
-  await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[id,id+'@example.test']);
-  await pool.query("INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$1,$3,'active')",[id,id+'@example.test',id===owner?'platform_admin':'operations']);
+  await pool.query('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt",disabled,"phoneOnly") VALUES($1,$1,$2,true,now(),now(),false,false)',[id,id+'@glocalstorage.com']);
+  await pool.query("INSERT INTO staff_members(subject,email,name,role,status,local_user_id) VALUES($1,$2,$1,$3,'active',$1)",[id,id+'@glocalstorage.com',id===owner?'platform_admin':'operations']);
  }
  const staffState=async subject=>({
   member:(await pool.query('SELECT * FROM staff_members WHERE subject=$1',[subject])).rows[0],
-  sessions:(await pool.query('SELECT * FROM staff_sessions WHERE subject=$1 ORDER BY token_hash',[subject])).rows
+  sessions:(await pool.query('SELECT id FROM session WHERE \"userId\"=$1 AND \"staffPasswordAt\" IS NOT NULL ORDER BY id',[subject])).rows
  });
- const staffSession=async subject=>{await pool.query("INSERT INTO staff_sessions(token_hash,subject,access_payload,expires_at) VALUES($1,$2,'test-only',now()+interval '1 hour')",[randomUUID(),subject]);};
+ const staffSession=async subject=>{const id='staff-fixture:'+randomUUID();await pool.query(`INSERT INTO session(id,"userId",token,"expiresAt","createdAt","updatedAt","staffPasswordAt")
+  VALUES($1,$2,$1,now()+interval '1 hour',now(),now(),now())`,[id,subject]);};
  const personalState=async()=>({
   user:(await pool.query('SELECT * FROM "user" WHERE id=$1',[employee])).rows[0],
-  sessions:(await pool.query('SELECT * FROM session WHERE "userId"=$1 ORDER BY id',[employee])).rows
+  sessions:(await pool.query('SELECT * FROM session WHERE "userId"=$1 AND id NOT LIKE \'staff-fixture:%\' ORDER BY id',[employee])).rows
  });
  await pool.query('INSERT INTO session(id,"userId",token,"expiresAt","createdAt","updatedAt") VALUES($1,$2,$3,now()+interval \'1 day\',now(),now())',[randomUUID(),employee,randomUUID()]);
  const personalBefore=await personalState();
@@ -57,16 +58,16 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   assert.equal((await call(cp+'/organizations/'+randomUUID())).status,403);
  });
  assert.equal(Number((await call(cp+'/credit/team')).data.members.find(m=>m.user_id===owner).granted_yuan),0);
- const open=await call(op+'/join-links',{body:{}});assert.equal(open.status,201,JSON.stringify(open.data));assert.equal(open.data.recipient_email,null);
+ const open=await call(op+'/join-links',{body:{}});assert.equal(open.status,400);
  assert.equal((await call(op+'/join-links',{body:{email:'not-an-email'}})).status,400);
- const invite=async()=>{const result=await call(op+'/join-links',{body:{email:employee.toUpperCase()+'@EXAMPLE.TEST'}});assert.equal(result.status,201,JSON.stringify(result.data));return result;};
+ const invite=async()=>{const result=await call(op+'/join-links',{body:{email:employee.toUpperCase()+'@GLOCALSTORAGE.COM'}});assert.equal(result.status,201,JSON.stringify(result.data));return result;};
  const link=await invite();let invitation=link.data.url.split('/#join/')[1];
- assert.equal(link.data.emailed,true);assert.equal(outbox.length,1,'an open link is not mailed; an addressed one is');
- assert.equal(outbox[0].to,employee+'@example.test');assert.ok(outbox[0].text.includes(link.data.url));
+ assert.equal(link.data.emailed,true);assert.equal(outbox.length,1,'the addressed link is mailed');
+ assert.equal(outbox[0].to,employee+'@glocalstorage.com');assert.ok(outbox[0].text.includes(link.data.url));
  assert.equal((await invite()).data.id,link.data.id);assert.equal(outbox.length,2,'asking again mails the same link again');
  const preview=await call('/api/platform/join-links/preview?token='+encodeURIComponent(invitation));
  assert.equal(preview.data.addressed,true);assert.equal(typeof preview.data.hasAccount,'boolean');
- assert.ok(!JSON.stringify(preview.data).includes(employee+'@example.test'));
+ assert.ok(!JSON.stringify(preview.data).includes(employee+'@glocalstorage.com'));
  assert.equal((await call('/api/platform/join-requests',{user:outsider,body:{token:invitation}})).status,403);
  const join=()=>call('/api/platform/join-requests',{user:employee,body:{token:invitation}});
  assert.equal((await join()).status,202);
@@ -90,7 +91,7 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   ledger:(await pool.query('SELECT * FROM company_credit_ledger WHERE organization_id=$1 ORDER BY id',[org])).rows,
   keys:(await pool.query('SELECT * FROM employee_api_keys WHERE owner_id=$1 ORDER BY id',[employee])).rows
  });
- await t.test('suspension revokes all staff sessions; restoration approves pending staff without adding credit',async()=>{
+ await t.test('suspension revokes all staff sessions; restoration keeps explicitly assigned permissions and the credit balance',async()=>{
   // Verified email matching is case-insensitive.
   await pool.query('UPDATE staff_members SET email=upper(email) WHERE subject=$1',[employee]);
   await staffSession(employee);await staffSession(employee);
@@ -107,9 +108,6 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   assert.equal((await call(memberPath,{method:'PATCH',body:{status:'suspended'}})).status,200);
   assert.equal((await staffState(employee)).member.status,'suspended');
   assert.deepEqual((await staffState(employee)).sessions,[]);
-  // An SSO login while suspended can leave a session; restoring must revoke it too.
-  await pool.query("UPDATE staff_members SET role='pending' WHERE subject=$1",[employee]);
-  await staffSession(employee);
   assert.equal((await call(memberPath,{method:'PATCH',body:{status:'active'}})).status,200);
   const restored=await staffState(employee);
   assert.equal(restored.member.status,'active');assert.equal(restored.member.role,'operations');assert.deepEqual(restored.sessions,[]);
@@ -122,14 +120,14 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   const department=await call(op+'/departments',{body:{name:'Lifecycle department'}});assert.equal(department.status,201);
   await pool.query("UPDATE staff_members SET status='suspended',role='support' WHERE subject=$1",[employee]);
   await staffSession(employee);const before=await staffState(employee);
-  for(const body of [{department:'Lifecycle department'},{role:'owner'},{role:'member',status:'active'},{status:'active'}]){
+  for(const body of [{department:'Lifecycle department'},{role:'member',status:'active'},{status:'active'}]){
    assert.equal((await call(memberPath,{method:'PATCH',body})).status,200);
    assert.deepEqual(await staffState(employee),before);
   }
   assert.equal((await call('/api/staff/self-api/status',{user:employee})).status,403);
   assert.equal((await call(memberPath,{method:'PATCH',body:{status:'suspended'}})).status,200);
   assert.equal((await call(memberPath,{method:'PATCH',body:{status:'active'}})).status,200);
-  assert.equal((await staffState(employee)).member.role,'operations');assert.deepEqual((await staffState(employee)).sessions,[]);
+  assert.equal((await staffState(employee)).member.role,'support');assert.deepEqual((await staffState(employee)).sessions,[]);
  });
  await t.test('external organization suspension, restoration and removal cannot change internal staff or credit',async()=>{
   const external=(await pool.query("INSERT INTO organizations(name,created_by) VALUES('External lifecycle test',$1) RETURNING id",[owner])).rows[0].id;
@@ -145,24 +143,21 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   assert.deepEqual(await staffState(employee),before);assert.deepEqual(await creditState(),allowance);
   assert.deepEqual(await personalState(),personalBefore);
  });
- await t.test('unverified email cannot change staff access',async()=>{
+ await t.test('suspending an unverified member invalidates any remaining staff proof',async()=>{
   const unverified=(await pool.query("INSERT INTO memberships(organization_id,user_id,role) VALUES($1,$2,'member') RETURNING id",[org,outsider])).rows[0].id;
   await pool.query('UPDATE "user" SET "emailVerified"=false WHERE id=$1',[outsider]);
-  await staffSession(outsider);const before=await staffState(outsider);
+  await staffSession(outsider);
   const path=op+'/members/'+unverified;
-  for(const status of ['suspended','active']){
-   assert.equal((await call(path,{method:'PATCH',body:{status}})).status,200);
-   assert.deepEqual(await staffState(outsider),before);
-  }
+  assert.equal((await call(path,{method:'PATCH',body:{status:'suspended'}})).status,200);
+  assert.deepEqual((await staffState(outsider)).sessions,[]);
   assert.equal((await call(path,{method:'DELETE'})).status,200);
-  assert.deepEqual(await staffState(outsider),before);
   await pool.query('UPDATE "user" SET "emailVerified"=true WHERE id=$1',[outsider]);
  });
  await t.test('last manager protection and platform-owner staff/session protection remain intact',async()=>{
   const ownerMember=(await call(op)).data.members.find(m=>m.user_id===owner);
   await staffSession(owner);const before=await staffState(owner);
-  for(const body of [{status:'suspended'},{role:'member'}])assert.equal((await call(op+'/members/'+ownerMember.id,{method:'PATCH',body})).status,409);
-  assert.equal((await call(op+'/members/'+ownerMember.id,{method:'DELETE'})).status,409);
+  for(const body of [{status:'suspended'},{role:'member'}])assert.equal((await call(op+'/members/'+ownerMember.id,{method:'PATCH',body})).status,403);
+  assert.equal((await call(op+'/members/'+ownerMember.id,{method:'DELETE'})).status,403);
   assert.deepEqual(await staffState(owner),before);
   // Another platform owner represented as an ordinary company member must also be excluded.
   await pool.query("UPDATE staff_members SET role='platform_admin' WHERE subject=$1",[outsider]);
@@ -190,7 +185,6 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   const fresh=await invite();assert.notEqual(fresh.data.id,link.data.id);invitation=fresh.data.url.split('/#join/')[1];
   assert.equal((await join()).status,202);
   assert.equal((await join()).status,202);
-  await staffSession(employee);
   assert.equal((await call(op+'/join-requests/'+request+'/approve',{body:{}})).status,200);
   assert.equal((await staffState(employee)).member.status,'active');assert.deepEqual((await staffState(employee)).sessions,[]);
   assert.deepEqual(await personalState(),personalBefore);
@@ -202,7 +196,7 @@ test('owner invites, approves, suspends, restores, removes and readmits employee
   assert.equal((await call(cp+'/credit/team/members/'+employee+'/quota',{body:{yuan:8}})).status,200);
   assert.equal(Number((await call(cp+'/credit/team')).data.company_pool.available_yuan),2);
   const account=(await pool.query('SELECT * FROM employee_credit_accounts WHERE user_id=$1',[employee])).rows[0];assert.equal(Number(account.spent_yuan),3);assert.equal(Number(account.granted_yuan),8);
-  assert.equal((await pool.query('SELECT role FROM staff_members WHERE subject=$1',[employee])).rows[0].role,'operations');
+  assert.deepEqual((await pool.query('SELECT permissions FROM staff_members WHERE subject=$1',[employee])).rows[0].permissions,[]);
   assert.ok((await pool.query('SELECT revoked_at FROM employee_api_keys WHERE id=$1',[key.data.key.id])).rows[0].revoked_at);
   assert.equal((await call(cp+'/me',{user:employee})).status,403);
   const second=await call('/api/staff/self-api/keys',{user:employee,body:{label:'New admission key'}});assert.equal(second.status,201);

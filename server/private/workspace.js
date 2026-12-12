@@ -114,7 +114,7 @@ const get = path => {
 };
 const DASH = financeSurface || commerceSurface ? 'business/dashboard?summary=1&finance=1' : 'business/dashboard?summary=1';
 function notify(text, ok = false) { const n = $('#notice'); n.textContent = text || ''; n.classList.toggle('ok', ok); }
-const allowedPage = page => ownerSurface ? state?.dash.staff.admin===true : employeePages.has(page);
+const allowedPage = page => financeSurface ? state?.dash.staff.finance===true : commerceSurface ? state?.dash.staff.admin===true : employeePages.has(page);
 const currentPage = () => { let page = ALIASES[location.hash.slice(1)] || location.hash.slice(1) || 'home'; return PAGES[page] ? page : 'home'; };
 const options = (map, selected, blank) => (blank === undefined ? '' : `<option value="">${blank}</option>`) + Object.entries(map).map(([k, v]) => `<option value="${att(k)}" ${k === selected ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const table = (head, rows, empty = '暂无记录。') => `<div class="panel"><table><thead><tr>${head.map(h => Array.isArray(h) ? `<th class="num">${h[0]}</th>` : `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;

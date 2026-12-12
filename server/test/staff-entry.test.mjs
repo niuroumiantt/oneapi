@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'ut
 test('an expired staff session goes straight to company sign-in, with no interstitial buttons', () => {
   const portal = read('web/identity/100-staff-portal.js');
   assert.match(portal, /function staffSignIn\(/);
-  assert.match(portal, /\/api\/staff\/login\?next=/);
+  assert.match(portal, /\/api\/staff\/login\?/);
   for (const text of ['切换公司账号', '员工会话已过期']) {
     assert.ok(!portal.includes(text), text);
     assert.ok(!read('web/staff.html').includes(text), text);
@@ -19,17 +19,17 @@ test('an expired staff session goes straight to company sign-in, with no interst
   assert.ok(!router.includes('me=null;staff=null;staffLogin();host.querySelector'), 'a staff 401 must not sign the customer out of the header');
 });
 
-test('company employees see 商务管理 before their first company sign-in', () => {
-  assert.match(read('web/identity/080-panel-pages.js'), /me\?\.backoffice\?\.business\|\|me\?\.user\?\.company_employee/);
+test('only accounts with business grants see 商务管理', () => {
+  assert.match(read('web/identity/080-panel-pages.js'), /me\?\.backoffice\?\.business/);
 });
 
-test('the boss page: one open link or one addressed link, both copied at once, one compact page', () => {
+test('the boss page generates and copies a company-email invitation', () => {
   const page = read('web/identity/090-organization.js');
   assert.match(page, /org-people-page/);
   assert.match(page, /生成邀请链接/);
-  assert.match(page, /发送邀请邮件/);
+  assert.match(page, /生成并发送专属邀请/);
   assert.ok(!page.includes('org-steps'));
-  assert.match(read('web/identity/160-events.js'), /navigator\.clipboard\.writeText\(made\.url\)/);
+  assert.match(read('web/identity/170-event-forms.js'), /navigator\.clipboard\.writeText\(made\.url\)/);
 });
 
 test('boss sidebar lists 员工管理, 公司 API 用量, 商务工作台 and 财务工作台 together; no tabs in the top bar', () => {

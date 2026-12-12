@@ -10,7 +10,7 @@ export function staffApiIdentity(pool,cfg){
   if(req.staff?.status!=='active'||req.staff.role==='pending')throw new HttpError(403,'员工权限尚未开通');
   const org=cfg.employeeCredit?.organizationId;
   const user=org?(await pool.query(`SELECT u.id,u.name,u.email,u."emailVerified"
-   FROM staff_members s JOIN "user" u ON lower(u.email)=lower(s.email)
+   FROM staff_members s JOIN "user" u ON u.id=s.local_user_id
    JOIN memberships m ON m.user_id=u.id AND m.organization_id=$2 AND m.status='active'
    JOIN employee_credit_accounts a ON a.user_id=u.id AND a.organization_id=m.organization_id
    WHERE s.subject=$1 AND s.status='active' AND s.role<>'pending' AND u."emailVerified" AND NOT coalesce(u.disabled,false)

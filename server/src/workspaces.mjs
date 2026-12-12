@@ -1,9 +1,9 @@
-import { HttpError, id, transaction, audit, hash,hasBusiness } from './core.mjs';
+import { HttpError, id, transaction, audit, hash,hasBusiness,hasStaffPermission } from './core.mjs';
 import { isBusinessOwner } from './staff-policy.mjs';
 import { supplierReadiness } from './supplier-readiness.mjs';
 
 export function requireTechnical(req) {
- if(!isBusinessOwner(req.staff))throw new HttpError(403,'需要技术运维权限');
+ if(!hasStaffPermission(req.staff,'technical'))throw new HttpError(403,'需要技术运维权限');
 }
 export function requireBusiness(req) {
  if(!hasBusiness(req.staff))throw new HttpError(403,'需要业务运营权限');
@@ -42,10 +42,10 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
  // Same file as web/select-menu.js: dropdowns open a rounded menu below the control.
  app.get('/api/staff/select-menu.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/select-menu.js',import.meta.url).pathname,{dotfiles:'allow'})});
  app.get('/api/staff/table-sort.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/table-sort.js',import.meta.url).pathname,{dotfiles:'allow'})});
- app.get('/api/staff/workspace/bridge.js',requireStaff,(req,res)=>{requireBusiness(req);res.type('js').sendFile(new URL('../private/workspace-bridge.js',import.meta.url).pathname,{dotfiles:'allow'})});
+ app.get('/api/staff/workspace/bridge.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/workspace-bridge.js',import.meta.url).pathname,{dotfiles:'allow'})});
  app.get('/api/staff/workspace/plan',requireStaff,(req,res)=>{requireBusiness(req);res.redirect(302,'/api/staff/console#'+(isBusinessOwner(req.staff)?'technical/servers':'business/overview'))});
- app.get('/api/staff/workspace/view',requireStaff,(req,res)=>{requireBusiness(req);res.sendFile(new URL('../private/workspace.html',import.meta.url).pathname,{dotfiles:'allow'})});
- app.get('/api/staff/workspace/console.js',requireStaff,(req,res)=>{requireBusiness(req);res.type('js').sendFile(new URL('../private/workspace.js',import.meta.url).pathname,{dotfiles:'allow'})});
+ app.get('/api/staff/workspace/view',requireStaff,(req,res)=>{if(req.query.surface!=='finance')requireBusiness(req);res.sendFile(new URL('../private/workspace.html',import.meta.url).pathname,{dotfiles:'allow'})});
+ app.get('/api/staff/workspace/console.js',requireStaff,(req,res)=>{res.type('js').sendFile(new URL('../private/workspace.js',import.meta.url).pathname,{dotfiles:'allow'})});
  for(const [name,type] of [['js','js'],['css','css']]){
   app.get('/api/staff/workspace/sales.'+name,requireStaff,(req,res)=>{
    requireBusiness(req);
@@ -56,8 +56,8 @@ export function workspaceRoutes(app,pool,requireStaff,cfg){
   business:hasBusiness(req.staff),
   owner:isBusinessOwner(req.staff), // legacy; same as commerce
   commerce:isBusinessOwner(req.staff),
-  finance:isBusinessOwner(req.staff),
-  technical:isBusinessOwner(req.staff)
+  finance:hasStaffPermission(req.staff,'finance'),
+  technical:hasStaffPermission(req.staff,'technical')
  }));
  app.put('/api/staff/members/:subject/technical-access',requireStaff,(req,res)=>{
   requireTechnical(req);

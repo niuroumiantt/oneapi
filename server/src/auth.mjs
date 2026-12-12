@@ -11,11 +11,11 @@ export function customerAuth(pool,cfg,mail){
    sendResetPassword:async({user,token})=>mail.queue({to:user.email,...accountEmail({kind:'reset',name:user.name,url:`${cfg.origin}/?reset_token=${encodeURIComponent(token)}#reset-password`})})},
   emailVerification:{sendOnSignUp:true,sendOnSignIn:true,autoSignInAfterVerification:true,expiresIn:3600,
    sendVerificationEmail:async({user,url})=>mail.queue({to:user.email,...accountEmail({kind:'verify',name:user.name,url})})},
-  session:{expiresIn:60*60*24*7,updateAge:60*60,freshAge:15*60,cookieCache:{enabled:false}},
+  session:{expiresIn:60*60*24*7,updateAge:60*60,freshAge:15*60,cookieCache:{enabled:false},additionalFields:{staffPasswordAt:{type:'date',required:false,input:false,returned:false}}},
   user:{additionalFields:{disabled:{type:'boolean',defaultValue:false,input:false},phoneOnly:{type:'boolean',defaultValue:false,input:false}}},
   advanced:{cookiePrefix:'oneapi_customer',useSecureCookies:cfg.production,defaultCookieAttributes:{httpOnly:true,sameSite:'lax',path:'/'},ipAddress:{ipAddressHeaders:['x-real-ip']}},
   rateLimit:{enabled:true,storage:'database',window:60,max:40,customRules:{'/sign-in/email':{window:60,max:8},'/sign-up/email':{window:600,max:5},'/request-password-reset':{window:600,max:4},'/send-verification-email':{window:600,max:4}}},
-  databaseHooks:{session:{create:{before:async session=>{const u=(await pool.query('SELECT disabled FROM "user" WHERE id=$1',[session.userId])).rows[0];if(u?.disabled)throw new APIError('FORBIDDEN',{message:'账户已停用，请联系支持。'});return {data:session};}}}},
+  databaseHooks:{session:{create:{before:async (session,ctx)=>{const u=(await pool.query('SELECT disabled FROM "user" WHERE id=$1',[session.userId])).rows[0];if(u?.disabled)throw new APIError('FORBIDDEN',{message:'账户已停用，请联系支持。'});return {data:ctx?.path==='/sign-in/email'?{...session,staffPasswordAt:new Date()}:session};}}}},
   hooks:{before:createAuthMiddleware(async ctx=>{
    if(typeof ctx.body?.email==='string'&&ctx.body.email.trim().toLowerCase().endsWith('@'+phoneAccountEmailDomain)){
     throw new APIError('BAD_REQUEST',{message:'请输入有效的邮箱地址。'});

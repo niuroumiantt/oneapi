@@ -13,7 +13,7 @@ export function isCompanyEmployeeEmail(email){
 
 export async function isCompanyEmployeeUser(db,userId){
  const row=(await db.query(`SELECT u.email,
-   EXISTS(SELECT 1 FROM staff_members s WHERE lower(s.email)=lower(u.email) AND s.status='active') AS staff,
+   EXISTS(SELECT 1 FROM staff_members s WHERE s.local_user_id=u.id AND s.status='active') AS staff,
    CASE WHEN $2::text IS NULL THEN false
     ELSE EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.status='active' AND m.organization_id::text=$2::text) END AS member
   FROM "user" u WHERE u.id=$1`,[userId,employeeOrgId])).rows[0];

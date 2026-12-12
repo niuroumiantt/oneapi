@@ -1,7 +1,7 @@
-import {HttpError} from './core.mjs';
+import {HttpError,hasBusiness,hasStaffPermission} from './core.mjs';
 
 export const isBusinessOwner = staff => staff?.status === 'active' && staff.role === 'platform_admin';
-// Employee access is an allowlist. Historic finance/technical switches do not widen it.
+// Business staff work on their own customers. Company-wide business operations stay owner-only.
 const employeeReads = new Set([
  '/api/staff/self-api/usage/chart','/api/code-activity/staff/:kind/:code',
  '/api/staff/self-api/usage','/api/staff/self-api/usage/calls','/api/staff/self-api/status','/api/staff/self-api/compare/config',
@@ -23,18 +23,33 @@ const employeeWrites = new Set([
  '/api/staff/cw/:partner/activation-exceptions','/api/staff/cw/:partner/task-code','/api/staff/cw/:partner/discount-requests',
  '/api/staff/cw/:partner/code-requests/:request/decision'
 ]);
+const selfReads=new Set(['/api/staff/me','/api/staff/workspace/access','/api/staff/select-menu.js','/api/staff/table-sort.js']);
+const sharedWorkspaceAssets=new Set(['/api/staff/workspace/console.js','/api/staff/workspace/bridge.js']);
+const financeRoutes=/^\/api\/staff\/(?:payments\/|business\/(?:finance|invoices|supplier-payments|bank-transfers|bank-transfer-notices)(?:\/|$))/;
+const technicalRoutes=/^\/api\/staff\/(?:lab|gateway|capacity|catalog|observability)(?:\/|$)/;
 export function enforceStaffSurface(req) {
  if(isBusinessOwner(req.staff))return;
  const route=req.route?.path||(req.baseUrl+req.path),method=req.method==='HEAD'?'GET':req.method;
- if(route==='/api/staff/me')return;
  if(req.staff?.status!=='active'||req.staff.role==='pending')throw new HttpError(403,'员工工作台尚未授权');
- if(req.query?.surface==='owner')throw new HttpError(403,'老板工作台需要独立的老板身份');
- if(method==='GET'&&employeeReads.has(route))return;
- if(method==='POST'&&employeeWrites.has(route))return;
- if(method==='POST'&&route==='/api/staff/business/discounts'&&req.body?.business_line==='direct')return;
- if(method==='POST'&&route==='/api/staff/business/discounts/:grant/:action'&&req.params?.action==='revoke')return;
- if(method==='POST'&&route==='/api/staff/cw/:partner/private'&&req.body?.scope==='contact')return;
- throw new HttpError(403,'员工仅可招揽客户、跟进 VIP 和服务自己负责的客户；此操作需要老板身份');
+ if(req.query?.surface==='owner'||req.query?.surface==='commerce')throw new HttpError(403,'仅老板可查看公司商务工作台');
+ if(route==='/api/staff/workspace/view'&&req.query?.surface==='finance'){
+  if(method==='GET'&&hasStaffPermission(req.staff,'finance'))return;
+  throw new HttpError(403,'需要财务权限');
+ }
+ if(method==='GET'&&selfReads.has(route))return;
+ if(route.startsWith('/api/staff/self-api/')&&
+   ((method==='GET'&&employeeReads.has(route))||(method==='POST'&&employeeWrites.has(route))))return;
+ if(hasStaffPermission(req.staff,'finance')&&(financeRoutes.test(route)||
+    (method==='GET'&&(sharedWorkspaceAssets.has(route)||route==='/api/staff/business/dashboard'))))return;
+ if(hasStaffPermission(req.staff,'technical')&&technicalRoutes.test(route))return;
+ if(hasBusiness(req.staff)){
+  if(method==='GET'&&employeeReads.has(route))return;
+  if(method==='POST'&&employeeWrites.has(route))return;
+  if(method==='POST'&&route==='/api/staff/business/discounts'&&req.body?.business_line==='direct')return;
+  if(method==='POST'&&route==='/api/staff/business/discounts/:grant/:action'&&req.params?.action==='revoke')return;
+  if(method==='POST'&&route==='/api/staff/cw/:partner/private'&&req.body?.scope==='contact')return;
+ }
+ throw new HttpError(403,'当前员工岗位没有此操作权限');
 }
 export const customerScope = (alias='c',owner='$1',subject='$2') => `(${owner}::boolean OR ${alias}.owner_subject=${subject})`;
 // Tickets are personal-account scoped. Visibility is the union of CRM owner and VIP

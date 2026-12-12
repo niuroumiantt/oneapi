@@ -109,8 +109,8 @@ test('VIP special-code HTTP decisions enforce real staff policy and transactiona
   await migrate(pool,customerAuth(pool,cfg,mail));
   const subjects={boss:randomUUID(),owner:randomUUID(),other:randomUUID(),suspended:randomUUID(),pending:randomUUID()};
   for(const [name,subject] of Object.entries(subjects))await pool.query(
-    `INSERT INTO staff_members(subject,email,name,role,status) VALUES($1,$2,$3,$4,$5)`,
-    [subject,subject+'@example.test',name,name==='boss'?'platform_admin':name==='pending'?'pending':'operations',name==='suspended'?'suspended':'active']);
+    `INSERT INTO staff_members(subject,email,name,role,status,permissions) VALUES($1,$2,$3,$4,$5,$6)`,
+    [subject,subject+'@example.test',name,name==='boss'?'platform_admin':name==='pending'?'pending':'operations',name==='suspended'?'suspended':'active',name==='pending'||name==='boss'?[]:['business']]);
   for(const subject of Object.values(subjects)) {
     await pool.query('INSERT INTO staff_finance_access(subject,granted_by) VALUES($1,$2)',[subject,subjects.boss]);
     await pool.query('INSERT INTO staff_technical_access(subject,granted_by) VALUES($1,$2)',[subject,subjects.boss]);

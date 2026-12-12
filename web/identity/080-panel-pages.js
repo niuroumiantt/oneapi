@@ -1,7 +1,12 @@
  let panelData={tickets:null,sessions:null},panelRedraw=null;
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
-  if(staffCompany())return bossLink('business','#personal/business','briefcase-business','商务管理',active)+bossNav(active)+bossLink('personal','#personal','layout-dashboard','返回个人控制台',active);
+  if(staffCompany()){
+   const owner=current.startsWith('staff-team')||staff?.role==='platform_admin';
+   const business=owner||me?.backoffice?.business;
+   return (business?bossLink('business','#personal/business','briefcase-business','商务管理',active):'')+
+    bossNav(active,owner)+bossLink('personal','#personal','layout-dashboard','返回个人控制台',active);
+  }
   const companyOwner=Boolean(me?.organizations?.some(o=>o.company_workspace==='owner')&&me?.backoffice?.technical);
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
@@ -13,8 +18,8 @@
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
    (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&(me?.backoffice?.business||me?.user?.company_employee)?link('business','#personal/business','briefcase-business','商务管理'):'')+
-   (!org&&me?.backoffice?.technical?bossNav(active,companyOwner):'');
+   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (!org&&(companyOwner||me?.backoffice?.finance||me?.backoffice?.technical)?bossNav(active,companyOwner):'');
  }
  let personalVipState=null;
  function personalVipLabel(){

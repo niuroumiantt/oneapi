@@ -17,13 +17,13 @@
    try{
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
     // Show the last answer at once; fetch again only when it is older than half a minute, and redraw only if something changed.
-    const cache=staffTeamCache,show=c=>{me=c.me;staffList=c.roles;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=c.credit.status;teamUsage=c.credit.team;organizationV2(c.data);};
+    const cache=staffTeamCache,show=c=>{me=c.me;orgTab=view.endsWith('/usage')?'usage':'people';employeeCredit=c.credit.status;teamUsage=c.credit.team;organizationV2(c.data);};
     if(cache){show(cache);if(Date.now()-cache.at<30000)return;}
     const owner=cache?.me||await api('/api/platform/me'),orgId=owner.organizations?.find(o=>o.role==='owner')?.id;
     if(!orgId)throw Error('未找到公司所有者身份');
-    const [data,credit,roles]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true),api('/api/staff/members').catch(()=>[])]);
+    const [data,credit]=await Promise.all([api('/api/platform/organizations/'+orgId),fetchOrgCredit(orgId,true)]);
     if(ticket!==generation)return;
-    const next={me:owner,data,credit,roles,at:Date.now(),key:JSON.stringify([data,credit,roles])};
+    const next={me:owner,data,credit,at:Date.now(),key:JSON.stringify([data,credit])};
     staffTeamCache=next;if(next.key!==cache?.key)show(next);
    }catch(error){if(ticket!==generation)return;if(error.status===401&&staffSignIn(view.startsWith('boss/')?'owner':'team'))return;mount(note(error.message,true)+'<a class="live-button" href="#boss/commerce/home">返回老板工作台</a>');}return;
   }
@@ -69,7 +69,7 @@
    // 旧的供应管理台、平台运营台已并入老板工作台；老地址统一转到员工权限入口。
    if(view==='admin'||view.startsWith('ops/')){location.replace('#staff-account');return;}
    if(view==='staff-account'){try{await staffAccount(ticket);}catch(e){if(ticket!==generation)return;if(e.status===401&&staffSignIn('account'))return;staff=null;staffLogin();host.querySelector('.live-staff-entry').insertAdjacentHTML('afterbegin',note(e.status===401?'没有登录成功，请再试一次。':e.message,true));}return;}
-   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply||joinPreview.hasAccount?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后，在个人控制台点「商务管理」，用公司账号登录一次，销售权限自动开通。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
+   if(view.startsWith('join/')){staff=null;const apply=view.endsWith('/apply'),joinToken=view.slice(5,apply?-6:undefined);joinPreview=await api('/api/platform/join-links/preview?token='+encodeURIComponent(joinToken));try{me=await api('/api/platform/me');}catch(e){if(e.status!==401)throw e;me=null;authMode=apply||joinPreview.hasAccount?'login':'register';}if(ticket!==generation)return;if(apply&&me?.user){await api('/api/platform/join-requests',{token:joinToken});if(ticket!==generation)return;current='join/'+joinToken;mount(hero('JOIN REQUEST','入企申请已提交，等待企业管理者审批。','获批前没有企业预算、模型权限或 API Key。获批后用公司邮箱和密码登录 Semifly，可使用老板授予的权限。')+'<a class="live-button" href="#workspace">返回个人空间</a>');history.replaceState(null,'',location.pathname+'#'+current);return;}joinPage();return;}
    const methods=loadAuthMethods();staff=null;if(!me?.user)me=await api('/api/platform/me').catch(async error=>{await methods;throw error;});
    if(view==='security'||view.endsWith('/settings'))await methods;if(ticket!==generation)return;
    rememberCompanyAccount(me);

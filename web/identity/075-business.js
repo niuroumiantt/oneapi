@@ -72,7 +72,7 @@
  }
  const bizFunnelNote='<p class="biz-muted biz-note">转化漏斗自功能上线起统计，此前的访问没有记录。同一个人多次打开只算一次。</p>';
  function bizGate(){
-  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>公司账号超过 2 小时没有操作，或登录已满 4 小时，需要重新验证。点下面的按钮会跳到公司账号登录页（login.glocalstorage.cn），验证后自动回到这里。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
+  return '<div class="biz-gate"><h2>登录已过期，请重新验证</h2><p>请在 Semifly 重新输入公司邮箱和密码，验证后返回商务管理。</p><a class="live-button primary" href="/api/staff/login?next=sales">验证员工身份</a></div>';
  }
  function bizSummary(rows){
   return rows.reduce((total,row)=>{for(const key of Object.keys(total))total[key]+=Number(row[key]||0);return total;},{customerRevenue:0,vipRevenue:0,customerSpend:0,vipSpend:0,customers:0,vips:0,customerCodes:0,vipCodes:0});
