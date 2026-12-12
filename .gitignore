@@ -13,6 +13,7 @@ prototypes/*
 !prototypes/skills/
 demo/
 
-# WorkBuddy 本地应用元数据/应用包
+# WorkBuddy 本地应用元数据/应用包/会话记忆（不进版本库）
 .wbapp_*.genie
-.workbuddy/applications.yaml
+.workbuddy/
+.workbuddy-ai/
