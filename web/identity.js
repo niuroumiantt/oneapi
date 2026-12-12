@@ -1594,48 +1594,54 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
   finance:{label:'财务工作台',icon:'receipt-text',home:'home',sections:[['home','总览'],['payments','收款与退款'],['transfers','对公入账'],['invoices','发票'],['payables','上游付款'],['pnl','经营损益']]},
   technical:{label:'技术后台',icon:'server',home:'suppliers',sections:[['suppliers','供应商管理'],['upstream','上游 Key'],['pool','能力池 · 上海'],['downstream','下游售卖 Pool']]}
  };
- // Which workbenches the boss has folded open or shut by hand; the one being viewed opens by default.
- const bossOpen=new Map();
+ let openBossGroup='';
  // Last answers, so a click on a boss page paints at once and refreshes quietly behind it.
  let bossStaff=null,bossCustomerRows=null,staffTeamCache=null;
  const bossParts=()=>{const [,space='commerce',...rest]=current.split('/');return {space,section:rest.join('/')};};
- // One sidebar for the boss, here and on the personal console: team, workbenches, access.
  const bossLink=(key,href,icon,label,active)=>`<a href="${href}" data-nav="${key}" class="${active===key?'active':''}" aria-current="${active===key?'page':'false'}">${ico(icon)}<span>${label}</span></a>`;
- // One sidebar for everyone who is the boss: the same list on the personal console and on every boss page.
- function bossNav(active,team=true){
+ function bossNav(active,team){
   const link=(key,href,icon,label)=>bossLink(key,href,icon,label,active);
-  const current=bossParts().section.split('/')[0];
+  const section=bossParts().section.split('/')[0],company=staffCompany();
   const grants=staff?.permissions||[];
   const groups=Object.entries(bossSpaces).filter(([key])=>team||(
    key==='finance'&&(me?.backoffice?.finance||grants.includes('finance'))||
    key==='technical'&&(me?.backoffice?.technical||grants.includes('technical'))
   )).map(([key,space])=>{
-   const here=active==='boss-'+key,open=bossOpen.has(key)?bossOpen.get(key):here;
-   const subs=space.sections.map(([id,label])=>`<a href="#boss/${key}/${id}" data-nav="boss-${key}:${id}" class="${here&&(current||space.home)===id?'active':''}">${label}</a>`).join('');
-   return `<div class="pc-group">${link('boss-'+key,'#boss/'+key+'/'+space.home,space.icon,space.label)}<button type="button" class="pc-fold" data-live="boss-fold" data-group="${key}" aria-expanded="${open}" aria-label="${open?'折叠':'展开'}${space.label}">${ico('chevron-down')}</button><div class="pc-sub"${open?'':' hidden'}>${subs}</div></div>`;
+   const here=active==='boss-'+key,open=openBossGroup===key;
+   const subs=space.sections.map(([id,label])=>`<a href="#boss/${key}/${id}" data-nav="boss-${key}:${id}"${here&&(section||space.home)===id?' class="active" aria-current="page"':''}>${label}</a>`).join('');
+   return `<div class="pc-group">${link('boss-'+key,'#boss/'+key+'/'+space.home,space.icon,space.label)}<button type="button" class="pc-fold" data-live="boss-fold" data-group="${key}" aria-controls="pc-sections-${key}" aria-expanded="${open}" aria-label="${open?'折叠':'展开'}${space.label}">${ico('chevron-down')}</button><div id="pc-sections-${key}" class="pc-sub"${open?'':' hidden'}>${subs}</div></div>`;
   }).join('');
-  return (team?bossLink('team','#staff-team','users-round','员工管理',staffCompany()&&active==='people'?'team':'')+link('boss-customers','#boss/customers','user-round','客户管理')+bossLink('team-usage','#staff-team/usage','chart-no-axes-combined','公司 API 用量',staffCompany()&&active==='usage'?'team-usage':''):'')+groups;
+  return bossLink('personal','#personal','layout-dashboard','个人工作台',!company&&active!=='business'?'personal':'')+
+   (team?bossLink('team','#staff-team','users-round','员工管理',company&&active==='people'?'team':'')+link('boss-customers','#boss/customers','user-round','客户管理'):'')+groups+
+   (team||me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
+   (team?bossLink('team-usage','#staff-team/usage','chart-no-axes-combined','公司 API 用量',company&&active==='usage'?'team-usage':''):'');
  }
- function bossFold(key){
-  const fold=host.querySelector(`.pc-fold[data-group="${key}"]`),sub=fold?.parentElement.querySelector('.pc-sub');
-  if(!sub)return;
-  const open=sub.hidden;sub.hidden=!open;fold.setAttribute('aria-expanded',String(open));bossOpen.set(key,open);
+ function showBossGroup(key){
+  openBossGroup=key;
+  for(const fold of host.querySelectorAll('.pc-sidebar .pc-fold')){
+   const group=fold.dataset.group,open=group===key;
+   fold.parentElement.querySelector('.pc-sub').hidden=!open;
+   fold.setAttribute('aria-expanded',String(open));
+   fold.setAttribute('aria-label',(open?'折叠':'展开')+bossSpaces[group].label);
+  }
  }
+ function bossFold(key){showBossGroup(openBossGroup===key?'':key);}
  // Keep the highlighted sidebar entry in step with the page shown inside the frame.
  function bossMark(space,section){
-  for(const a of host.querySelectorAll('.pc-sidebar a[data-nav^="boss-"]')){
+  for(const a of host.querySelectorAll('.pc-sidebar a[data-nav]')){
    const [key,sub]=a.dataset.nav.split(':');
    const on=sub?key==='boss-'+space&&sub===section:key==='boss-'+space;
    a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');
   }
-  const fold=host.querySelector(`.pc-fold[data-group="${space}"]`);
-  if(fold){bossOpen.set(space,true);fold.parentElement.querySelector('.pc-sub').hidden=false;fold.setAttribute('aria-expanded','true');}
  }
  // Highlight the clicked entry before its data arrives; the sidebar never waits for the page.
- function bossPreview(view){
+ function bossPreview(view,previous){
   if(!host)return;
   const [,space,...rest]=view.split('/'),named={'staff-team':'team','staff-team/usage':'team-usage','boss/customers':'boss-customers'}[view];
-  if(!named&&bossSpaces[space]){bossMark(space,rest[0]||bossSpaces[space].home);return;}
+  if(view.startsWith('boss/')&&bossSpaces[space]){
+   if(view!==previous)showBossGroup(space);
+   bossMark(space,rest[0]||bossSpaces[space].home);return;
+  }
   for(const a of host.querySelectorAll('.pc-sidebar a[data-nav]')){const on=a.dataset.nav===named;a.classList.toggle('active',on);a.setAttribute('aria-current',on?'page':'false');}
  }
  let bossAccessInfo=null;
@@ -1668,7 +1674,6 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    live.contentWindow?.postMessage({type:'workspace-navigate',section},location.origin);
    bossMark(key,section.split('/')[0]);return;
   }
-  bossOpen.set(key,true);
   const src=key==='technical'?'/api/staff/gateway/console?outer=1#'+section:'/api/staff/workspace/view?surface='+key+'&outer=1#'+section;
   // Paint the shell immediately; the iframe reports when its first screen is ready.
   mount(panelPage(null,'boss-'+key,`<div class="boss-stage" data-boss-loading="${key}"><div class="boss-loading" role="status">正在打开${space.label}…</div><iframe class="boss-frame" data-boss-frame="${key}" title="${space.label}" src="${src}"></iframe></div>`));
@@ -1702,13 +1707,15 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  let panelData={tickets:null,sessions:null},panelRedraw=null;
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
-  if(staffCompany()){
-   const owner=current.startsWith('staff-team')||staff?.role==='platform_admin';
-   const business=owner||me?.backoffice?.business;
-   return (business?bossLink('business','#personal/business','briefcase-business','商务管理',active):'')+
-    bossNav(active,owner)+bossLink('personal','#personal','layout-dashboard','返回个人控制台',active);
+  if(staffCompany())return bossNav(active,current.startsWith('staff-team')||staff?.role==='platform_admin');
+  if(hasBackofficeNav(org)){
+   const owner=me.backoffice.technical&&me.organizations?.some(o=>o.company_workspace==='owner');
+   return bossNav(active,owner);
   }
-  const companyOwner=Boolean(me?.organizations?.some(o=>o.company_workspace==='owner')&&me?.backoffice?.technical);
+  return panelAccountLinks(org,active)+(!org&&me?.backoffice?.business?bossLink('business','#personal/business','briefcase-business','商务管理',active):'');
+ }
+ function hasBackofficeNav(org){return !org&&Boolean(me?.backoffice?.finance||me?.backoffice?.technical);}
+ function panelAccountLinks(org,active){
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
   const tab=(key,icon,label)=>org?`<button type="button" data-live="org-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`:`<button type="button" data-personal-tab data-live="personal-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`;
@@ -1718,9 +1725,7 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
    (manager?tab('people','users-round','员工'):'')+
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
-   (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
-   (!org&&(companyOwner||me?.backoffice?.finance||me?.backoffice?.technical)?bossNav(active,companyOwner):'');
+   (employee?'':tab('compare','layers','API 对比'));
  }
  let personalVipState=null;
  function personalVipLabel(){
@@ -1736,9 +1741,11 @@ const bizTrialState={pending:'待老板批准',approved:'已发放',rejected:'�
  });
  const panelPage=(org,active,stage)=>{
   const vipEntry=!org&&!staffCompany()&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
+  const backoffice=hasBackofficeNav(org)&&!staffCompany();
+  const personalNav=backoffice&&active!=='business'?`<nav class="pc-personal-nav" aria-label="个人工作台导航">${panelAccountLinks(null,active)}${vipEntry}</nav>`:'';
   // Personal settings live in the top-right account menu, not the left sidebar.
   let side=0;try{side=Number(localStorage.getItem('semifly.side-w'))||0;}catch{}
-  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}"${side>=150&&side<=420?` data-side="custom" style="--pc-side-w:${side}px"`:''}>${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav><div class="pc-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复" tabindex="0"></div></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}"${side>=150&&side<=420?` data-side="custom" style="--pc-side-w:${side}px"`:''}>${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${backoffice?'':vipEntry}</nav><div class="pc-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复" tabindex="0"></div></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${personalNav}${stage}</div>${window.SiteHeader.footer()}</div>`;
  };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;
@@ -2812,7 +2819,7 @@ const rechargeAmounts=data=>{
   if(!host){host=document.createElement('div');host.id='identity-view';host.hidden=true;document.body.append(host);}
   document.body.classList.add('identity-route-pending');
   if(staffCompany()){
-   bossPreview(view);
+   bossPreview(view,previous);
    try{
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
     // Show the last answer at once; fetch again only when it is older than half a minute, and redraw only if something changed.

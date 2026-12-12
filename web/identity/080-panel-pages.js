@@ -1,13 +1,15 @@
  let panelData={tickets:null,sessions:null},panelRedraw=null;
  function loadPanelData(kind,path,redraw){const box=panelData;if(box[kind]||box['loading:'+kind])return;box['loading:'+kind]=true;api(path).catch(error=>{if(['sessions','smsBinding','tickets','answers','cwMe','cwStatements'].includes(kind)){box['error:'+kind]=error.message;return null;}return [];}).then(value=>{box[kind]=value;if(box===panelData)redraw();});}
  function panelNav(org,active){
-  if(staffCompany()){
-   const owner=current.startsWith('staff-team')||staff?.role==='platform_admin';
-   const business=owner||me?.backoffice?.business;
-   return (business?bossLink('business','#personal/business','briefcase-business','商务管理',active):'')+
-    bossNav(active,owner)+bossLink('personal','#personal','layout-dashboard','返回个人控制台',active);
+  if(staffCompany())return bossNav(active,current.startsWith('staff-team')||staff?.role==='platform_admin');
+  if(hasBackofficeNav(org)){
+   const owner=me.backoffice.technical&&me.organizations?.some(o=>o.company_workspace==='owner');
+   return bossNav(active,owner);
   }
-  const companyOwner=Boolean(me?.organizations?.some(o=>o.company_workspace==='owner')&&me?.backoffice?.technical);
+  return panelAccountLinks(org,active)+(!org&&me?.backoffice?.business?bossLink('business','#personal/business','briefcase-business','商务管理',active):'');
+ }
+ function hasBackofficeNav(org){return !org&&Boolean(me?.backoffice?.finance||me?.backoffice?.technical);}
+ function panelAccountLinks(org,active){
   const manager=Boolean(org&&lastOrg?.permissions?.manager),id=org?esc(org.id):'',employee=companyEmployeeUi();
   const state=key=>`class="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'active':''}" aria-current="${(active===key||(active==='connect'&&key===(current==='personal/connect/all'?'keys':'models')))?'page':'false'}"`,inner=(icon,label)=>`${ico(icon)}<span>${label}</span>`;
   const tab=(key,icon,label)=>org?`<button type="button" data-live="org-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`:`<button type="button" data-personal-tab data-live="personal-tab" data-tab="${key}" data-nav="${key}" ${state(key)}>${inner(icon,label)}</button>`;
@@ -17,9 +19,7 @@
    (manager?tab('people','users-round','员工'):'')+
    (employee?'':(!org?link('billing','#billing/personal','receipt-text','充值与账单'):manager?link('billing','#billing/organization/'+id,'receipt-text','账单'):''))+
    (employee?'':(org?tab('support','circle-alert','支持'):link('support','#support','circle-alert','支持')))+
-   (employee?'':tab('compare','layers','API 对比'))+
-   (!org&&me?.backoffice?.business?link('business','#personal/business','briefcase-business','商务管理'):'')+
-   (!org&&(companyOwner||me?.backoffice?.finance||me?.backoffice?.technical)?bossNav(active,companyOwner):'');
+   (employee?'':tab('compare','layers','API 对比'));
  }
  let personalVipState=null;
  function personalVipLabel(){
@@ -35,9 +35,11 @@
  });
  const panelPage=(org,active,stage)=>{
   const vipEntry=!org&&!staffCompany()&&!me?.user?.company_employee?`<a href="#personal/vip" class="pc-vip-link ${active==='vip'?'active':''}" aria-current="${active==='vip'?'page':'false'}"><span class="pc-vip-label"><span data-vip-label>${personalVipLabel()}</span><svg class="pc-vip-circle" viewBox="0 0 150 48" fill="none" aria-hidden="true"><path d="M135 9C113 0 39 0 14 12C-7 24 6 43 62 44C112 48 150 34 145 20C142 10 127 7 114 6M19 8C-3 20 7 36 29 40"/></svg></span>${ico('arrow-up-right')}</a>`:'';
+  const backoffice=hasBackofficeNav(org)&&!staffCompany();
+  const personalNav=backoffice&&active!=='business'?`<nav class="pc-personal-nav" aria-label="个人工作台导航">${panelAccountLinks(null,active)}${vipEntry}</nav>`:'';
   // Personal settings live in the top-right account menu, not the left sidebar.
   let side=0;try{side=Number(localStorage.getItem('semifly.side-w'))||0;}catch{}
-  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}"${side>=150&&side<=420?` data-side="custom" style="--pc-side-w:${side}px"`:''}>${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${!org?vipEntry:''}</nav><div class="pc-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复" tabindex="0"></div></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${stage}</div>${window.SiteHeader.footer()}</div>`;
+  return `<div class="personal-console" data-workspace-scope="${org?esc(org.id):'personal'}"${side>=150&&side<=420?` data-side="custom" style="--pc-side-w:${side}px"`:''}>${customerHeader(org)}<aside class="pc-sidebar"><nav aria-label="工作台导航">${panelNav(org,active)}${backoffice?'':vipEntry}</nav><div class="pc-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复" tabindex="0"></div></aside><div class="pc-stage ${active==='billing'?'billing-stage':''}">${personalNav}${stage}</div>${window.SiteHeader.footer()}</div>`;
  };
  const comparePanel=()=>`<iframe class="workspace-compare-frame${panelOrg?'':' personal-api'}" title="API 对比台" src="/compare.html?embedded=1${panelOrg?'':'&personal=1'}${employeeApi?'&employee=1':''}"></iframe>`;
  const panelBody=content=>`<div data-personal-content>${content}</div>`;

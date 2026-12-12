@@ -2886,6 +2886,10 @@ html[data-site-theme] .personal-billing .pb-estimate-rates .pb-promo-rate { back
 .boss-stage{flex:1;min-height:0;display:flex}
 .boss-frame{flex:1;width:100%;min-height:0;border:0;background:#fff}
 .boss-customers{display:grid;gap:16px;padding:16px 20px;align-content:start}
+.pc-personal-nav{display:flex;flex-wrap:wrap;flex:none;gap:4px;margin-bottom:12px;padding:4px 0;border-bottom:1px solid var(--ph-line)}
+.pc-personal-nav :is(button,a){display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:0;border-radius:var(--ui-radius);background:transparent;color:var(--ph-muted);font:500 var(--ui-small,13px)/1.4 var(--ui-font);text-decoration:none;cursor:pointer}
+.pc-personal-nav :is(button,a):is(.active,:hover){background:var(--ph-bg,#f5f6f8);color:var(--ph-ink)}
+.pc-personal-nav .ui-icon{--icon-size:15px}
 /* 可折叠的工作台分组：标题、折叠钮、子页，所有分组一个写法。 */
 .personal-console .pc-sidebar nav .pc-group{position:relative;display:flex;flex-direction:column}
 .personal-console .pc-sidebar nav .pc-group>a{padding-right:38px}

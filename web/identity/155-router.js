@@ -13,7 +13,7 @@
   if(!host){host=document.createElement('div');host.id='identity-view';host.hidden=true;document.body.append(host);}
   document.body.classList.add('identity-route-pending');
   if(staffCompany()){
-   bossPreview(view);
+   bossPreview(view,previous);
    try{
     if(view.startsWith('boss/')){await bossPage(view,ticket);return;}
     // Show the last answer at once; fetch again only when it is older than half a minute, and redraw only if something changed.
