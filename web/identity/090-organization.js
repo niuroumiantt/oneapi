@@ -168,17 +168,16 @@
     <td class="org-actions">${credit&&on?btn('调整额度','team-quota',`data-user="${esc(person.user_id)}" data-name="${esc(person.name)}"`,'quiet'):''}
     ${owner?'':btn('设置','edit-member',`data-index="${index}"`,'quiet')+' '+btn('移除员工','remove-member',`data-id="${esc(person.id)}"`,'quiet')}</td></tr>`;
   }).join('');
-  const ownerLinks=links.map(link=>`<li><span class="org-invite-kind">${link.recipient_email?esc(link.recipient_email):'通用链接'}</span><span class="org-invite-url">${esc(link.url)}</span><small>${new Date(link.expires_at).toLocaleDateString('zh-CN')} 到期</small>${btn('复制','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')}${btn('撤销','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</li>`).join('');
+  const ownerLinks=links.map(link=>`<li><span class="org-invite-kind">${link.recipient_email?esc(link.recipient_email):'通用链接'}</span><small>${new Date(link.expires_at).toLocaleDateString('zh-CN')} 到期</small>${btn('复制链接','copy-join-link',`data-url="${esc(link.url)}"`,'quiet')}${btn('撤销','revoke-join-link',`data-id="${esc(link.id)}"`,'quiet')}</li>`).join('');
   const poolYuan=employeeYuan(team?.company_pool?.available_yuan||0);
   const ownerPeople=`<div class="org-people-page">
    <header class="org-people-head"><div><h2>员工管理</h2><p class="live-small">员工 ${active} 人 · 待审批 ${pending.length} · 公司额度池 ${poolYuan}</p></div><div>${btn('查看审计','staff-audit','','quiet')} ${team?btn('增加公司预算','company-pool-add','','quiet'):''}</div></header>
+   ${pending.length?`<section class="org-card org-people-card"><div class="org-card-head"><h3>待审批 <span class="live-pill muted">${pending.length}</span></h3>${btn('刷新','refresh-join-requests','','quiet')}</div><div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>申请人</th><th>操作</th></tr></thead><tbody>${pending.map(i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
    <section class="org-card org-invite">
     <div class="org-invite-make"><form class="live-form org-invite-form" id="live-addressed-invite"><input name="email" type="email" autocomplete="off" maxlength="254" placeholder="员工邮箱" aria-label="员工邮箱" required><button class="live-button quiet" type="submit">生成并发送专属邀请</button><span data-invite-feedback role="status"></span></form></div>
     <span class="live-small" data-invite-feedback role="status"></span>
     ${links.length?`<ul class="org-invites">${ownerLinks}</ul>`:''}
-    <p class="org-flow">员工打开链接，注册并验证邮箱，提交申请 <i>→</i> 你批准 <i>→</i> 基本员工权限生效，可另外勾选工作台</p>
    </section>
-   ${pending.length?`<section class="org-card org-people-card"><div class="org-card-head"><h3>待审批 <span class="live-pill muted">${pending.length}</span></h3>${btn('刷新','refresh-join-requests','','quiet')}</div><div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>申请人</th><th>部门</th><th>操作</th></tr></thead><tbody>${pending.map(i=>`<tr><td><b>${esc(i.display_name)}</b><small>${esc(i.email)}</small></td><td>${esc(i.department)||'未分组'}</td><td class="org-actions">${btn('批准','approve-request',`data-id="${i.id}"`,'primary')} ${btn('拒绝','reject-request',`data-id="${i.id}"`,'quiet')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
    <section class="org-card org-people-card"><div class="org-card-head"><h3>员工名单</h3><span class="live-small">在每位员工的「设置」里更改工作台权限</span></div>
    <div class="live-table-wrap org-table-wrap"><table data-nosort><thead><tr><th>姓名与邮箱</th><th>身份</th><th>工作台权限</th><th>已用 / 额度</th><th>操作</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>
   </div>`;

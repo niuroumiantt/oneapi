@@ -25,17 +25,31 @@
   host.querySelector('.demo-disclaimer').textContent='所有金额、余额、订单、接入和用量仅为模拟数据。退款不会连接支付渠道；真实支付按红绿模型：只退红色实付剩余、无手续费，绿色赠送整条收回。真实支付、平台 Key 和模型调用尚未开放。';
   if(data.ledger?.length){const usagePanel=host.querySelector('.demo-usage');usagePanel?.insertAdjacentHTML('afterend',`<section class="demo-panel demo-usage"><div class="demo-panel-head"><div><small>ACCOUNT LEDGER</small><h2>模拟资金流水</h2></div></div><div class="live-table-wrap"><table><thead><tr><th>时间</th><th>事项</th><th>金额</th></tr></thead><tbody>${data.ledger.map(x=>`<tr><td>${new Date(x.created_at).toLocaleString('zh-CN')}</td><td>${{payment:'模拟充值',usage:'模拟使用',refund:'模拟退款'}[x.kind]}</td><td>${x.amount_fen>0?'+':''}${yuan(x.amount_fen)}</td></tr>`).join('')}</tbody></table></div></section>`);}
  }
+ function joinCard(title,description,content){
+  mount(`<section class="invite-layout" aria-labelledby="invite-title"><h1 id="invite-title">${title}</h1><p>${description}</p>${content}</section>`);
+ }
  function joinPage(){
   const invitation=joinPreview;if(!invitation)return;
-  const body=me?`<div class="invite-confirm"><span class="live-eyebrow">企业加入申请</span><h2>申请加入 ${esc(invitation.organizationName)}</h2><p>以 <b>${esc(me.user.email)}</b> 提交申请。企业管理者批准前，你没有企业预算、模型权限或 API Key。</p>${(invitation.departments||[]).length?`<label class="invite-dept">所在部门（可选）<select data-join-department><option value="">暂不选择，由管理者分配</option>${invitation.departments.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}<div id="live-form-message" role="status"></div>${btn('提交加入申请','request-join','','primary')}</div>`:
-  `<div class="invite-confirm"><span class="live-eyebrow">${authMode==='register'?'首次加入':'已有账号'}</span><h2>${authMode==='register'?'注册并申请加入':'登录并申请加入'}</h2><p>${invitation.addressed?(invitation.hasAccount?'这个邮箱已有账号，请直接登录。':'请使用老板指定的邮箱。'):'任意邮箱均可。'}${authMode==='register'?'注册后打开验证邮件，验证成功即提交入企申请。':'登录成功即提交入企申请。'}企业管理者随后逐一审批。</p><div class="live-tabs">${btn('已有账号登录','auth-mode','data-mode="login"',authMode==='login'?'selected':'')}${btn('注册新账号','auth-mode','data-mode="register"',authMode==='register'?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${authMode==='register'?'<label>怎么称呼你<input name="name" autocomplete="name" required maxlength="80" placeholder="你的名字"></label>':''}<label>邮箱<input name="email" type="email" required placeholder="you@example.com"></label>${passwordField('password',authMode==='register'?'设置密码':'密码',authMode==='register')}${authMode==='register'?'<p class="live-small">提交后，请到邮箱里继续验证。</p>':''}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${authMode==='register'?'注册并验证邮箱':'登录并继续'} ${ico('arrow-right')}</button></form></div>`;
-  mount(`<section class="invite-layout"><div class="invite-intro"><span class="live-eyebrow">JOIN A TEAM</span><h1>一起，把想法<br>变成下一步。</h1><p><b>${esc(invitation.organizationName)}</b> 邀请你申请加入企业空间。</p><div class="invite-target">申请方式 <strong>${invitation.addressed?'指定邮箱 · 老板审批':'任意邮箱 · 逐人审批'}</strong></div><small>${invitation.addressed?'链接仅供指定邮箱使用，批准后才开通员工权限。':'这条链接可分享给多人；提交申请不会自动获得预算或模型权限。'}</small></div><div class="invite-panel">${body}</div></section>`);
+  const title='申请加入 '+esc(invitation.organizationName);
+  if(me?.user){
+   joinCard(title,`使用 <b>${esc(me.user.email)}</b> 提交申请。审批时由管理员分配权限。`,`<div id="live-form-message" role="status"></div>${btn('提交加入申请','request-join','type="button"','primary')}`);
+   return;
+  }
+  const register=authMode==='register';
+  const instruction=(invitation.addressed?'请使用收到邀请的邮箱。':'')+(register?'注册并验证邮箱后，申请会自动提交。':'登录成功后，申请会自动提交。');
+  joinCard(title,instruction,`<div class="live-tabs">${btn('登录已有账号','auth-mode','type="button" data-mode="login"',register?'':'selected')}${btn('注册新账号','auth-mode','type="button" data-mode="register"',register?'selected':'')}</div><form class="live-form invite-form" id="live-auth-form">${register?'<label>姓名<input name="name" autocomplete="name" required maxlength="80"></label>':''}<label>邮箱<input name="email" type="email" autocomplete="username" required></label>${passwordField('password',register?'设置密码':'密码',register)}<div id="live-form-message" role="status"></div><button class="live-button primary" type="submit">${register?'注册并验证邮箱':'登录并提交申请'}</button></form>`);
+ }
+ function joinRegistrationSent(email){
+  joinCard('请验证邮箱',`请打开发送到 <b>${esc(email)}</b> 的验证邮件。验证完成后，申请会自动提交。`,btn('返回登录','auth-mode','type="button" data-mode="login"','quiet'));
+ }
+ function joinRequestPending(){
+  joinCard('申请已提交','等待管理员审批。通过后，可用受邀邮箱和 Semifly 密码登录。','<a class="live-button quiet" href="#workspace">打开个人空间</a>');
  }
  function dialog(title,content){document.querySelector('#config-dialog')?.classList.remove('wide-dialog');showDialog(`<div class="dialog-kicker">semifly.ai · WORKSPACE</div><h2 class="dialog-title">${title}</h2>${content}`);}
  function form(title,content,id,submit='保存'){dialog(title,`<form class="live-form" id="${id}">${content}<div id="live-dialog-message" role="status"></div><button class="live-button primary" type="submit">${submit}</button></form>`);}
  const staffPermissionLabels={business:'商务管理',finance:'财务工作台',technical:'技术后台'};
  function staffPermissionFields(selected=[]){
-  return `<fieldset><legend>工作台权限</legend><p class="live-small">基本员工权限包含本人的额度、用量和 Key。</p>${Object.entries(staffPermissionLabels).map(([key,label])=>`<label class="demo-check"><input type="checkbox" name="permissions" value="${key}" ${selected.includes(key)?'checked':''}> ${label}</label>`).join('')}</fieldset>`;
+  return `<fieldset class="staff-workspace-permissions"><legend>附加权限（可多选）</legend><p class="live-small">基本权限包含本人的额度、用量和 Key。</p><div>${Object.entries(staffPermissionLabels).map(([key,label])=>`<label><input type="checkbox" name="permissions" value="${key}" ${selected.includes(key)?'checked':''}>${label}</label>`).join('')}</div></fieldset>`;
  }
  function staffSignIn(next='account',section){
   const parameters=new URLSearchParams({next,relogin:'1'});

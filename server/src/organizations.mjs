@@ -62,7 +62,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
    capabilities:{identity:true,payments:false,inference:false}
   });
  });
- app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed,EXISTS(SELECT 1 FROM \"user\" u WHERE lower(u.email)=lower(l.recipient_email)) AS has_account FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=(await pool.query('SELECT name FROM organization_departments WHERE organization_id=$1 ORDER BY lower(name)',[row.organization_id])).rows.map(r=>r.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,hasAccount:row.has_account,departments});});
+ app.get(prefix+'/join-links/preview',async(req,res)=>{const secret=text(req.query.token,'企业邀请链接',100);const row=(await pool.query("SELECT o.name AS organization_name,l.organization_id,l.status,l.expires_at,l.recipient_email IS NOT NULL AS addressed,EXISTS(SELECT 1 FROM \"user\" u WHERE lower(u.email)=lower(l.recipient_email)) AS has_account FROM organization_join_links l JOIN organizations o ON o.id=l.organization_id WHERE l.token_hash=$1",[hash(secret)])).rows[0];if(!row||row.status!=='active'||new Date(row.expires_at)<=new Date())throw new HttpError(400,'企业邀请链接已失效');const departments=isCompanyOrg(row.organization_id)?[]:(await departmentList(pool,row.organization_id)).map(d=>d.name);res.set('Cache-Control','no-store');res.json({organizationName:row.organization_name,expiresAt:row.expires_at,addressed:row.addressed,hasAccount:row.has_account,departments});});
  // Enterprises are created only by an approved personal-account upgrade.
  app.post(prefix+'/organizations',requireCustomer,()=>{throw new HttpError(403,'企业空间由平台开通，暂不支持自助创建');});
  app.get(prefix+'/organizations/:org',requireCustomer,async(req,res)=>{
@@ -147,7 +147,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
   if(link.recipient_email!==null&&link.recipient_email!==req.customer.email.toLowerCase())throw new HttpError(403,'请使用老板指定的邮箱登录，再提交加入申请');
   const existing=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id]);if(existing.rowCount)throw new HttpError(409,'你已是这家企业的成员');
   const prior=(await db.query('SELECT id,status,link_id FROM organization_join_requests WHERE organization_id=$1 AND user_id=$2',[link.organization_id,req.customer.id])).rows[0];if(prior?.status==='pending'&&prior.link_id===link.id)return {organizationId:link.organization_id,status:'pending'};
-  const name=text(req.body.name||req.customer.name,'姓名',80),department=await listedDepartment(db,link.organization_id,req.body.department);
+  const name=text(req.body.name||req.customer.name,'姓名',80),department=isCompanyOrg(link.organization_id)?'':await listedDepartment(db,link.organization_id,req.body.department);
   const row=(await db.query("INSERT INTO organization_join_requests(organization_id,link_id,user_id,display_name,department) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id,user_id) DO UPDATE SET link_id=excluded.link_id,display_name=excluded.display_name,department=excluded.department,status='pending',reviewed_by=NULL,reviewed_at=NULL,created_at=now() RETURNING id",[link.organization_id,link.id,req.customer.id,name,department])).rows[0];
   await audit(db,req.actor,prior?'join_request.reapplied':'join_request.created',link.organization_id,row.id,{previousStatus:prior?.status||null});return {organizationId:link.organization_id,status:'pending'};
  });res.status(202).json(result);});
@@ -164,7 +164,12 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
    if(company&&(!invitation.recipient_email||invitation.phoneOnly))throw new HttpError(409,'请重新发出绑定指定邮箱的专属邀请');
    if(invitation.recipient_email&&(invitation.status!=='active'||invitation.recipient_email!==invitation.email.toLowerCase()))throw new HttpError(409,'邀请已撤销或邮箱已变更，请重新邀请');
    if(invitation.recipient_email)await db.query("UPDATE organization_join_links SET status='revoked' WHERE id=$1",[request.link_id]);
-   const exists=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[req.params.org,request.user_id]);if(exists.rowCount)throw new HttpError(409,'申请人已是企业成员');const kept=(await db.query('SELECT name FROM organization_departments WHERE organization_id=$1 AND lower(name)=lower($2)',[req.params.org,request.department||''])).rows[0]?.name||'';await db.query("INSERT INTO memberships(organization_id,user_id,role,department) VALUES($1,$2,'member',$3)",[req.params.org,request.user_id,kept]);if(req.params.org===cfg.employeeCredit?.organizationId)await db.query('INSERT INTO employee_credit_accounts(user_id,organization_id,granted_yuan) VALUES($1,$2,0) ON CONFLICT DO NOTHING',[request.user_id,req.params.org]);
+   const exists=await db.query('SELECT 1 FROM memberships WHERE organization_id=$1 AND user_id=$2',[req.params.org,request.user_id]);
+   if(exists.rowCount)throw new HttpError(409,'申请人已是企业成员');
+   const department=company?await listedDepartment(db,req.params.org,req.body?.department)
+    :(await db.query('SELECT name FROM organization_departments WHERE organization_id=$1 AND lower(name)=lower($2)',[req.params.org,request.department||''])).rows[0]?.name||'';
+   await db.query("INSERT INTO memberships(organization_id,user_id,role,department) VALUES($1,$2,'member',$3)",[req.params.org,request.user_id,department]);
+   if(company)await db.query('INSERT INTO employee_credit_accounts(user_id,organization_id,granted_yuan) VALUES($1,$2,0) ON CONFLICT DO NOTHING',[request.user_id,req.params.org]);
    if(company){
     const permissions=requestedStaffPermissions(req.body?.permissions??[]);
     const member=(await db.query(`INSERT INTO staff_members(subject,email,name,role,status,permissions,local_user_id)
@@ -172,7 +177,7 @@ export function organizationRoutes(app,pool,cfg,requireCustomer,mail=null){
      ON CONFLICT(local_user_id) DO UPDATE SET status='active',permissions=excluded.permissions
      WHERE staff_members.role<>'platform_admin' RETURNING subject`,[request.user_id,invitation.email,request.display_name,permissions])).rows[0];
     if(!member)throw new HttpError(409,'该账号已绑定老板身份');
-    await audit(db,req.actor,'staff.employee_approved',req.params.org,member.subject,{permissions});
+    await audit(db,req.actor,'staff.employee_approved',req.params.org,member.subject,{permissions,department});
    }
   }
   await db.query('UPDATE organization_join_requests SET status=$2,reviewed_by=$3,reviewed_at=now() WHERE id=$1',[request.id,decision==='approve'?'approved':'rejected',req.customer.id]);

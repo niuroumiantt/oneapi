@@ -68,7 +68,11 @@
      const checks=form.querySelector('[data-password-checks]');if(checks)checks.textContent='';
     }
     if(authMode==='recover'){await api('/api/auth/request-password-reset',{email:values.email,redirectTo:location.origin+'/#reset-password'});resetLinkCooldownUntil=Date.now()+60000;message.innerHTML=note('如果该邮箱已注册，会收到重设链接。请同时检查垃圾邮件。60 秒后可再次发送。');}
-    else if(emailSignup){await api('/api/auth/sign-up/email',{...values,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+(current.startsWith('join/')?current.replace(/\/apply$/,'')+'/apply':current)});message.innerHTML=verificationHelp(true);}
+    else if(emailSignup){
+     const view=current,invited=view.startsWith('join/');
+     await api('/api/auth/sign-up/email',{...values,callbackURL:location.origin+'/'+cwAuthQuery()+'#'+(invited?view.replace(/\/apply$/,'')+'/apply':view)});
+     if(current===view){if(invited)joinRegistrationSent(values.email);else message.innerHTML=verificationHelp(true);}
+    }
     else{await api('/api/auth/sign-in/email',{email:values.email,password:values.password});if(current.startsWith('join/')){const next=current.endsWith('/apply')?current:current+'/apply';history.replaceState(null,'',location.pathname+'#'+next);await route(next);}else await route(current);}
    }else if(formId==='live-demo-select'){await api('/api/demo/selections',{model_codes:new FormData(form).getAll('model_codes'),organization_id:demoOrg()});document.querySelector('#config-dialog').close();await demoPage();}
    else if(formId==='live-demo-order'){await api('/api/demo/orders',{amount_yuan:values.amount_yuan,organization_id:demoOrg()});document.querySelector('#config-dialog').close();await demoPage();}
@@ -152,7 +156,7 @@
     }catch(error){feedback.textContent=error.message;}
    }
    else if(formId==='live-approve-employee'){
-    await api(`/api/platform/organizations/${lastOrg.organization.id}/join-requests/${values.id}/approve`,{permissions:new FormData(form).getAll('permissions')});
+    await api(`/api/platform/organizations/${lastOrg.organization.id}/join-requests/${values.id}/approve`,{department:values.department,permissions:new FormData(form).getAll('permissions')});
     document.querySelector('#config-dialog').close();await route(current);
    }
    else if(formId==='live-member-update'){
